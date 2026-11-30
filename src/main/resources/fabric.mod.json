@@ -3,7 +3,7 @@
 	"id": "noloadingscreen",
 	"version": "${version}",
 	"name": "NoLoadingScreen",
-	"description": "Removes the loading screens from joining a world. \"Loading terrain\" and \"Reconfiguring\" are replaced by the world itself — or, while none exists yet, by a void with a free camera — so a join is something to look at rather than a panel to sit through. No protocol packet is fabricated, dropped or reordered; loading-time packet handling is spread across frames, so handling and replies may occur later.",
+	"description": "Removes loading screens when entering singleplayer worlds and switching multiplayer servers. Replaces terrain and reconfiguration screens with the world itself while preserving chat, HUD text animations, and smooth movement. No protocol packet is fabricated, dropped, or reordered.",
 	"authors": [
 		{
 			"name": "小布丁 (BingKKni)",
@@ -22,7 +22,7 @@
 	"environment": "client",
 	"entrypoints": {
 		"client": [
-			"io.github.bingkkni.noloadingscreen.platform.FabricBootstrap"
+			"io.github.bingkkni.noloadingscreen.core.platform.FabricBootstrap"
 		],
 		"modmenu": [
 			"io.github.bingkkni.noloadingscreen.compat.ModMenuIntegration"
@@ -32,10 +32,14 @@
 		{
 			"config": "noloadingscreen.mixins.json",
 			"environment": "client"
+		},
+		{
+			"config": "noloadingscreen.compat.mixins.json",
+			"environment": "client"
 		}
 	],
 	"depends": {
-		"fabricloader": ">=0.19.3",
+		"fabricloader": ">=${fabricLoaderVersion}",
 		"minecraft": "${minecraftVersion}",
 		"java": ">=25"
 	},

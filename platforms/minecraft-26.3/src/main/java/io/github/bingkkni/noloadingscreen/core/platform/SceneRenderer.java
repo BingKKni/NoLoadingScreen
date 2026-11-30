@@ -1,0 +1,50 @@
+package io.github.bingkkni.noloadingscreen.core.platform;
+
+import io.github.bingkkni.noloadingscreen.core.mixin.LevelRendererAccessor;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.SkyRenderer;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+
+/** API-family engine attachment and camera environment access (26.3). */
+public final class SceneRenderer {
+	private SceneRenderer() {}
+
+	public static void setLevel(final Minecraft client, final @Nullable ClientLevel level) {
+		client.levelExtractor.setLevel(level);
+	}
+
+	public static Vec3 cameraPosition(final Minecraft client) {
+		return client.gameRenderer.mainCamera().position();
+	}
+
+	public static void tickCamera(final Minecraft client) {
+		client.gameRenderer.mainCamera().tick();
+	}
+
+	/** 26.3 moved first-person hand raise/lower state from GameRenderer onto LocalPlayer. */
+	public static void tickHands(final Minecraft client, final LocalPlayer player) {
+		player.firstPersonHandsAndItems().tick(player);
+	}
+
+	public static void refreshEnvironment(final Minecraft client, final ClientLevel level) {
+		var camera = client.gameRenderer.mainCamera();
+		camera.attributeProbe().tick(level, camera.position());
+	}
+
+	public static void prepareView(final Minecraft client) {
+		ensureSky(client);
+	}
+
+	/** Lazy 26.3 SkyRenderer must exist before LevelExtractor samples its first skybox. */
+	public static void ensureSky(final Minecraft client) {
+		LevelRendererAccessor renderer = (LevelRendererAccessor) client.levelRenderer;
+		if (renderer.nls$skyRenderer() == null) {
+			renderer.nls$setSkyRenderer(new SkyRenderer(
+				client.getTextureManager(), client.getAtlasManager(), client.gameRenderer.mainRenderTarget()
+			));
+		}
+	}
+}

@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.smoke;
 
-import io.github.bingkkni.noloadingscreen.mixin.GameRendererAccessor;
+import io.github.bingkkni.noloadingscreen.core.mixin.GameRendererAccessor;
 import java.lang.reflect.Field;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;

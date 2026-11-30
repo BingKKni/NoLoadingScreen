@@ -10,10 +10,13 @@ displayName="NoLoadingScreen"
 logoFile="assets/noloadingscreen/icon.png"
 displayURL="https://github.com/BingKKni/NoLoadingScreen"
 authors="BingKKni"
-description='''Interactive local loading scenes without fabricating, dropping or reordering protocol packets.'''
+description='''Removes loading screens when entering singleplayer worlds and switching multiplayer servers without fabricating, dropping, or reordering protocol packets.'''
 
 [[mixins]]
 config="noloadingscreen.neoforge.mixins.json"
+
+[[mixins]]
+config="noloadingscreen.compat.mixins.json"
 
 [[dependencies.noloadingscreen]]
 modId="neoforge"

@@ -1,0 +1,163 @@
+package io.github.bingkkni.noloadingscreen.core;
+
+import io.github.bingkkni.noloadingscreen.core.mixin.EntityAccessor;
+import io.github.bingkkni.noloadingscreen.core.mixin.PlayerAccessor;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.function.Consumer;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.ItemPickupParticle;
+import net.minecraft.client.particle.ItemPickupParticleGroup;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.client.particle.ParticleGroup;
+import net.minecraft.client.particle.ParticleRenderType;
+import net.minecraft.client.particle.QuadParticleGroup;
+import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.Entity;
+import org.jspecify.annotations.Nullable;
+
+/** Manages local particles and sounds spawned during placeholder interaction without unfreezing the old world. */
+public final class PlaceholderBlockEffects {
+	private static final int MAX_SOUNDS = 64;
+	private static final Deque<SoundInstance> sounds = new ArrayDeque<>();
+	private static @Nullable ClientLevel level;
+	private static @Nullable ParticleEngine engine;
+	private static @Nullable QuadParticleGroup debris;
+	private static @Nullable ItemPickupParticleGroup pickups;
+	private static @Nullable SoundManager soundManager;
+	private static boolean collecting;
+
+	private PlaceholderBlockEffects() {}
+
+	public static void updateUnderwater(final LocalPlayer player) {
+		boolean previous = player.isUnderWater();
+		boolean underwater = player.isEyeInFluid(FluidTags.WATER);
+		((PlayerAccessor) player).nls$setUnderwater(underwater);
+		if (previous != underwater && !player.isSpectator() && prepare((ClientLevel) player.level())) {
+			track(new SimpleSoundInstance(
+				underwater ? SoundEvents.AMBIENT_UNDERWATER_ENTER : SoundEvents.AMBIENT_UNDERWATER_EXIT,
+				SoundSource.AMBIENT,
+				1.0F,
+				1.0F,
+				SoundInstance.createUnseededRandom(),
+				player.blockPosition()
+			));
+		}
+	}
+
+	public static void pickup(final Entity item, final LocalPlayer player) {
+		if (!(item.level() instanceof ClientLevel world) || !prepare(world)) return;
+		if (pickups == null) pickups = new ItemPickupParticleGroup(engine);
+		var state = Minecraft.getInstance().getEntityRenderDispatcher().extractEntity(item, 1.0F);
+		pickups.add(new ItemPickupParticle(world, state, player, item.getDeltaMovement()));
+		track(new SimpleSoundInstance(
+			SoundEvents.ITEM_PICKUP,
+			SoundSource.PLAYERS,
+			0.2F,
+			(item.getRandom().nextFloat() - item.getRandom().nextFloat()) * 1.4F + 2.0F,
+			SoundInstance.createUnseededRandom(),
+			item.blockPosition()
+		));
+	}
+
+	public static void splash(final Entity subject) {
+		if (!(subject.level() instanceof ClientLevel world) || !prepare(world)) return;
+		EntityAccessor access = (EntityAccessor) subject;
+		collecting = true;
+		try {
+			access.nls$doWaterSplashEffect();
+		} finally {
+			collecting = false;
+		}
+	}
+
+	public static boolean capture(final ParticleEngine target, final Particle particle) {
+		if (!collecting || target != engine || !bound() || !(particle instanceof SingleQuadParticle)) return false;
+		if (debris == null) debris = new QuadParticleGroup(target, ParticleRenderType.SINGLE_QUADS);
+		debris.add(particle);
+		return true;
+	}
+
+	public static void tick() {
+		if (!bound()) return;
+		if (debris != null) debris.tickParticles();
+		if (pickups != null) pickups.tickParticles();
+		if (LoadingWaitLoop.active()) soundManager.tick(false);
+		sounds.removeIf(sound -> !soundManager.isActive(sound));
+	}
+
+	public static void extract(final ParticleEngine target, final Camera camera, final Consumer<ParticleGroup<?>> output) {
+		if (target != engine || !bound()) return;
+		if (LoadingWaitLoop.active()) soundManager.updateSource(camera);
+		if (debris != null && !debris.isEmpty()) output.accept(debris);
+		if (pickups != null && !pickups.isEmpty()) output.accept(pickups);
+	}
+
+	public static void clearFor(final ParticleEngine target) {
+		if (target == engine) clear();
+	}
+
+	public static void clear() {
+		collecting = false;
+		debris = null;
+		pickups = null;
+		level = null;
+		engine = null;
+		try {
+			if (soundManager != null) for (SoundInstance sound : sounds) soundManager.stop(sound);
+		} finally {
+			sounds.clear();
+			soundManager = null;
+		}
+	}
+
+	public static void clear(final CleanupTasks cleanup) {
+		collecting = false;
+		debris = null;
+		pickups = null;
+		level = null;
+		engine = null;
+		SoundManager manager = soundManager;
+		soundManager = null;
+		try {
+			if (manager != null) for (SoundInstance sound : sounds) cleanup.run(() -> manager.stop(sound));
+		} finally {
+			sounds.clear();
+		}
+	}
+
+	private static void track(final SoundInstance sound) {
+		if (sounds.size() >= MAX_SOUNDS) soundManager.stop(sounds.removeFirst());
+		sounds.addLast(sound);
+		soundManager.play(sound);
+	}
+
+	private static boolean prepare(final ClientLevel world) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if (!minecraft.isSameThread() || minecraft.level != world || !PlaceholderWorld.owns(minecraft.player)) {
+			return false;
+		}
+		if (level != world || engine != minecraft.particleEngine) {
+			clear();
+			level = world;
+			engine = minecraft.particleEngine;
+			soundManager = minecraft.getSoundManager();
+		}
+		return true;
+	}
+
+	private static boolean bound() {
+		Minecraft minecraft = Minecraft.getInstance();
+		return level != null && minecraft.isSameThread() && minecraft.level == level && PlaceholderWorld.owns(minecraft.player);
+	}
+}
