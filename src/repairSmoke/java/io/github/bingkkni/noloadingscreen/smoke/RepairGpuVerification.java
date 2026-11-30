@@ -113,8 +113,9 @@ public final class RepairGpuVerification {
 				check(PlaceholderWorld.active(), "Second synthetic world constructed");
 				promoteToLiveSession(client);
 				NoLoadingScreen.onDisconnected();
-				check(PlaceholderWorld.adopt(level, player, client.gameMode), "Retained world adopted for sandbox checks");
+				MultiPlayerGameMode outgoingMode = client.gameMode;
 				client.level = null; client.player = null; client.gameMode = null;
+				check(PlaceholderWorld.adopt(level, player, outgoingMode), "Retained world adopted after live world detaches");
 				check(!player.connection.getConnection().isConnected(), "Offline connection has no live channel");
 				SandboxGpuChecks.run(client);
 				RepairInput.middleButton(client, true);
@@ -174,7 +175,7 @@ public final class RepairGpuVerification {
 			}
 			case OPTIONS -> {
 				if (now - stageStart < 1_000_000_000L) return;
-				check(ClientUi.screen(client) instanceof io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen, "New options and timeout slider render in the real client");
+				check(ClientUi.screen(client) instanceof io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen, "Options screen renders in the real client");
 				ClientUi.screen(client).onClose();
 				openSettingsWithCommand(client, "/noloadingscreen");
 				check(ClientUi.screen(client) instanceof io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen, "Alias opens the same settings UI");

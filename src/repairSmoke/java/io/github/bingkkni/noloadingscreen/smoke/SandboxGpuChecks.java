@@ -47,6 +47,7 @@ public final class SandboxGpuChecks {
 			client.gameMode.setLocalMode(GameType.CREATIVE);
 			player.getAbilities().instabuild = true;
 			player.getAbilities().mayBuild = true;
+			initialize.invoke(null);
 			BlockPos pos = new BlockPos(8, 79, 10);
 			var stone = Blocks.STONE.defaultBlockState();
 			client.level.setBlock(pos, stone, 3);
@@ -58,6 +59,7 @@ public final class SandboxGpuChecks {
 
 			client.gameMode.setLocalMode(GameType.SURVIVAL);
 			player.getAbilities().instabuild = false;
+			initialize.invoke(null);
 			player.getInventory().clearContent();
 			player.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 3));
 			PlaceholderEquipment.update(player);

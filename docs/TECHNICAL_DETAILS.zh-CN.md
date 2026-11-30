@@ -4,7 +4,7 @@
 
 ## 1. 版本支持与构建验证矩阵
 
-NoLoadingScreen v1.2 发布 **8 个构建目标**，覆盖 **14 个运行时组合**（含 `-sources.jar` 共 16 个发布文件）。
+NoLoadingScreen v1.2 配置 **10 个构建目标**，覆盖 **16 个运行时组合**（含 `-sources.jar` 共 20 个构建产物）。
 
 | Minecraft | 加载器 | Java | Gradle 项目路径 | 发布主产物文件名 |
 |---|---|---|---|---|
@@ -15,6 +15,8 @@ NoLoadingScreen v1.2 发布 **8 个构建目标**，覆盖 **14 个运行时组�
 | 26.2 | NeoForge | 25 | `platforms/neoforge-26.2` | `NoLoadingScreen-1.2-NeoForge-26.2.jar` |
 | 26.2 | Forge | 25 | `platforms/forge-26.2` | `NoLoadingScreen-1.2-Forge-26.2.jar` |
 | 26.3 | Fabric（≥0.19.5） | 25 | `platforms/fabric-26.3` | `NoLoadingScreen-1.2-Fabric-26.3.jar` |
+| 26.3 | NeoForge（≥26.3.0.76） | 25 | `platforms/neoforge-26.3` | `NoLoadingScreen-1.2-NeoForge-26.3.jar` |
+| 26.3 | Forge（≥66.0.0） | 25 | `platforms/forge-26.3` | `NoLoadingScreen-1.2-Forge-26.3.jar` |
 | 1.21.11 | NeoForge 21.11.45 | 21 | `platforms/neoforge-1.21.11` | `NoLoadingScreen-1.2-NeoForge-1.21.11.jar` |
 
 ### 构建与无窗口验证命令
@@ -28,6 +30,16 @@ NoLoadingScreen v1.2 发布 **8 个构建目标**，覆盖 **14 个运行时组�
 - 第三方 Mod 兼容验证：
   - Fabric 26.2：`./gradlew verifyOptimizationCompatibility -PoptimizationModJars=/path/to/mods`
   - Fabric 26.1 / 26.3 与 NeoForge 目标：`./gradlew -p platforms/<target> verifyCompatibility -PcompatibilityJars=/path/to/mods`
+
+### Minecraft 26.3 基线与验证
+
+- Forge 使用[首个 26.3 发布版](https://files.minecraftforge.net/net/minecraftforge/forge/index_26.3.html) **66.0.0** 编译，而非较新的推荐版；依赖范围为 `[66.0.0,67)`。
+- NeoForge 使用首个非 beta 版本 **26.3.0.76**。[官方变更记录](https://maven.neoforged.net/releases/net/neoforged/neoforge/26.3.0.76/neoforge-26.3.0.76-changelog.txt) 明确列出了 beta 期间的破坏性修改（包括 `.65-beta`）；依赖范围为 `[26.3.0.76,26.4)`。
+- CI 使用**未经重编译的基线 JAR**验证 Forge `66.1.9` 和 NeoForge `26.3.0.118`，检查 SHA-256 与运行时类来源。本地使用 `check -PtestForgeVersion=66.1.9` 或 `check -PtestNeoForgeVersion=26.3.0.118`，同时传入 `-PverificationJar=/基线产物的绝对路径.jar`。
+- NeoForge 26.3 复用其 26.2 区块几何与方块实体提取适配。26.3 离线监听器使用保留的 `.invalid` 服务端身份，使新版加载器的会话附件不会指向真实世界存储；不会向该地址发起连接。
+- GPU 回归命令：`./gradlew -p platforms/<target> verifyRepairGpu -PassetsDir=/资源目录 -PassetIndex=<对应索引>`。测试与日志隔离在目标的 `build/` 下，不使用玩家存档。Forge 无窗口测试另按 Mod 版本隔离，避免加载陈旧测试 JAR。
+
+**本地验收状态（2026-12-01）：待完成。** 10 个构建与 16 个游戏/加载器无窗口组合均通过；新增加载器的基线及较新版本都有交互 GPU 断言成功记录，真实世界创建、保存、重进也有通过记录。但反复启动时仍偶发 Windows 原生退出（`0xC0000005`、`0xC0000374`、`0xC0000409`），不加载 NoLoadingScreen 的对照客户端同样复现。已测试 Oracle 25.0.4 与隔离下载的 Temurin 25.0.5.1，换用 JDK 未消除问题，因此**不能标记 SmokeTest 全部通过**。证据、临时测试源码和生成的世界均保留，待确认后清理。
 
 ### 分层源码结构
 
@@ -81,6 +93,12 @@ NoLoadingScreen v1.2 发布 **8 个构建目标**，覆盖 **14 个运行时组�
 覆盖各目标对应可用版本：Sodium、Iris、ImmediatelyFast、Sodium Extra、Reese's Sodium Options、MoreCulling、EntityCulling、Particle Core、WaveyCapes、Lithium、FerriteCore、ModernFix（NeoForge）、BadOptimizations、Dynamic FPS、RRLS、ViaFabricPlus（Fabric）、ViaForge（NeoForge 1.21.11）、Mod Menu（Fabric）、Cloth Config。
 
 ---
+
+### 26.3 组合检查
+
+NeoForge `26.3.0.118` 已有以下组合的无窗口/GPU 成功记录：Sodium `0.9.3`、EntityCulling `1.12.2`、WaveyCapes `1.11.3`、Lithium `0.26.4`、FerriteCore `9.0.0`、ImmediatelyFast `1.17.1`、MoreCulling `1.9.2`、BadOptimizations `3.0.1`、Dynamic FPS `3.11.10`、RRLS `5.3.0`、Cloth Config `26.3.161`。这些仅是测试输入，不是运行时版本白名单。
+
+Iris `1.11.7` 要求的旧 Sodium `0.9.2` 在不加载 NoLoadingScreen 时也会因 NeoForge 提取钩子不匹配而失败，而 Sodium `0.9.3` 明确拒绝该 Iris 版本，故**未验证该组合兼容**。Forge 的 Cubes Without Borders `5.0.0+26.3` 也被 Forge `66.1.9` 以不支持的 `@OnlyIn` 模组入口拒绝加载。没有绕过这些上游检查，也没有禁用第三方功能。
 
 ## 4. 精简实机测试清单
 

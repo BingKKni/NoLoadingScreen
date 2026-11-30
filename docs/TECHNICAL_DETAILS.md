@@ -4,7 +4,7 @@
 
 ## 1. Support & Build Verification Matrix
 
-NoLoadingScreen v1.2 publishes **8 release targets** covering **14 runtime combinations** (16 release files including `-sources.jar`).
+NoLoadingScreen v1.2 defines **10 build targets** covering **16 runtime combinations** (20 build artifacts including `-sources.jar`).
 
 | Minecraft | Loader | Java | Project Path | Release Artifact |
 |---|---|---|---|---|
@@ -15,6 +15,8 @@ NoLoadingScreen v1.2 publishes **8 release targets** covering **14 runtime combi
 | 26.2 | NeoForge | 25 | `platforms/neoforge-26.2` | `NoLoadingScreen-1.2-NeoForge-26.2.jar` |
 | 26.2 | Forge | 25 | `platforms/forge-26.2` | `NoLoadingScreen-1.2-Forge-26.2.jar` |
 | 26.3 | Fabric (>=0.19.5) | 25 | `platforms/fabric-26.3` | `NoLoadingScreen-1.2-Fabric-26.3.jar` |
+| 26.3 | NeoForge (>=26.3.0.76) | 25 | `platforms/neoforge-26.3` | `NoLoadingScreen-1.2-NeoForge-26.3.jar` |
+| 26.3 | Forge (>=66.0.0) | 25 | `platforms/forge-26.3` | `NoLoadingScreen-1.2-Forge-26.3.jar` |
 | 1.21.11 | NeoForge 21.11.45 | 21 | `platforms/neoforge-1.21.11` | `NoLoadingScreen-1.2-NeoForge-1.21.11.jar` |
 
 ### Build & Headless Verification Commands
@@ -28,6 +30,16 @@ NoLoadingScreen v1.2 publishes **8 release targets** covering **14 runtime combi
 - Optional third-party compatibility verification:
   - Fabric 26.2: `./gradlew verifyOptimizationCompatibility -PoptimizationModJars=/path/to/mods`
   - Fabric 26.1 / 26.3 & NeoForge targets: `./gradlew -p platforms/<target> verifyCompatibility -PcompatibilityJars=/path/to/mods`
+
+### Minecraft 26.3 Baselines and Validation
+
+- Forge compiles against **66.0.0**, the [first 26.3 release](https://files.minecraftforge.net/net/minecraftforge/forge/index_26.3.html), not the newer recommended build. Its dependency range is `[66.0.0,67)`.
+- NeoForge compiles against **26.3.0.76**, the first non-beta release. The [official changelog](https://maven.neoforged.net/releases/net/neoforged/neoforge/26.3.0.76/neoforge-26.3.0.76-changelog.txt) records breaking changes during beta (including `.65-beta`); the dependency range is `[26.3.0.76,26.4)`.
+- CI checks the **unchanged baseline JAR**, including its SHA-256 and runtime code source, on Forge `66.1.9` and NeoForge `26.3.0.118`. Locally use `check -PtestForgeVersion=66.1.9` or `check -PtestNeoForgeVersion=26.3.0.118` together with `-PverificationJar=/absolute/path/to/baseline.jar`.
+- NeoForge 26.3 reuses its 26.2 section-geometry and block-entity extraction adapters. The 26.3 offline listener has a reserved `.invalid` server identity so newer loader session attachments cannot resolve to the real world's storage; no connection to that address is made.
+- GPU regression: `./gradlew -p platforms/<target> verifyRepairGpu -PassetsDir=/path/to/assets -PassetIndex=<matching-index>`. Fixtures and logs stay under the target's `build/` directory, outside user saves. Forge headless fixtures are additionally isolated by mod version to prevent loading stale verification JARs.
+
+**Local acceptance status (2026-12-01): pending.** All 10 builds and 16 game/loader headless combinations passed. Both new loader baselines and newer versions completed interactive GPU assertions in successful runs. Real create/save/reopen runs also passed, but repeated launches intermittently exited with native Windows errors (`0xC0000005`, `0xC0000374`, `0xC0000409`), including a control run with NoLoadingScreen absent. Oracle 25.0.4 and an isolated Temurin 25.0.5.1 were tested; changing JDK did not eliminate the failures. This is **not** a clean all-pass smoke acceptance. Evidence, temporary harness sources and generated worlds are retained for confirmation before cleanup.
 
 ### Source Layering
 
@@ -82,6 +94,12 @@ Shared engine logic lives under `src/main/java/io/github/bingkkni/noloadingscree
 Tested across supported targets (Fabric / NeoForge / Forge as available): Sodium, Iris, ImmediatelyFast, Sodium Extra, Reese's Sodium Options, MoreCulling, EntityCulling, Particle Core, WaveyCapes, Lithium, FerriteCore, ModernFix (NeoForge), BadOptimizations, Dynamic FPS, RRLS, ViaFabricPlus (Fabric), ViaForge (NeoForge 1.21.11), Mod Menu (Fabric), and Cloth Config.
 
 ---
+
+### 26.3 Compatibility Checks
+
+NeoForge `26.3.0.118` completed a combined headless/GPU run with Sodium `0.9.3`, EntityCulling `1.12.2`, WaveyCapes `1.11.3`, Lithium `0.26.4`, FerriteCore `9.0.0`, ImmediatelyFast `1.17.1`, MoreCulling `1.9.2`, BadOptimizations `3.0.1`, Dynamic FPS `3.11.10`, RRLS `5.3.0` and Cloth Config `26.3.161`. These are test inputs, not runtime version allowlists.
+
+Iris `1.11.7` requires the older Sodium `0.9.2` build, whose NeoForge extraction hook fails even without NoLoadingScreen; Sodium `0.9.3` instead rejects that Iris version. That combination is **not verified compatible**. Forge Cubes Without Borders `5.0.0+26.3` is also rejected by Forge `66.1.9` for an unsupported `@OnlyIn` mod entrypoint. Neither upstream check is bypassed and no third-party feature is disabled.
 
 ## 4. In-Game Test Checklist
 
