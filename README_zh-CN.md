@@ -8,76 +8,76 @@
   <a href="README.md">English</a> | <strong>简体中文</strong>
 </p>
 
-[![build](https://github.com/BingKKni/NoLoadingScreen/actions/workflows/build.yml/badge.svg)](https://github.com/BingKKni/NoLoadingScreen/actions/workflows/build.yml)
-[![Minecraft](https://img.shields.io/badge/Minecraft-26.1.x%20%7C%2026.2%20%7C%2026.3%20%7C%201.21.11-brightgreen)](docs/TECHNICAL_DETAILS.zh-CN.md)
-[![Loaders](https://img.shields.io/badge/Loader-Fabric%20%2F%20NeoForge%20%2F%20Forge-dbd0b4)](docs/TECHNICAL_DETAILS.zh-CN.md)
-[![Environment](https://img.shields.io/badge/Environment-Client-blue)]()
-[![License](https://img.shields.io/badge/License-Project%20License-orange)](LICENSE)
+<p align="center">
+  <a href="https://github.com/BingKKni/NoLoadingScreen/actions/workflows/build.yml"><img src="https://github.com/BingKKni/NoLoadingScreen/actions/workflows/build.yml/badge.svg" alt="build"></a>
+  <a href="docs/TECHNICAL_DETAILS.zh-CN.md"><img src="https://img.shields.io/badge/Minecraft-26.1.x%20%7C%2026.2%20%7C%2026.3%20%7C%201.21.11-brightgreen" alt="Minecraft"></a>
+  <a href="docs/TECHNICAL_DETAILS.zh-CN.md"><img src="https://img.shields.io/badge/Loader-Fabric%20%2F%20NeoForge%20%2F%20Forge-dbd0b4" alt="Loaders"></a>
+  <img src="https://img.shields.io/badge/Environment-Client-blue" alt="Environment">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Project%20License-orange" alt="License"></a>
+</p>
 
-**不需要再盯着加载页面等待进入世界。**
+**告别枯燥的“加载地形中”，让切换世界像散步一样自然。**
 
-NoLoadingScreen 是一个仅客户端运行的 Fabric / NeoForge / Forge Mod。它会隐藏 Minecraft 在创建或进入单人世界、保存退出、切换维度以及多人跨服切子服时显示的“加载地形中”“正在重新配置”等界面，让你在世界画面中自然等待区块到达。
+NoLoadingScreen 是一款**纯客户端**模组，支持 Fabric、NeoForge 和 Forge。它会帮你藏掉进入或保存单人世界、进出传送门以及多人切子服时弹出的等待界面——画面不再突然切黑，你可以直接留在世界里，看着地形在眼前慢慢铺开。
 
-> NoLoadingScreen 主要改变加载过程的呈现方式并将繁重的加载任务平滑分帧，不会伪造、丢弃或重排任何协议数据包。
+> 本 Mod 只优化加载时的画面与体验，不会破坏原版联机通信规则，日常单人和多人游玩都可以放心使用。
 
-## 功能
+## 效果一览
+
 ![](image/not_installed.png)
 ![](image/installed.png)
 
-- 单人创建/进入世界、切换维度与保存退出期间隐藏加载界面，保持画面与本地操作流畅。
-- 多人跨服切子服与切维度时保留刚刚离开的世界，同时平滑延续聊天栏、标题（Title/Subtitle）与 ActionBar 动画。
-- 多人首次连接服务器沿用原版流程，入服后的所有切子服与维度切换自动无缝加速。
+- **单人游玩更丝滑**：新建或进入世界、进出下界/末地、甚至保存退出时，都不再被加载界面打断，整个过程自然顺畅。
+- **多人切服无缝衔接**：跨服切子服、切维度时，画面会先留住你刚刚离开的世界，直到新世界准备好再自然切入；聊天记录、屏幕大标题和底部提示文字都会平滑衔接，不会突然消失。
+- **装上就能用**：只需放在客户端，服务器完全不用装。首次连入服务器时会先走原版界面，进服之后的每次切子服与切维度都会自动开启无缝过渡。
 
-## 安装
+## 下载与安装
 
-选择对应加载器，**`26.1.x` JAR 可通用于 26.1、26.1.1 与 26.1.2；不同加载器仍需使用对应的 JAR。**
+根据你的 Minecraft 版本和加载器挑选对应的文件即可。
+**小提示：** `26.1.x` 的 JAR 同时适用于 `26.1`、`26.1.1` 和 `26.1.2`，只需注意不要选错加载器。
 
-| Minecraft | 加载器 | Java |
-|---|---|---|
-| 26.1.x（26.1 / 26.1.1 / 26.1.2） | Fabric / NeoForge / Forge | 25 |
-| 26.2 | Fabric / NeoForge / Forge | 25 |
-| 26.3 | Fabric | 25 |
-| 1.21.11 | NeoForge 21.11.45 | 21 |
+| Minecraft | 加载器 | 所需加载器版本 | Java |
+|---|---|---|---|
+| 26.1.x（26.1 / 26.1.1 / 26.1.2） | Fabric | `>= 0.19.3` | 25 |
+| 26.1.x（26.1 / 26.1.1 / 26.1.2） | NeoForge | `>= 26.1.0.19-beta` / `>= 26.1.1.15-beta` / `>= 26.1.2.109` | 25 |
+| 26.1.x（26.1 / 26.1.1 / 26.1.2） | Forge | `>= 62.0.9` / `>= 63.0.2` / `>= 64.1.3` | 25 |
+| 26.2 | Fabric | `>= 0.19.3` | 25 |
+| 26.2 | NeoForge | `>= 26.2.0.88` | 25 |
+| 26.2 | Forge | `>= 65.1.3` | 25 |
+| 26.3 | Fabric | `>= 0.19.5` | 25 |
+| 1.21.11 | NeoForge | `>= 21.11.45` | 21 |
 
-精确加载器版本与构建矩阵见[技术细节](docs/TECHNICAL_DETAILS.zh-CN.md)。Fabric 要求 Loader >=0.19.3（26.3 要求 >=0.19.5）。
+1. 安装符合上表版本要求的 [Fabric Loader](https://fabricmc.net/use/installer)、[NeoForge](https://neoforged.net/) 或 [Forge](https://files.minecraftforge.net/)。
+2. 前往 [Releases](https://github.com/BingKKni/NoLoadingScreen/releases) 下载对应版本的 JAR（例如 `NoLoadingScreen-1.2-Fabric-26.1.x.jar`）。
+3. 把文件放进 `.minecraft/mods/` 文件夹，启动游戏即可。
 
-1. 安装对应版本的 [Fabric Loader](https://fabricmc.net/use/installer)、[NeoForge](https://neoforged.net/) 或 [Forge](https://files.minecraftforge.net/)。
-2. 从 [Releases](https://github.com/BingKKni/NoLoadingScreen/releases) 下载对应产物，例如 `NoLoadingScreen-1.2-Fabric-26.1.x.jar`。
-3. 将文件放入 `.minecraft/mods/`。
+## 游戏内设置
 
-本 Mod 只需安装在客户端，服务器无需安装。
+在游戏里输入 `/nls`（或 `/noloadingscreen`、`/noloadscreens`），或者通过 [Mod Menu](https://modrinth.com/mod/modmenu)（Fabric）/ Mod 列表（NeoForge、Forge）都可以随时打开设置页，也可以直接编辑 `.minecraft/config/noloadingscreen.json`。
 
-## 配置
-
-可通过 [Mod Menu](https://modrinth.com/mod/modmenu)（Fabric）、Mod 列表（NeoForge / Forge）、游戏内 `/nls` 指令（或 `/noloadingscreen`、`/noloadscreens`）打开设置页面，也可直接编辑 `.minecraft/config/noloadingscreen.json`。
-
-| 选项 | 默认值 | 说明 |
+| 选项 | 默认值 | 作用 |
 |:--|:--:|:--|
-| 启用 Mod | 开 | 总开关；关闭后恢复原版行为 |
-| 加载信息浮层 | 关 | 隐藏加载屏幕期间保留原版加载状态文字（单人模式下同时保留进度条） |
+| 启用 Mod | 开 | 总开关；关闭后立即恢复原版加载界面 |
+| 加载信息浮层 | 关 | 隐藏加载页面时，在画面上保留轻量的加载状态提示（单人模式下附带进度条） |
 
-## 兼容性
+## 模组兼容性
 
-NoLoadingScreen 采用版本无关的非侵入式兼容方案，不硬编码第三方 Mod 版本号，也不改动其他 Mod 的原有实现：
+可以和常见优化、光影及辅助 Mod 直接搭配使用，无需额外折腾：
 
-- **渲染与裁剪**：Sodium、Iris、ImmediatelyFast、Sodium Extra、Reese's Sodium Options、MoreCulling、EntityCulling、Particle Core、WaveyCapes
-- **逻辑、内存与加载**：Lithium、FerriteCore、ModernFix（NeoForge）、BadOptimizations、Dynamic FPS、Remove Reloading Screen（RRLS）
-- **协议与配置工具**：ViaFabricPlus（Fabric）、ViaForge（NeoForge 1.21.11）、Mod Menu（Fabric）、Cloth Config
+- **画面与渲染**：Sodium、Iris、ImmediatelyFast、Sodium Extra、Reese's Sodium Options、MoreCulling、EntityCulling、Particle Core、WaveyCapes
+- **性能优化**：Lithium、FerriteCore、ModernFix（NeoForge）、BadOptimizations、Dynamic FPS、Remove Reloading Screen（RRLS）
+- **联机与菜单**：ViaFabricPlus（Fabric）、ViaForge（NeoForge 1.21.11）、Mod Menu（Fabric）、Cloth Config
 
-## 已知行为
+## 使用小贴士
 
-- 单人模式提前进入世界时，区块到达前画面可能短暂为空，属于预期行为。
-- 多人模式首次连接服务器保留原版连接与加载界面；首次入服后的切子服与切维度将启用保留旧世界过渡。
-- 处于加载过渡期时，聊天与指令发送会被本地拦截并给出提示，避免误发。
-- 虽然本 Mod 严格遵守不伪造、不丢弃、不重排数据包的多人安全约束，但各服务器反作弊策略不同；如在实机多人环境中遇到异常，欢迎反馈。
+- 刚进单人世界时，周围地形还在陆续生成，眼前短暂空旷属于正常现象，稍等片刻世界就会在面前铺开。
+- 首次连入多人服务器时会保留原版连接与加载界面；进入服务器后的切子服和进出传送门都会自动无缝衔接。
+- 切图过渡期间会短暂拦住发送聊天和指令，避免你在切服瞬间误发消息。
+- 虽然本 Mod 尽量做到温和且不干扰原版联机，但不同服务器的反作弊判定各有差异；如果在某个服务器遇到异常，欢迎提交 Issue 反馈。
 
-## 技术细节与从源码构建
+## 开发者与技术文档
 
-架构说明、全矩阵构建命令、兼容性详情与实机测试清单见[技术细节](docs/TECHNICAL_DETAILS.zh-CN.md)。
-
-```bash
-./gradlew build
-```
+想了解背后的实现思路、构建方式与完整验证矩阵，可以查看[技术细节](docs/TECHNICAL_DETAILS.zh-CN.md)。
 
 ## 许可
 
