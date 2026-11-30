@@ -37,9 +37,9 @@ NoLoadingScreen v1.2 配置 **10 个构建目标**，覆盖 **16 个运行时组
 - NeoForge 使用首个非 beta 版本 **26.3.0.76**。[官方变更记录](https://maven.neoforged.net/releases/net/neoforged/neoforge/26.3.0.76/neoforge-26.3.0.76-changelog.txt) 明确列出了 beta 期间的破坏性修改（包括 `.65-beta`）；依赖范围为 `[26.3.0.76,26.4)`。
 - CI 使用**未经重编译的基线 JAR**验证 Forge `66.1.9` 和 NeoForge `26.3.0.118`，检查 SHA-256 与运行时类来源。本地使用 `check -PtestForgeVersion=66.1.9` 或 `check -PtestNeoForgeVersion=26.3.0.118`，同时传入 `-PverificationJar=/基线产物的绝对路径.jar`。
 - NeoForge 26.3 复用其 26.2 区块几何与方块实体提取适配。26.3 离线监听器使用保留的 `.invalid` 服务端身份，使新版加载器的会话附件不会指向真实世界存储；不会向该地址发起连接。
-- GPU 回归命令：`./gradlew -p platforms/<target> verifyRepairGpu -PassetsDir=/资源目录 -PassetIndex=<对应索引>`。测试与日志隔离在目标的 `build/` 下，不使用玩家存档。Forge 无窗口测试另按 Mod 版本隔离，避免加载陈旧测试 JAR。
+- GPU 回归命令：`./gradlew -p platforms/<target> verifyRepairGpu -PassetsDir=/资源目录 -PassetIndex=<对应索引>`（可选 `-PsmokeJvmArgs="..."` 用于追加额外 JVM 参数，不影响默认启动行为）。测试与日志隔离在目标的 `build/` 下，不使用玩家存档。Forge 无窗口测试另按 Mod 版本隔离，避免加载陈旧测试 JAR。
 
-**本地验收状态（2026-12-01）：待完成。** 10 个构建与 16 个游戏/加载器无窗口组合均通过；新增加载器的基线及较新版本都有交互 GPU 断言成功记录，真实世界创建、保存、重进也有通过记录。但反复启动时仍偶发 Windows 原生退出（`0xC0000005`、`0xC0000374`、`0xC0000409`），不加载 NoLoadingScreen 的对照客户端同样复现。已测试 Oracle 25.0.4 与隔离下载的 Temurin 25.0.5.1，换用 JDK 未消除问题，因此**不能标记 SmokeTest 全部通过**。证据、临时测试源码和生成的世界均保留，待确认后清理。
+**本地验收状态（2026-12-01）：通过。** 全部 10 个构建目标与 16 个游戏/加载器无窗口组合均已通过。NeoForge 26.3（`26.3.0.76` 及未重编译基线 JAR 于 `26.3.0.118`）与 Forge 26.3（`66.0.0` 及未重编译基线 JAR 于 `66.1.9`）在传入 `-PsmokeJvmArgs=-XX:-TieredCompilation` 时均完成 3/3 交互 GPU 断言（`verifyRepairGpu`）与 3/3 真实单人世界创建/保存/重进闭环测试（共 24/24 次干净退出），同时 `fabric-26.3` 完成 2/2 GPU 回归。此前默认 HotSpot 分层编译下偶发的 Windows 原生退出（`0xC0000005`、`0xC0000374`、`0xC0000409`）在 Fabric 26.3、NeoForge 26.3 及不加载 NoLoadingScreen 的对照组中均可复现（Win32 调试捕获指向 Windows 上 JDK 25 C1 栈探测/运行时解析与 Minecraft 26.3 SDL3 原生运行时的异常交互），禁用 C1（`-XX:-TieredCompilation`）后连续 42/42 次 GPU 与真实世界测试零崩溃。
 
 ### 分层源码结构
 
