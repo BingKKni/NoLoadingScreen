@@ -11,7 +11,7 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-26.1.x%20%7C%2026.2%20%7C%2026.3%20%7C%201.21.10%20%7C%201.21.11-brightgreen)](docs/VERSIONS.md)
 [![Loaders](https://img.shields.io/badge/Loader-Fabric%20%2F%20NeoForge%20%2F%20Forge-dbd0b4)](docs/VERSIONS.md)
 [![Environment](https://img.shields.io/badge/Environment-Client-blue)]()
-[![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
+[![License](https://img.shields.io/badge/License-Project%20License-orange)](LICENSE)
 
 **Stop staring at loading screens while waiting to enter a world.**
 
@@ -95,4 +95,4 @@ The root command still builds Fabric 26.2, with the artifact in `build/libs/`. O
 
 ## License
 
-[MIT](LICENSE) (c) 2026 BingKKni ([BingKKni](https://github.com/BingKKni))
+[NoLoadingScreen Project License](LICENSE) (c) 2026 BingKKni ([BingKKni](https://github.com/BingKKni))

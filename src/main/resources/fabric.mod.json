@@ -17,7 +17,7 @@
 		"issues": "https://github.com/BingKKni/NoLoadingScreen/issues",
 		"sources": "https://github.com/BingKKni/NoLoadingScreen"
 	},
-	"license": "MIT",
+	"license": "NoLoadingScreen Project License",
 	"icon": "assets/noloadingscreen/icon.png",
 	"environment": "client",
 	"entrypoints": {

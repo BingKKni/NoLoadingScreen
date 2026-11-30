@@ -1,21 +1,94 @@
-MIT License
+NoLoadingScreen 项目许可证（v1.0）
+NoLoadingScreen Project License (v1.0)
+
+版权所有 (c) 2026 小布丁 (BingKKni)
+项目官方仓库：https://github.com/BingKKni/NoLoadingScreen
+联系邮箱：xbudingqwq@gmail.com
+
+本许可证适用于 NoLoadingScreen 项目（以下简称“本项目”）的源代码、编译产物（JAR 文件）、资源文件及文档。除非本许可证明确授予，否则原作者保留一切权利。
+
+一、个人使用
+1. 任何个人或开发者均可下载本项目的源代码或编译产物用于纯个人使用。
+2. 在不进行任何形式分发的前提下，允许对本项目的任何内容进行自由修改、编译与学习研究。
+3. “个人使用”仅限于下载者本人使用。将修改后的源代码或编译产物（JAR 文件）以任何方式发送给他人（包括但不限于发送给朋友、群组共享、私下传输或提供给服务器玩家下载）均不属于个人使用，而属于“分发”，必须遵守本许可证的相关限制。
+
+二、未修改版本的分发与二次发布
+在对本项目（包括但不限于代码、元数据、署名与许可证文件）不做任何修改的前提下，允许：
+1. 将本项目放入单人模组整合包、多人公益服务器或多人商业化服务器的模组整合包中分发；
+2. 对本项目进行二次发布，或上传至个人网盘供他人下载。
+上述分发与二次发布行为必须同时满足以下条件：
+- 在整合包说明页、发布页或网盘分享页的显著位置清晰署名原作者“小布丁 (BingKKni)”，并附上本项目官方 GitHub 仓库链接（https://github.com/BingKKni/NoLoadingScreen）；
+- 保留原文件内的本许可证文件与版权声明；
+- 不得对本 Mod 本体进行单独收费、倒卖或设置付费下载门槛。
+
+三、修改版本的分发限制
+修改本项目后进行分发（包括开源分发或闭源分发），必须同时遵守以下全部条件：
+1. 不得更改包名：不得更改本项目的 Java 包名（io.github.bingkkni.noloadingscreen），亦不得将本项目的全部或部分源代码提取、重命名包名后并入其他项目进行分发；
+2. 不得更改作者名：不得声称本项目或修改后的版本归你所有，不得删除或篡改原作者名单（包括但不限于在 fabric.mod.json、mods.toml、neoforge.mods.toml、README 或发布页面中移除原作者；将原作者移出作者列表而仅列入“致谢/感谢名单”亦视为篡改作者名单，严格禁止）；
+3. 不得更改模组名：不得更改本项目的模组名称（NoLoadingScreen）及模组 ID（noloadingscreen）；
+4. 不得更改模组图标：不得删除或替换本项目的模组图标（icon.png）；允许保留并使用本项目原有图标与横幅素材，但不得冒充原作者或官方名义进行发布；
+5. 标识与署名要求：必须在发布页或说明中明确标注为“非官方修改版”，署名原作者并附上官方 GitHub 仓库链接，保留本许可证文件，且不得对本 Mod 本体进行单独收费、倒卖或设置付费下载门槛。
+
+四、许可之外的授权
+任何超出本许可证允许范围的使用或分发需求——例如：下载并修改本项目用于自有服务器定制兼容、功能改造或集成至自有模组且需要变更包名、模组名、模组图标、作者名单，或进行其他超出本许可证条款的商业/定制授权——均须事先联系原作者获取书面授权：
+- 作者：小布丁 (BingKKni)
+- 邮箱：xbudingqwq@gmail.com
+
+五、许可终止
+若你违反本许可证的任何条款，你在本许可证下获得的全部权利将自动立即终止，你必须立即停止对本项目的相关使用与分发行为。
+
+六、免责声明
+本项目按“现状”（AS IS）提供，不附带任何明示或暗示的担保（包括但不限于适销性、特定用途适用性及不侵权担保）。在任何情况下，原作者均不对因使用或无法使用本项目而产生的任何直接或间接损害承担责任。
+
+七、语言与适用范围
+1. 本许可证以中文版本为准，下方英文译本仅供参考；如中英文文本存在任何歧义或冲突，均以中文版本为准。
+2. 本许可证适用于本项目采用本许可证后的当前及后续版本。
+
+========================================================================
+English Translation (For Reference Only — The Chinese Version Prevails)
+========================================================================
+
+NoLoadingScreen Project License (v1.0)
 
 Copyright (c) 2026 BingKKni (小布丁)
+Official Repository: https://github.com/BingKKni/NoLoadingScreen
+Contact: xbudingqwq@gmail.com
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This license applies to the source code, compiled artifacts (JAR files), assets, and documentation of the NoLoadingScreen project (the "Project"). All rights not expressly granted herein are reserved by the original author.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Personal Use
+   (a) Any individual or developer may download the source code or compiled artifacts of the Project strictly for personal use.
+   (b) Provided that no distribution of any kind takes place, you may freely modify, compile, and study any part of the Project.
+   (c) "Personal use" is strictly limited to the person who downloaded the Project. Sharing modified source code or compiled JAR files with any other person (including sending them to friends, sharing in chat groups, private transfers, or providing them to server players) does NOT constitute personal use; it constitutes distribution and must comply with the restrictions below.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Unmodified Distribution & Republication
+   Without making any modifications to the Project (including code, metadata, attribution, and license files), you may:
+   (a) Include the Project in singleplayer modpacks, non-profit multiplayer server modpacks, or commercial multiplayer server modpacks;
+   (b) Republish the Project or upload it to personal cloud storage for others to download.
+   All such distributions must:
+   - Clearly credit the original author "BingKKni (小布丁)" and include a link to the official GitHub repository (https://github.com/BingKKni/NoLoadingScreen) on the modpack, release, or download page;
+   - Retain this license file and copyright notices intact;
+   - Not sell, resell, charge standalone fees for, or place paywalls on the Mod itself.
+
+3. Modified Distribution
+   Distributing a modified version of the Project (whether open-source or closed-source) is permitted ONLY if ALL of the following conditions are strictly met:
+   (a) No Package Renaming: You must not change the Java package name (io.github.bingkkni.noloadingscreen), nor extract all or part of the source code into another package name or project for distribution.
+   (b) No Author Modification: You must not claim ownership of the Project or modified versions, and must not remove or alter the original author listing (including in fabric.mod.json, mods.toml, neoforge.mods.toml, README, or release pages; moving the original author from the authors list into a "credits/thanks" list is also considered altering the authors list and is strictly prohibited).
+   (c) No Mod Renaming: You must not change the mod name (NoLoadingScreen) or mod ID (noloadingscreen).
+   (d) No Icon Replacement: You must not remove or replace the mod icon (icon.png). Retaining and using the original icon and banner assets is permitted, provided you do not impersonate the original author or publish as an official release.
+   (e) Attribution & Non-Resale: You must clearly label the distribution as an unofficial modified version, credit the original author with a link to the official GitHub repository, retain this license file, and not sell, resell, charge standalone fees for, or paywall the Mod itself.
+
+4. Additional Permissions
+   Any use or distribution outside the scope of this license—including customizing the Project for your own server or integrating it into another mod in a way that alters the package name, mod name, mod ID, mod icon, or author list, or any other custom/commercial arrangement—requires prior written permission from the original author:
+   - Author: BingKKni (小布丁)
+   - Email: xbudingqwq@gmail.com
+
+5. Termination
+   If you breach any term of this license, all rights granted to you under this license terminate automatically and immediately, and you must cease all related use and distribution of the Project.
+
+6. Disclaimer of Warranty
+   THE PROJECT IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF OR INABILITY TO USE THE PROJECT.
+
+7. Governing Language & Scope
+   (a) In the event of any discrepancy or conflict between the Chinese version and this English translation, the Chinese version shall prevail.
+   (b) This license applies to the current and subsequent versions of the Project following its adoption.

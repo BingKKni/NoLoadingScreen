@@ -1,6 +1,6 @@
 modLoader="javafml"
 loaderVersion="${forgeLoaderRange}"
-license="MIT"
+license="NoLoadingScreen Project License"
 issueTrackerURL="https://github.com/BingKKni/NoLoadingScreen/issues"
 clientSideOnly=true
 

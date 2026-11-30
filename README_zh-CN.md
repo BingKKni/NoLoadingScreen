@@ -11,7 +11,7 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-26.1.x%20%7C%2026.2%20%7C%2026.3%20%7C%201.21.10%20%7C%201.21.11-brightgreen)](docs/VERSIONS.md)
 [![Loaders](https://img.shields.io/badge/Loader-Fabric%20%2F%20NeoForge%20%2F%20Forge-dbd0b4)](docs/VERSIONS.md)
 [![Environment](https://img.shields.io/badge/Environment-Client-blue)]()
-[![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
+[![License](https://img.shields.io/badge/License-Project%20License-orange)](LICENSE)
 
 **不需要再盯着加载页面等待进入世界。**
 
@@ -94,4 +94,4 @@ Fabric 可选安装 [Mod Menu](https://modrinth.com/mod/modmenu)；NeoForge 和 
 
 ## 许可
 
-[MIT](LICENSE) © 2026 小布丁 ([BingKKni](https://github.com/BingKKni))
+[NoLoadingScreen 项目许可证](LICENSE) © 2026 小布丁 ([BingKKni](https://github.com/BingKKni))
