@@ -45,6 +45,8 @@ Pick the download that matches your Minecraft version and mod loader.
 | 26.2 | NeoForge | `>= 26.2.0.88` | 25 |
 | 26.2 | Forge | `>= 65.1.3` | 25 |
 | 26.3 | Fabric | `>= 0.19.5` | 25 |
+| 26.3 | NeoForge | `>= 26.3.0.76` | 25 |
+| 26.3 | Forge | `>= 66.0.0` | 25 |
 | 1.21.11 | NeoForge | `>= 21.11.45` | 21 |
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer), [NeoForge](https://neoforged.net/), or [Forge](https://files.minecraftforge.net/) meeting the version listed above.

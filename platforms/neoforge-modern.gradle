@@ -1,6 +1,6 @@
 ext.loaderName = 'NeoForge'
-ext.sourceLayers = [
-    fileTree('src/main/java'),
+if (!project.ext.has('sharedExcludes')) ext.sharedExcludes = []
+ext.sourceLayers = [fileTree('src/main/java')] + (project.findProperty('loaderSourceLayers') ?: []) + [
     fileTree('../neoforge-modern/src/main/java'),
     fileTree('../neoforge-common/src/main/java') {
         include '**/platform/NeoForgeBootstrap.java', '**/platform/LoaderServices.java', '**/PlayAddonGuard.java'
@@ -10,6 +10,7 @@ ext.sourceLayers = [
     },
     fileTree('../../src/main/java') {
         exclude '**/platform/FabricBootstrap.java', '**/compat/ModMenuIntegration.java'
+        exclude sharedExcludes
     }
 ]
 apply from: '../modern-common.gradle'

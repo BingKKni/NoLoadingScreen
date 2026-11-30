@@ -1,0 +1,7 @@
+plugins { id 'net.minecraftforge.gradle' version '7.0.40' }
+ext.minecraftVersion = '26.3'
+ext.apiSourceRoot = '../minecraft-26.3/src'
+ext.forgeVersion = providers.gradleProperty('testForgeVersion').getOrElse('66.0.0')
+ext.forgeVersionRange = '[66.0.0,67)'
+ext.sharedExcludes = ['**/mixin/GameRendererAccessor.java']
+apply from: '../forge-modern.gradle'

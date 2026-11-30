@@ -1,4 +1,4 @@
-# Tags build and stage a draft release with the 8 playable target JARs.
+# Tags build and stage a draft release with the 10 playable target JARs.
 # If a published release already exists for the tag (for example, published from
 # a pre-staged GitHub draft), the workflow exits early without modifying it.
 name: release
@@ -60,7 +60,8 @@ jobs:
         run: |
           mkdir -p release-upload
           targets=(Fabric-26.1.x NeoForge-26.1.x Forge-26.1.x
-                   Fabric-26.2 NeoForge-26.2 Forge-26.2 Fabric-26.3
+                   Fabric-26.2 NeoForge-26.2 Forge-26.2
+                   Fabric-26.3 NeoForge-26.3 Forge-26.3
                    NeoForge-1.21.11)
           for target in "${targets[@]}"; do
             jar="release-artifacts/NoLoadingScreen-${MOD_VERSION}-${target}.jar"
@@ -68,7 +69,7 @@ jobs:
             cp "$jar" release-upload/
           done
           count=$(find release-upload -maxdepth 1 -name '*.jar' | wc -l)
-          test "$count" -eq 8
+          test "$count" -eq 10
 
       - name: create draft release
         uses: softprops/action-gh-release@v3

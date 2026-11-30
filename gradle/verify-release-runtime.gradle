@@ -1,7 +1,7 @@
 // Verify an existing distributable, never a second compilation of the production sources.
 def supplied = providers.gradleProperty('verificationJar').orNull
 if (supplied == null) return
-if (!project.ext.has('minecraftFamily')) throw new GradleException('External-jar verification requires an API-family build')
+def artifactGame = project.findProperty('minecraftFamily') ?: minecraftVersion
 def release = file(supplied).canonicalFile
 if (!release.isFile() || !release.name.endsWith('.jar')) throw new GradleException("Missing release jar: ${release}")
 ext.verificationArtifact = release
@@ -20,7 +20,7 @@ def verifyInput = tasks.register('verifyReleaseInput') {
     group = 'verification'
     inputs.file release
     doLast {
-        def expected = "NoLoadingScreen-${project.version}-${loaderName}-${minecraftFamily}.jar"
+        def expected = "NoLoadingScreen-${project.version}-${loaderName}-${artifactGame}.jar"
         if (release.name != expected) throw new GradleException("Expected ${expected}, got ${release.name}")
         def sha = java.security.MessageDigest.getInstance('SHA-256').digest(release.bytes).encodeHex()
         logger.lifecycle("Release runtime input: ${release.name} SHA256=${sha}; Minecraft ${minecraftVersion}")

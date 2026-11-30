@@ -45,6 +45,8 @@ NoLoadingScreen 是一款**纯客户端**模组，支持 Fabric、NeoForge 和 F
 | 26.2 | NeoForge | `>= 26.2.0.88` | 25 |
 | 26.2 | Forge | `>= 65.1.3` | 25 |
 | 26.3 | Fabric | `>= 0.19.5` | 25 |
+| 26.3 | NeoForge | `>= 26.3.0.76` | 25 |
+| 26.3 | Forge | `>= 66.0.0` | 25 |
 | 1.21.11 | NeoForge | `>= 21.11.45` | 21 |
 
 1. 安装符合上表版本要求的 [Fabric Loader](https://fabricmc.net/use/installer)、[NeoForge](https://neoforged.net/) 或 [Forge](https://files.minecraftforge.net/)。

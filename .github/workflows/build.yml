@@ -32,6 +32,16 @@ jobs:
             java: '25'
             project: 'platforms/fabric-26.3'
             artifacts: 'platforms/fabric-26.3/build/libs/'
+          - target: neoforge-26.3
+            java: '25'
+            project: 'platforms/neoforge-26.3'
+            artifacts: 'platforms/neoforge-26.3/build/libs/'
+            loaderTest: '-PtestNeoForgeVersion=26.3.0.118'
+          - target: forge-26.3
+            java: '25'
+            project: 'platforms/forge-26.3'
+            artifacts: 'platforms/forge-26.3/build/libs/'
+            loaderTest: '-PtestForgeVersion=66.1.9'
           - target: neoforge-1.21.11
             java: '21'
             project: 'platforms/neoforge-1.21.11'
@@ -105,6 +115,23 @@ jobs:
               "-PtestMinecraftVersion=$game" "-PverificationJar=$jar"
           done
           sha256sum --check "$RUNNER_TEMP/family.sha256"
+
+      - name: verify unchanged 26.3 jar on newer loader
+        if: matrix.loaderTest
+        env:
+          BUILD_VERSION: ${{ inputs.mod_version }}
+          PROJECT: ${{ matrix.project }}
+          LOADER_TEST: ${{ matrix.loaderTest }}
+        run: |
+          args=()
+          if [ -n "$BUILD_VERSION" ]; then args+=("-Pversion=$BUILD_VERSION"); fi
+          jars=("$PROJECT"/build/libs/*-26.3.jar)
+          test "${#jars[@]}" -eq 1
+          jar=$(realpath "${jars[0]}")
+          sha256sum "$jar" > "$RUNNER_TEMP/loader.sha256"
+          ./gradlew -p "$PROJECT" check --stacktrace "${args[@]}" \
+            "$LOADER_TEST" "-PverificationJar=$jar"
+          sha256sum --check "$RUNNER_TEMP/loader.sha256"
 
       - name: capture build artifacts
         uses: actions/upload-artifact@v7

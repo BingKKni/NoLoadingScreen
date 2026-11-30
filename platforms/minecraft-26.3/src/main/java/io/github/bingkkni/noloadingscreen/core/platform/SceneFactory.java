@@ -9,6 +9,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.CommonListenerCookie;
 import net.minecraft.client.multiplayer.LevelLoadTracker;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.player.ItemActivation;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.ClientRecipeBook;
@@ -49,7 +50,9 @@ public final class SceneFactory {
 			registries,
 			enabledFeatures,
 			"noloadingscreen:placeholder",
-			null,
+			// Keep loader-owned session attachments separate from real worlds, even before a server exists.
+			// The supplied connection is offline; this reserved address is never contacted.
+			new ServerData("NoLoadingScreen placeholder", "placeholder.noloadingscreen.invalid", ServerData.Type.OTHER),
 			null,
 			Map.of(),
 			null,

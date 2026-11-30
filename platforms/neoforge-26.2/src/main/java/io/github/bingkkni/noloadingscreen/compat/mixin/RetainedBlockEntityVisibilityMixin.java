@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Targets NeoForge 26.2's Frustum overload once per block entity (the 4-arg overload delegates here). */
+/** Targets NeoForge 26.2/26.3's Frustum overload once per block entity (the 4-arg overload delegates here). */
 @Mixin(value = BlockEntityRenderDispatcher.class, priority = 900)
 public abstract class RetainedBlockEntityVisibilityMixin {
 	@Inject(

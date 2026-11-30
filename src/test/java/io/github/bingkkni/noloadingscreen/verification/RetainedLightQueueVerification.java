@@ -143,6 +143,17 @@ public final class RetainedLightQueueVerification {
 		ClientPacketListener listener = allocate(ClientPacketListener.class);
 		set(ClientPacketListener.class, listener, "level", level);
 		set(ClientPacketListener.class, listener, "cacheSlots", new ArrayList<>());
+		// Newer NeoForge listeners save session attachments during clearLevel(). This empty fixture
+		// needs the public data constructor too; empty data never creates a file.
+		try {
+			Field session = ClientPacketListener.class.getDeclaredField("sessionData");
+			session.setAccessible(true);
+			session.set(listener, session.getType()
+				.getConstructor(net.minecraft.core.RegistryAccess.class, java.nio.file.Path.class)
+				.newInstance(net.minecraft.core.RegistryAccess.EMPTY, java.nio.file.Path.of("fixture-session-attachments.dat")));
+		} catch (NoSuchFieldException withoutSessionAttachments) {
+			// Vanilla and earlier loaders have no client-local attachment storage.
+		}
 		return listener;
 	}
 

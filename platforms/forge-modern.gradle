@@ -1,4 +1,5 @@
 ext.loaderName = 'Forge'
+if (!project.ext.has('sharedExcludes')) ext.sharedExcludes = []
 ext.sourceLayers = [
     fileTree('src/main/java'),
     fileTree('../forge-modern/src/main/java'),
@@ -7,6 +8,7 @@ ext.sourceLayers = [
     },
     fileTree('../../src/main/java') {
         exclude '**/platform/FabricBootstrap.java', '**/compat/ModMenuIntegration.java'
+        exclude sharedExcludes
     }
 ]
 apply from: '../modern-common.gradle'
@@ -76,7 +78,7 @@ sourceSets.test.resources.srcDir '../forge-modern/src/test/resources'
 tasks.register('clientVerificationJar', Jar) {
     dependsOn testClasses
     archiveClassifier = 'client-verification'
-    destinationDirectory = layout.buildDirectory.dir('client-verification/mods')
+    destinationDirectory = layout.buildDirectory.dir("client-verification/${project.version}/mods")
     from sourceSets.main.output
     from sourceSets.test.output
     manifest.attributes('MixinConfigs': 'noloadingscreen.forge.mixins.json,noloadingscreen.compat.mixins.json')
@@ -97,7 +99,8 @@ tasks.register('verifyClient', JavaExec) {
     systemProperty 'file.encoding', 'UTF-8'
     jvmArgs '--add-opens=java.base/java.lang.invoke=ALL-UNNAMED',
         '--add-exports=jdk.naming.dns/com.sun.jndi.dns=java.naming'
-    workingDir layout.buildDirectory.dir('client-verification')
+    // Keep older fixture mods (whose own version is constant) out of this launch.
+    workingDir layout.buildDirectory.dir("client-verification/${project.version}")
     doFirst {
         workingDir.mkdirs()
         def config = new File(workingDir, 'config/fml.toml')
