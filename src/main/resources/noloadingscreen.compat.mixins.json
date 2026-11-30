@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "io.github.bingkkni.noloadingscreen.compat.mixin",
+  "plugin": "io.github.bingkkni.noloadingscreen.compat.CompatibilityMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "RendererWorldHandoffMixin",
+    "RetainedEntityVisibilityMixin",
+    "RetainedBlockEntityVisibilityMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
