@@ -1,4 +1,6 @@
-# Tags publish the same complete target matrix checked on pushes and pull requests.
+# Tags build and stage a draft release with the 8 playable target JARs.
+# If a published release already exists for the tag (for example, published from
+# a pre-staged GitHub draft), the workflow exits early without modifying it.
 name: release
 
 on:
@@ -13,19 +15,34 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       value: ${{ steps.version.outputs.value }}
+      already_published: ${{ steps.check.outputs.already_published }}
     steps:
       - name: resolve version from tag
         id: version
         run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
+      - name: check for existing published release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "Published release already exists for ${GITHUB_REF_NAME}; skipping automated release."
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+          fi
+
   builds:
     needs: version
+    if: needs.version.outputs.already_published != 'true'
     uses: ./.github/workflows/build.yml
     with:
       mod_version: ${{ needs.version.outputs.value }}
 
   release:
     needs: [version, builds]
+    if: needs.version.outputs.already_published != 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -37,24 +54,27 @@ jobs:
           path: release-artifacts
           merge-multiple: true
 
-      - name: check complete release set
+      - name: stage playable release jars
         env:
           MOD_VERSION: ${{ needs.version.outputs.value }}
         run: |
+          mkdir -p release-upload
           targets=(Fabric-26.1.x NeoForge-26.1.x Forge-26.1.x
                    Fabric-26.2 NeoForge-26.2 Forge-26.2 Fabric-26.3
                    NeoForge-1.21.11)
           for target in "${targets[@]}"; do
-            test -f "release-artifacts/NoLoadingScreen-${MOD_VERSION}-${target}.jar"
-            test -f "release-artifacts/NoLoadingScreen-${MOD_VERSION}-${target}-sources.jar"
+            jar="release-artifacts/NoLoadingScreen-${MOD_VERSION}-${target}.jar"
+            test -f "$jar"
+            cp "$jar" release-upload/
           done
-          count=$(find release-artifacts -maxdepth 1 -name '*.jar' | wc -l)
-          test "$count" -eq 16
+          count=$(find release-upload -maxdepth 1 -name '*.jar' | wc -l)
+          test "$count" -eq 8
 
-      - name: publish release
+      - name: create draft release
         uses: softprops/action-gh-release@v3
         with:
           name: NoLoadingScreen ${{ needs.version.outputs.value }}
+          draft: true
           generate_release_notes: true
           fail_on_unmatched_files: true
-          files: release-artifacts/NoLoadingScreen-${{ needs.version.outputs.value }}-*.jar
+          files: release-upload/NoLoadingScreen-${{ needs.version.outputs.value }}-*.jar
