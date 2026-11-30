@@ -1,11 +1,12 @@
 # NoLoadingScreen（NLS，无加载页面）
 
 <p align="center">
-  <img src="src/main/resources/assets/noloadingscreen/icon.png" alt="NoLoadingScreen icon" width="128">
   <img src="image/banner.png" alt="NoLoadingScreen Banner" width="850">
 </p>
 
-[English](README.md) | **简体中文**
+<p align="center">
+  <a href="README.md">English</a> | <strong>简体中文</strong>
+</p>
 
 [![build](https://github.com/BingKKni/NoLoadingScreen/actions/workflows/build.yml/badge.svg)](https://github.com/BingKKni/NoLoadingScreen/actions/workflows/build.yml)
 [![Minecraft](https://img.shields.io/badge/Minecraft-26.1.x%20%7C%2026.2%20%7C%2026.3%20%7C%201.21.11-brightgreen)](docs/TECHNICAL_DETAILS.zh-CN.md)
