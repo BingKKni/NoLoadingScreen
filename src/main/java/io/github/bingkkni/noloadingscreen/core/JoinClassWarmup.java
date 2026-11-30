@@ -1,6 +1,7 @@
 package io.github.bingkkni.noloadingscreen.core;
 
 import io.github.bingkkni.noloadingscreen.compat.SodiumCompatibility;
+import io.github.bingkkni.noloadingscreen.core.platform.EnvironmentWarmup;
 
 /** Resolves first-join class definitions and signatures before entering a world. */
 public final class JoinClassWarmup {
@@ -21,7 +22,6 @@ public final class JoinClassWarmup {
 		"net.minecraft.world.level.entity.TransientEntitySectionManager",
 		"net.minecraft.network.syncher.SynchedEntityData",
 		"net.minecraft.world.level.biome.Biome",
-		"net.minecraft.world.item.alchemy.PotionBrewing",
 		"net.minecraft.stats.RecipeBookSettings",
 		"net.minecraft.client.ClientRecipeBook",
 		"net.minecraft.world.level.border.WorldBorder",
@@ -36,6 +36,7 @@ public final class JoinClassWarmup {
 		attempted = true;
 		long start = System.nanoTime();
 		resolveAll(VANILLA);
+		resolveAll(EnvironmentWarmup.types());
 		SodiumCompatibility.prepareClasses();
 		NoLoadingScreen.LOGGER.info(
 			"Prepared first-join class definitions in {} ms before world entry",

@@ -1,6 +1,7 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import io.github.bingkkni.noloadingscreen.core.JoinClassWarmup;
+import io.github.bingkkni.noloadingscreen.core.platform.EnvironmentWarmup;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
@@ -14,6 +15,7 @@ final class JoinClassWarmupVerification {
 		}
 		resolve.invoke(null, Root.class.getName());
 		if (Effects.initializations != 0) throw new AssertionError("Repeated type preparation must remain inert");
+		for (String name : EnvironmentWarmup.types()) resolve.invoke(null, name);
 		try {
 			resolve.invoke(null, "nls.test.MissingType");
 			throw new AssertionError("Expected missing type");
