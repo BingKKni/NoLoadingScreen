@@ -9,7 +9,7 @@ tasks.register('verifyModernArtifact') {
         // Callers supply the repository root, independent of standalone project location.
         def sourceIcon = new File(repositoryRoot, 'src/main/resources/' + iconPath)
         new java.util.zip.ZipFile(artifact).withCloseable { zip ->
-            [artifactMetadata, artifactMixins, iconPath, 'io/github/bingkkni/noloadingscreen/NoLoadingScreen.class'].each { path ->
+            [artifactMetadata, artifactMixins, 'noloadingscreen.compat.mixins.json', iconPath, 'io/github/bingkkni/noloadingscreen/core/NoLoadingScreen.class'].each { path ->
                 if (zip.getEntry(path) == null) throw new GradleException("Missing ${path} in ${artifact.name}")
             }
             def readBytes = { String path -> zip.getInputStream(zip.getEntry(path)).withCloseable { it.readAllBytes() } }
@@ -55,7 +55,7 @@ tasks.register('verifyModernArtifact') {
                 (artifactMetadata != 'fabric.mod.json' && (entry.name.contains('FabricBootstrap') || entry.name.contains('ModMenuIntegration')))
             }
             if (!forbidden.isEmpty()) throw new GradleException("Wrong-loader or test files in ${artifact.name}: ${forbidden}")
-            new DataInputStream(new ByteArrayInputStream(readBytes('io/github/bingkkni/noloadingscreen/NoLoadingScreen.class'))).withCloseable { data ->
+            new DataInputStream(new ByteArrayInputStream(readBytes('io/github/bingkkni/noloadingscreen/core/NoLoadingScreen.class'))).withCloseable { data ->
                 data.readInt()
                 data.readUnsignedShort()
                 if (data.readUnsignedShort() != 69) throw new GradleException('Release must target Java 25')

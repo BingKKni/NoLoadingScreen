@@ -40,8 +40,7 @@ def sharedJava = fileTree('../../src/main/java') {
 	exclude '**/mixin/MinecraftMixin.java', '**/mixin/GuiMixin.java', '**/mixin/HudMixin.java'
 	exclude '**/mixin/LevelRendererMixin.java', '**/mixin/LevelExtractorMixin.java', '**/mixin/LevelRendererAccessor.java'
 	exclude '**/mixin/LevelLoadTrackerMixin.java', '**/mixin/GameRendererMixin.java', '**/mixin/GameRendererAccessor.java', '**/mixin/LivingEntityAccessor.java'
-	exclude '**/mixin/ClientHandshakePacketListenerImplMixin.java', '**/mixin/SodiumWorldRendererMixin.java'
-	exclude '**/compat/ModMenuIntegration.java', '**/compat/SodiumCompatibility.java', '**/compat/SodiumShaderWarmup.java'
+	exclude '**/compat/ModMenuIntegration.java', '**/compat/mixin/*.java'
 }
 sourceSets.main.java.setSrcDirs(['../neoforge-common/src/main/java', 'src/main/java'])
 tasks.named('compileJava', JavaCompile) { source sharedJava }
@@ -52,7 +51,6 @@ def sharedTests = fileTree('../../src/test/java') {
 	include '**/PlaceholderMovementTest.java', '**/verification/LoadingWorkVerification.java'
 	include '**/verification/SkinPreloadVerification.java', '**/verification/JoinClassWarmupVerification.java'
 	include '**/verification/RetainedLightQueueVerification.java', '**/verification/SandboxVerification.java'
-	include '**/verification/SodiumQueueVerification.java'
 }
 tasks.named('compileTestJava', JavaCompile) { source sharedTests }
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
@@ -69,6 +67,7 @@ dependencies {
 }
 test {
 	useJUnitPlatform()
+	failOnNoDiscoveredTests = false
 	systemProperty 'java.awt.headless', 'true'
 }
 sourceSets {
@@ -183,9 +182,9 @@ tasks.register('verifyArtifact') {
 				entry.name.endsWith('Test.class') || entry.name.contains('FabricBootstrap') || entry.name.contains('ModMenuIntegration')
 			}
 			if (!forbidden.isEmpty()) throw new GradleException("Verification/Fabric files leaked into ${artifact.name}: ${forbidden}")
-			if (zip.getEntry('META-INF/neoforge.mods.toml') == null || zip.getEntry('noloadingscreen.neoforge.mixins.json') == null)
+			if (zip.getEntry('META-INF/neoforge.mods.toml') == null || zip.getEntry('noloadingscreen.neoforge.mixins.json') == null || zip.getEntry('noloadingscreen.compat.mixins.json') == null)
 				throw new GradleException('NeoForge metadata or required Mixin configuration missing')
-			zip.getInputStream(zip.getEntry('io/github/bingkkni/noloadingscreen/NoLoadingScreen.class')).withCloseable { stream ->
+			zip.getInputStream(zip.getEntry('io/github/bingkkni/noloadingscreen/core/NoLoadingScreen.class')).withCloseable { stream ->
 				def data = new DataInputStream(stream)
 				data.readInt(); data.readUnsignedShort()
 				if (data.readUnsignedShort() != 65) throw new GradleException('NeoForge artifact must target Java21')

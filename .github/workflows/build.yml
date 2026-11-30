@@ -32,10 +32,6 @@ jobs:
             java: '25'
             project: 'platforms/fabric-26.3'
             artifacts: 'platforms/fabric-26.3/build/libs/'
-          - target: neoforge-1.21.10
-            java: '21'
-            project: 'platforms/neoforge-1.21.10'
-            artifacts: 'platforms/neoforge-1.21.10/build/libs/'
           - target: neoforge-1.21.11
             java: '21'
             project: 'platforms/neoforge-1.21.11'

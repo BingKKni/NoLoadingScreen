@@ -19,9 +19,9 @@ dependencies {
 }
 processResources {
     def supportedMinecraft = project.findProperty('fabricMinecraftRange') ?: "=${minecraftVersion}"
-    inputs.properties([version: project.version, minecraftVersion: supportedMinecraft])
+    inputs.properties([version: project.version, minecraftVersion: supportedMinecraft, fabricLoaderVersion: fabricLoaderVersion])
     from('../../src/main/resources/fabric.mod.json') {
-        expand version: project.version, minecraftVersion: supportedMinecraft
+        expand version: project.version, minecraftVersion: supportedMinecraft, fabricLoaderVersion: fabricLoaderVersion
     }
     from(apiSourceRoot + '/main/resources/noloadingscreen.mixins.json')
 }

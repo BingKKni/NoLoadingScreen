@@ -30,9 +30,10 @@ processResources {
 	def version = project.version
 	inputs.property "version", version
 	inputs.property "minecraftVersion", project.minecraft_version
+	inputs.property "fabricLoaderVersion", project.loader_version
 
 	filesMatching("fabric.mod.json") {
-		expand "version": version, "minecraftVersion": "~${project.minecraft_version}"
+		expand "version": version, "minecraftVersion": "~${project.minecraft_version}", "fabricLoaderVersion": project.loader_version
 	}
 }
 

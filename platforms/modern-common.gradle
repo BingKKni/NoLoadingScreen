@@ -53,7 +53,8 @@ def sharedTests = fileTree('../../src/test/java') {
     include '**/PlaceholderMovementTest.java', '**/verification/SkinPreloadVerification.java'
     include '**/verification/SkinTestTexture.java', '**/verification/JoinClassWarmupVerification.java'
     include '**/verification/RetainedLightQueueVerification.java', '**/verification/SandboxVerification.java'
-    include '**/verification/SodiumQueueVerification.java', '**/verification/PlayerFixture.java'
+    include '**/verification/LoadingWorkVerification.java', '**/verification/SectionRoutingVerification.java'
+    include '**/verification/PlayerFixture.java'
     exclude { entry -> apiTestPaths.contains(entry.relativePath.pathString) }
 }
 tasks.named('compileTestJava', JavaCompile) { source sharedTests; source apiTests }

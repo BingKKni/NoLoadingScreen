@@ -15,7 +15,7 @@ minecraft {
     runs {
         configureEach {
             workingDir = layout.projectDirectory.dir('run')
-            args '--mixin.config=noloadingscreen.forge.mixins.json'
+            args '--mixin.config=noloadingscreen.forge.mixins.json', '--mixin.config=noloadingscreen.compat.mixins.json'
             systemProperty 'eventbus.api.strictRuntimeChecks', 'true'
         }
         register('client')
@@ -66,7 +66,7 @@ processResources {
     from(generateForgeMixins)
 }
 jar {
-    manifest.attributes('MixinConfigs': 'noloadingscreen.forge.mixins.json')
+    manifest.attributes('MixinConfigs': 'noloadingscreen.forge.mixins.json,noloadingscreen.compat.mixins.json')
 }
 
 sourceSets.test.java.srcDir '../forge-modern/src/test/java'
@@ -79,7 +79,7 @@ tasks.register('clientVerificationJar', Jar) {
     destinationDirectory = layout.buildDirectory.dir('client-verification/mods')
     from sourceSets.main.output
     from sourceSets.test.output
-    manifest.attributes('MixinConfigs': 'noloadingscreen.forge.mixins.json')
+    manifest.attributes('MixinConfigs': 'noloadingscreen.forge.mixins.json,noloadingscreen.compat.mixins.json')
 }
 tasks.register('verifyClient', JavaExec) {
     group = 'verification'
@@ -90,6 +90,7 @@ tasks.register('verifyClient', JavaExec) {
     mainClass = 'net.minecraftforge.bootstrap.ForgeBootstrap'
     args '--launchTarget', 'forge_userdev_client', '--gameDir', '.',
         '--mixin.config=noloadingscreen.forge.mixins.json',
+        '--mixin.config=noloadingscreen.compat.mixins.json',
         '--mixin.config=noloadingscreen.forge.verification.mixins.json'
     systemProperty 'nls.mixinConfig', 'noloadingscreen.forge.mixins.json'
     systemProperty 'java.awt.headless', 'true'
