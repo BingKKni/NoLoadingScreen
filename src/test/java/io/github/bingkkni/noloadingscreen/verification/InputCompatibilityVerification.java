@@ -3,6 +3,7 @@ package io.github.bingkkni.noloadingscreen.verification;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.Map;
 import net.fabricmc.loader.api.FabricLoader;
 
 /** Transforms the actual input targets with a supplied, unmodified ViaFabricPlus jar. */
@@ -25,26 +26,25 @@ final class InputCompatibilityVerification {
 		Class<?> particles = Class.forName("net.minecraft.client.particle.ParticleEngine", false, InputCompatibilityVerification.class.getClassLoader());
 		for (String hook : new String[]{"nls$captureLocalDebris", "nls$clearLocalDebris"}) {
 			check(Arrays.stream(particles.getDeclaredMethods()).anyMatch(m -> m.getName().contains(hook)),
-				"ParticleEngine: local break feedback must coexist with ViaFabricPlus (" + hook + ")");
+				"ParticleEngine: local particle effects must coexist with ViaFabricPlus (" + hook + ")");
 		}
 		Class<?> extractor = Class.forName("net.minecraft.client.renderer.extract.LevelExtractor", false, InputCompatibilityVerification.class.getClassLoader());
 		check(Arrays.stream(extractor.getDeclaredMethods()).anyMatch(m -> m.getName().contains("nls$extractLocalDebris")),
-			"LevelExtractor: local break debris must be extracted at the call site");
+			"LevelExtractor: local debris must be extracted at the call site");
 		System.out.println("Verified actual ViaFabricPlus + NoLoadingScreen particle target: " + particles.getName());
-		for (var target : java.util.Map.of(
-			"net.minecraft.client.Minecraft", "nls$keepDisconnectedEngines",
+		for (var target : Map.of(
+			"net.minecraft.client.Minecraft", "nls$keepEnginesForAdoption",
 			"net.minecraft.client.gui.Gui", "nls$returnToPlaceholder",
-			"net.minecraft.client.multiplayer.ClientHandshakePacketListenerImpl", "nls$retainFailedLogin",
+			"net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl", "nls$blockLoadingMessage",
 			"net.minecraft.client.renderer.extract.LevelExtractor", "nls$showLocalPlayerWithoutTerrain",
-			"net.minecraft.client.gui.screens.DisconnectedScreen", "nls$details",
 			"net.minecraft.client.player.AbstractClientPlayer", "nls$offlineSurvivalMode",
 			"net.minecraft.world.entity.LivingEntity", "nls$updateInvisibilityStatus").entrySet()) {
 			Class<?> type = Class.forName(target.getKey(), false, InputCompatibilityVerification.class.getClassLoader());
 			check(Arrays.stream(type.getDeclaredMethods()).anyMatch(m -> m.getName().contains(target.getValue())),
-				"Loading/KickWarn hook must coexist with ViaFabricPlus: " + target.getKey());
+				"Loading hook must coexist with ViaFabricPlus: " + target.getKey());
 			System.out.println("Verified actual ViaFabricPlus + NoLoadingScreen lifecycle target: " + target.getKey());
 		}
-		System.out.println("Input/particle/loading/KickWarn compatibility verification passed with ViaFabricPlus " + via.getMetadata().getVersion()
+		System.out.println("Input/particle/loading compatibility verification passed with ViaFabricPlus " + via.getMetadata().getVersion()
 			+ "; no game window or server was started.");
 	}
 

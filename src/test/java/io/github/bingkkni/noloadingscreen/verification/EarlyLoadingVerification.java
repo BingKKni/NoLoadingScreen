@@ -1,13 +1,12 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import io.github.bingkkni.noloadingscreen.LoadingWaitLoop;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreenConfig;
-import io.github.bingkkni.noloadingscreen.PlaceholderRegistries;
-import io.github.bingkkni.noloadingscreen.PlaceholderWorld;
-import io.github.bingkkni.noloadingscreen.SavingWorldView;
-import io.github.bingkkni.noloadingscreen.mixin.ConnectScreenAccessor;
+import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -25,27 +24,24 @@ import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes;
 import sun.misc.Unsafe;
 
-/** Actual transformed early hooks, registry decoding and wait ownership, without a window/socket. */
+/** Verifies singleplayer early registries/waits and initial-remote-join vanilla fallback. */
 final class EarlyLoadingVerification {
 	private static int assertions;
 
 	static void run() throws ReflectiveOperationException {
 		verifyRegistries();
-		verifyInitialConnection();
-		verifyTimeout();
+		verifyInitialRemoteJoinPolicy();
 		verifyResourceWait();
 		verifyLocalClockAndInput();
 		verifyInputChaining();
 		verifyDebugGuard();
-		System.out.println("EarlyLoadingVerification: " + assertions + " assertions passed (vanilla registry decoding, encryption trigger, connection ownership, resource wait and local clocks/input)." );
+		System.out.println("EarlyLoadingVerification: " + assertions + " assertions passed (registries, remote-join policy, resource wait, local clocks/input).");
 	}
 
 	private static void verifyRegistries() throws ReflectiveOperationException {
@@ -69,107 +65,29 @@ final class EarlyLoadingVerification {
 		check(PlaceholderRegistries.ready() == registries, "Cached early registries do not reload per frame");
 	}
 
-	private static void verifyInitialConnection() throws ReflectiveOperationException {
+	private static void verifyInitialRemoteJoinPolicy() throws ReflectiveOperationException {
 		Minecraft minecraft = Minecraft.getInstance();
-		ConnectScreen owner = allocate(ConnectScreen.class);
-		ConnectScreenAccessor access = (ConnectScreenAccessor) owner;
-		FakeConnection connection = new FakeConnection();
-		set(ConnectScreen.class, owner, "connection", connection);
-		set(ConnectScreen.class, owner, "status", Component.translatable("connect.connecting"));
-		set(ConnectScreen.class, owner, "parent", allocate(TitleScreen.class));
-		NoLoadingScreen.onScreenChanging(owner);
-		check(NoLoadingScreen.canRevealConfigScreen() && !PlaceholderWorld.active(), "Initial owner is retained before encryption without opening a placeholder");
-		set(Gui.class, minecraft.gui, "screen", new GenericMessageScreen(Component.literal("Early pack prompt")));
-		NoLoadingScreen.tickPlaceholder();
-		check(connection.ticks == 1, "Prompt before the first encryption tick cannot orphan the initial connection");
-		connection.ticks = 0;
-		Method status = ConnectScreen.class.getDeclaredMethod("updateStatus", Component.class);
-		status.setAccessible(true);
-		status.invoke(owner, Component.translatable("connect.authorizing"));
-		check(!flag(owner, "nls$earlyPlaceholder"), "Authorizing/login is not the encryption trigger");
-		status.invoke(owner, Component.translatable("connect.encrypting"));
-		check(flag(owner, "nls$earlyPlaceholder") && !PlaceholderWorld.active(), "Off-thread encryption status only publishes a flag");
-		ConnectScreen offline = allocate(ConnectScreen.class);
-		status.invoke(offline, Component.translatable("connect.joining"));
-		check(flag(offline, "nls$earlyPlaceholder"), "Offline servers skipping encryption have a joining fallback");
-
-		// Mark construction already attempted so these are pure ownership tests without a GPU.
-		set(NoLoadingScreen.class, null, "suppressedConnectScreen", owner);
-		set(NoLoadingScreen.class, null, "connectPlaceholderAttempted", true);
-		set(Gui.class, minecraft.gui, "screen", null);
-		NoLoadingScreen.tickPlaceholder();
-		check(connection.ticks == 1, "Hidden initial connection ticks independently of pendingConnection");
-		set(Gui.class, minecraft.gui, "screen", new GenericMessageScreen(Component.literal("Pack prompt")));
-		NoLoadingScreen.tickPlaceholder();
-		check(connection.ticks == 2, "Resource-pack prompts cannot starve the hidden connection");
-		set(Gui.class, minecraft.gui, "screen", owner);
-		NoLoadingScreen.tickPlaceholder();
-		check(connection.ticks == 2, "Mounted owner is not double-ticked");
-		owner.tick();
-		check(connection.ticks == 3, "Vanilla mounted owner still ticks once");
-		NoLoadingScreen.onScreenChanging(owner);
-		check(!access.nls$aborted(), "Remounting fallback does not cancel its own connection");
-		Method returnGui = Arrays.stream(Gui.class.getDeclaredMethods())
-			.filter(m -> m.getName().contains("nls$returnToPlaceholder")).findFirst().orElseThrow();
-		returnGui.setAccessible(true);
-		returnGui.invoke(minecraft.gui, null, (Operation<Void>) args -> {
-			check(args[0] == owner, "Null-parent prompt after placeholder failure returns to its live owner, not the title screen");
-			return null;
-		});
+		set(Minecraft.class, minecraft, "isLocalServer", false);
+		ConnectScreen connect = allocate(ConnectScreen.class);
+		NoLoadingScreen.onScreenChanging(connect);
+		check(!NoLoadingScreen.acceleratesLoading() && !PlaceholderWorld.active(),
+			"Initial remote connection stays on vanilla connect/loading flow");
 		NoLoadingScreen.onLoginStart();
-		check(connection.connected && !NoLoadingScreen.canRevealConfigScreen(), "Successful play login releases ownership without closing socket");
+		check(!NoLoadingScreen.acceleratesLoading(), "First remote login keeps vanilla readiness check");
 
-		set(NoLoadingScreen.class, null, "suppressedConnectScreen", owner);
-		set(Gui.class, minecraft.gui, "screen", null);
-		connection.connected = false;
-		NoLoadingScreen.tickPlaceholder();
-		check(connection.disconnections == 1, "Initial login failures retain vanilla disconnect handling");
-		connection.connected = true;
-		var future = new io.netty.channel.DefaultChannelPromise(new io.netty.channel.embedded.EmbeddedChannel());
-		access.nls$setChannelFuture(future);
+		// After first remote world completes joining, subsequent transfers accelerate until disconnect.
+		set(NoLoadingScreen.class, null, "initialRemoteJoin", false);
+		set(NoLoadingScreen.class, null, "remoteWorldJoined", true);
+		check(NoLoadingScreen.acceleratesLoading(), "Subsequent multiplayer transfers accelerate");
+		NoLoadingScreen.onLoginStart();
+		check(NoLoadingScreen.acceleratesLoading(), "Subsequent remote login stays accelerated");
+
+		// Real disconnect resets remoteWorldJoined so the next server starts fresh on vanilla.
+		NoLoadingScreen.onScreenChanging(allocate(TitleScreen.class));
+		check(!(boolean) get(NoLoadingScreen.class, null, "remoteWorldJoined"), "Disconnect resets remoteWorldJoined");
+		NoLoadingScreen.onLoginStart();
+		check(!NoLoadingScreen.acceleratesLoading(), "Next remote login after disconnect starts fresh on vanilla");
 		NoLoadingScreen.onDisconnected();
-		check(access.nls$aborted() && future.isCancelled() && access.nls$channelFuture() == null && !connection.connected,
-			"Cancellation closes socket AND marks/cancels the in-flight connector");
-		((io.netty.channel.embedded.EmbeddedChannel) future.channel()).finishAndReleaseAll();
-		int ticks = connection.ticks;
-		owner.tick();
-		check(!NoLoadingScreen.canRevealConfigScreen() && connection.ticks == ticks, "Stale aborted status cannot resurrect a placeholder");
-		set(Gui.class, minecraft.gui, "screen", null);
-	}
-
-	private static void verifyTimeout() throws ReflectiveOperationException {
-		Minecraft client = Minecraft.getInstance();
-		ConnectScreen owner = allocate(ConnectScreen.class);
-		FakeConnection connection = new FakeConnection();
-		set(ConnectScreen.class, owner, "connection", connection);
-		set(NoLoadingScreen.class, null, "suppressedConnectScreen", owner);
-		Method timeout = NoLoadingScreen.class.getDeclaredMethod("checkMultiplayerTimeout");
-		timeout.setAccessible(true);
-		try {
-			for (int seconds : new int[]{3, 30, 60}) {
-				NoLoadingScreenConfig.get().multiplayerWaitSeconds = seconds;
-				connection.connected = true;
-				set(NoLoadingScreen.class, null, "multiplayerStartMs", Util.getMillis() - seconds * 1000L + 1000);
-				timeout.invoke(null);
-				check(connection.connected, "No early timeout: " + seconds);
-				set(NoLoadingScreen.class, null, "multiplayerStartMs", Util.getMillis() - seconds * 1000L - 1000);
-				timeout.invoke(null);
-				check(!connection.connected && connection.reason.equals(Component.translatable("disconnect.timeout")), "Configured deadline uses vanilla disconnect reason: " + seconds);
-			}
-			connection.connected = true;
-			NoLoadingScreenConfig.get().multiplayerWaitSeconds = 0;
-			set(NoLoadingScreen.class, null, "multiplayerStartMs", Util.getMillis() - 120_000);
-			timeout.invoke(null);
-			check(connection.connected, "Unlimited does not enforce the old 30-second deadline");
-			NoLoadingScreenConfig.get().multiplayerWaitSeconds = 3;
-			set(Minecraft.class, client, "isLocalServer", true);
-			timeout.invoke(null);
-			check(connection.connected, "Multiplayer timeout never applies to an integrated server");
-		} finally {
-			set(Minecraft.class, client, "isLocalServer", false);
-			NoLoadingScreenConfig.get().multiplayerWaitSeconds = 30;
-			NoLoadingScreen.onDisconnected();
-		}
 	}
 
 	private static void verifyResourceWait() throws ReflectiveOperationException {
@@ -257,7 +175,7 @@ final class EarlyLoadingVerification {
 			};
 			try {
 				dispatch.invoke(handler, minecraft, input, original);
-				check(delegated.get() == 1 && inputs.get() == 0, "Normal input retains other mods' scheduling, not Minecraft.execute directly");
+				check(delegated.get() == 1 && inputs.get() == 0, "Normal input retains other mods' scheduling");
 				LoadingWaitLoop.begin();
 				dispatch.invoke(handler, minecraft, input, original);
 				check(delegated.get() == 2 && inputs.get() == 0, "Active wait alone cannot bypass other mods outside its event poll");
@@ -266,7 +184,7 @@ final class EarlyLoadingVerification {
 				check(delegated.get() == 2 && inputs.get() == 1, "Client-thread polled input runs exactly once without deferral");
 				set(Minecraft.class, minecraft, "gameThread", new Thread(() -> {}, "unused-input-test-thread"));
 				dispatch.invoke(handler, minecraft, input, original);
-				check(delegated.get() == 3 && inputs.get() == 1, "Off-thread input still uses the original chain, even during a poll");
+				check(delegated.get() == 3 && inputs.get() == 1, "Off-thread input still uses the original chain");
 			} finally {
 				set(Minecraft.class, minecraft, "gameThread", Thread.currentThread());
 				set(LoadingWaitLoop.class, null, "pollingInput", false);
@@ -282,19 +200,13 @@ final class EarlyLoadingVerification {
 		set(PlaceholderWorld.class, null, "installed", true);
 		try {
 			check((boolean) debug.invoke(keyboard, new net.minecraft.client.input.KeyEvent(78, 0, 0)),
-				"Raw F3 actions are consumed before accessing partial teardown fields or sending game requests");
+				"Raw F3 actions are consumed inside placeholder scenes");
 			Method friends = Minecraft.class.getDeclaredMethod("toggleFriendsScreen");
 			friends.setAccessible(true);
 			check((boolean) friends.invoke(Minecraft.getInstance()), "Friends hotkey cannot nest another join inside a loading/save wait");
 		} finally {
 			set(PlaceholderWorld.class, null, "installed", false);
 		}
-	}
-
-	private static boolean flag(final Object target, final String fragment) throws ReflectiveOperationException {
-		Field field = Arrays.stream(target.getClass().getDeclaredFields()).filter(f -> f.getName().contains(fragment)).findFirst().orElseThrow();
-		field.setAccessible(true);
-		return field.getBoolean(target);
 	}
 
 	private static Method method(final Class<?> type, final String fragment) {
@@ -324,17 +236,5 @@ final class EarlyLoadingVerification {
 	private static void check(final boolean condition, final String message) {
 		assertions++;
 		if (!condition) throw new AssertionError(message);
-	}
-
-	private static final class FakeConnection extends Connection {
-		boolean connected = true;
-		int ticks;
-		int disconnections;
-		Component reason;
-		FakeConnection() { super(PacketFlow.CLIENTBOUND); }
-		@Override public boolean isConnected() { return connected; }
-		@Override public void tick() { ticks++; }
-		@Override public void handleDisconnection() { disconnections++; }
-		@Override public void disconnect(final Component reason) { connected = false; this.reason = reason; }
 	}
 }

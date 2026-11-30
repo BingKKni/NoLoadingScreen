@@ -1,18 +1,17 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import io.github.bingkkni.noloadingscreen.DisconnectedWorldView;
-import io.github.bingkkni.noloadingscreen.LoadingWaitLoop;
-import io.github.bingkkni.noloadingscreen.LoadingWork;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreenConfig;
-import io.github.bingkkni.noloadingscreen.PlaceholderRegistries;
-import io.github.bingkkni.noloadingscreen.PlaceholderWorld;
-import io.github.bingkkni.noloadingscreen.SavingWorldView;
-import io.github.bingkkni.noloadingscreen.gui.LoadingHud;
-import io.github.bingkkni.noloadingscreen.gui.LoadingPauseScreen;
-import io.github.bingkkni.noloadingscreen.platform.ClientRuntime;
-import io.github.bingkkni.noloadingscreen.platform.ClientUi;
+import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
+import io.github.bingkkni.noloadingscreen.core.LoadingWork;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
+import io.github.bingkkni.noloadingscreen.core.gui.LoadingHud;
+import io.github.bingkkni.noloadingscreen.core.gui.LoadingPauseScreen;
+import io.github.bingkkni.noloadingscreen.core.platform.ClientRuntime;
+import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -28,7 +27,6 @@ import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.components.ChatComponent;
-import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen;
@@ -48,12 +46,7 @@ import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import sun.misc.Unsafe;
 
-/**
- * Native CLIENT-loader fixtures, called after Bootstrap.bootStrap(). No window, sockets or config I/O.
- * Real vanilla tracker/screen/HUD methods run. Disconnect reaches a controlled pre-render failure
- * through its public entrypoint, plus transformed adoption callbacks and the outer wrapper; this
- * does not exercise complete renderer/event/registry teardown or successful scene adoption.
- */
+/** Native CLIENT-loader fixtures, called after Bootstrap.bootStrap(). No window, sockets or config I/O. */
 public final class ModernBehaviorVerification {
     private static final Unsafe UNSAFE = unsafe();
     private static int assertions;
@@ -62,13 +55,11 @@ public final class ModernBehaviorVerification {
 
     public static void run() throws Exception {
         assertions = 0;
-        // This fixture replaces the singleton, so refuse to run against an active game session.
         check(!PlaceholderWorld.active() && !LoadingWaitLoop.active() && !SavingWorldView.saving()
-            && !DisconnectedWorldView.active() && !NoLoadingScreen.canRevealConfigScreen(), "Fixture requires an idle CLIENT bootstrap");
+            && !NoLoadingScreen.canRevealConfigScreen(), "Fixture requires an idle CLIENT bootstrap");
         try (StaticState saved = new StaticState(Minecraft.class, NoLoadingScreenConfig.class,
                 NoLoadingScreen.class, PlaceholderWorld.class, LoadingWork.class, LoadingHud.class,
-                SavingWorldView.class, DisconnectedWorldView.class, PlaceholderRegistries.class)) {
-            // Never call get() before replacing instance: lazy loading can create a config file.
+                SavingWorldView.class, PlaceholderRegistries.class)) {
             NoLoadingScreenConfig config = new NoLoadingScreenConfig();
             set(NoLoadingScreenConfig.class, null, "instance", config);
             Minecraft client = allocate(Minecraft.class);
@@ -86,7 +77,7 @@ public final class ModernBehaviorVerification {
             verifyBindings(client);
             verifyHudTick(client);
             verifyDisconnectBoundaries(client, config);
-            check(!PlaceholderWorld.active() && !LoadingWaitLoop.active() && !DisconnectedWorldView.active()
+            check(!PlaceholderWorld.active() && !LoadingWaitLoop.active()
                 && !NoLoadingScreen.canRevealConfigScreen(), "Fixture leaves no lifecycle ownership behind");
         }
         System.out.println("ModernBehaviorVerification: " + assertions
@@ -115,7 +106,7 @@ public final class ModernBehaviorVerification {
         Component reason = Component.literal("original backend reason");
         connection.disconnect(reason);
         NoLoadingScreen.tickPlaceholder();
-        check(connection.handled == 1 && connection.reason == reason, "Kick is delivered immediately, before the 600-tick button delay, with original reason");
+        check(connection.handled == 1 && connection.reason == reason, "Kick is delivered immediately with original reason");
         NoLoadingScreen.onDisconnected();
         check(connection.closes == 1 && !NoLoadingScreen.canRevealConfigScreen(), "Cleanup releases failed ownership without replacing its reason");
 
@@ -143,53 +134,64 @@ public final class ModernBehaviorVerification {
         TestPlayer player = allocate(TestPlayer.class);
         TestLevel level = allocate(TestLevel.class);
         set(Entity.class, player, "blockPosition", BlockPos.ZERO);
-        set(Entity.class, player, "position", net.minecraft.world.phys.Vec3.ZERO); // Sodium reads the vector, vanilla reads the cached BlockPos
-        LevelLoadTracker idle = new LevelLoadTracker();
-        idle.tickClientLoad();
-        check(!idle.isLevelReady(), "Enabled gate does not invent a load on an idle tracker");
-        config.enabled = false;
-        LevelLoadTracker waiting = startTracker(player, level, 0);
-        Object initial = get(LevelLoadTracker.class, waiting, "clientState");
-        waiting.tickClientLoad();
-        check(!waiting.isLevelReady() && get(LevelLoadTracker.class, waiting, "clientState") == initial,
-            "Disabled gate preserves vanilla WaitingForServer by identity");
-        config.enabled = true;
-        waiting.tickClientLoad();
-        check(waiting.isLevelReady(), "Enabling mid-wait advances the real vanilla state machine in one tick");
-        check((boolean) get(NoLoadingScreen.class, null, "gateReleased"), "Ready release notifies shared lifecycle before completion");
-        Object ready = get(LevelLoadTracker.class, waiting, "clientState");
-        check(ready.getClass().getSimpleName().equals("ClientLevelReady"), "Readiness uses vanilla's terminal state, not a replaced query result");
-        waiting.loadingPacketsReceived();
-        waiting.tickClientLoad();
-        check(waiting.isLevelReady() && get(LevelLoadTracker.class, waiting, "clientState") == ready,
-            "Late server loading signal and subsequent ticks do not restart a ready tracker");
-        check(get(NoLoadingScreen.class, null, "overlayTracker") == waiting, "Early readiness retains the real overlay tracker");
+        set(Entity.class, player, "position", net.minecraft.world.phys.Vec3.ZERO);
+        // Remote multiplayer without a received player chunk must not release early.
+        set(Minecraft.class, client, "isLocalServer", false);
+        LevelLoadTracker remoteWaiting = startTracker(player, level, 0);
+        remoteWaiting.tickClientLoad();
+        check(!remoteWaiting.isLevelReady(), "Remote multiplayer waits for player position and chunk before releasing");
 
-        LevelLoadTracker delayed = startTracker(player, level, 60_000);
-        check(!(boolean) get(NoLoadingScreen.class, null, "gateReleased"), "New load resets the prior gate release");
-        delayed.tickClientLoad();
-        check(!delayed.isLevelReady(), "Vanilla close delay is not bypassed by early release");
-        Object delayedReady = get(LevelLoadTracker.class, delayed, "clientState");
-        check(delayedReady.getClass().getSimpleName().equals("ClientLevelReady"), "Delayed gate reaches readiness but waits to report it");
-        // Move vanilla's timestamp, not wall-clock time; no sleeps or timeout-dependent assertions.
-        var constructor = delayedReady.getClass().getDeclaredConstructor(long.class);
-        constructor.setAccessible(true);
-        set(LevelLoadTracker.class, delayed, "clientState", constructor.newInstance(ClientRuntime.millis() - 60_001L));
-        check(delayed.isLevelReady(), "Expired vanilla close delay reports readiness normally");
-        config.enabled = false;
-        LevelLoadTracker disabledAgain = startTracker(player, level, 0);
-        disabledAgain.tickClientLoad();
-        check(!disabledAgain.isLevelReady(), "Disabling again restores the server wait for the next load");
-        config.enabled = true;
-        set(NoLoadingScreen.class, null, "holdActive", true);
-        set(NoLoadingScreen.class, null, "heldPlayer", player);
-        NoLoadingScreen.onDisconnected();
-        check(!(boolean) get(NoLoadingScreen.class, null, "gateReleased")
-            && !(boolean) get(NoLoadingScreen.class, null, "holdActive")
-            && get(NoLoadingScreen.class, null, "heldPlayer") == null
-            && get(NoLoadingScreen.class, null, "overlayTracker") == null && !NoLoadingScreen.timelineActive(),
-            "Disconnect resets gate, hold, overlay and join timeline");
-        check(client.level == null && client.player == null, "Tracker fixture never mounts a live world/player");
+        // Singleplayer accelerates readiness through vanilla's real state machine.
+        set(Minecraft.class, client, "isLocalServer", true);
+        try {
+            LevelLoadTracker idle = new LevelLoadTracker();
+            idle.tickClientLoad();
+            check(!idle.isLevelReady(), "Enabled gate does not invent a load on an idle tracker");
+            config.enabled = false;
+            LevelLoadTracker waiting = startTracker(player, level, 0);
+            Object initial = get(LevelLoadTracker.class, waiting, "clientState");
+            waiting.tickClientLoad();
+            check(!waiting.isLevelReady() && get(LevelLoadTracker.class, waiting, "clientState") == initial,
+                "Disabled gate preserves vanilla WaitingForServer by identity");
+            config.enabled = true;
+            waiting.tickClientLoad();
+            check(waiting.isLevelReady(), "Enabling mid-wait advances the real vanilla state machine in one tick");
+            check((boolean) get(NoLoadingScreen.class, null, "gateReleased"), "Ready release notifies shared lifecycle before completion");
+            Object ready = get(LevelLoadTracker.class, waiting, "clientState");
+            check(ready.getClass().getSimpleName().equals("ClientLevelReady"), "Readiness uses vanilla's terminal state, not a replaced query result");
+            waiting.loadingPacketsReceived();
+            waiting.tickClientLoad();
+            check(waiting.isLevelReady() && get(LevelLoadTracker.class, waiting, "clientState") == ready,
+                "Late server loading signal and subsequent ticks do not restart a ready tracker");
+            check(get(NoLoadingScreen.class, null, "overlayTracker") == waiting, "Early readiness retains the real overlay tracker");
+
+            LevelLoadTracker delayed = startTracker(player, level, 60_000);
+            check(!(boolean) get(NoLoadingScreen.class, null, "gateReleased"), "New load resets the prior gate release");
+            delayed.tickClientLoad();
+            check(!delayed.isLevelReady(), "Vanilla close delay is not bypassed by early release");
+            Object delayedReady = get(LevelLoadTracker.class, delayed, "clientState");
+            check(delayedReady.getClass().getSimpleName().equals("ClientLevelReady"), "Delayed gate reaches readiness but waits to report it");
+            var constructor = delayedReady.getClass().getDeclaredConstructor(long.class);
+            constructor.setAccessible(true);
+            set(LevelLoadTracker.class, delayed, "clientState", constructor.newInstance(ClientRuntime.millis() - 60_001L));
+            check(delayed.isLevelReady(), "Expired vanilla close delay reports readiness normally");
+            config.enabled = false;
+            LevelLoadTracker disabledAgain = startTracker(player, level, 0);
+            disabledAgain.tickClientLoad();
+            check(!disabledAgain.isLevelReady(), "Disabling again restores the server wait for the next load");
+            config.enabled = true;
+            set(NoLoadingScreen.class, null, "holdActive", true);
+            set(NoLoadingScreen.class, null, "heldPlayer", player);
+            NoLoadingScreen.onDisconnected();
+            check(!(boolean) get(NoLoadingScreen.class, null, "gateReleased")
+                && !(boolean) get(NoLoadingScreen.class, null, "holdActive")
+                && get(NoLoadingScreen.class, null, "heldPlayer") == null
+                && get(NoLoadingScreen.class, null, "overlayTracker") == null && !NoLoadingScreen.timelineActive(),
+                "Disconnect resets gate, hold, overlay and join timeline");
+            check(client.level == null && client.player == null, "Tracker fixture never mounts a live world/player");
+        } finally {
+            set(Minecraft.class, client, "isLocalServer", false);
+        }
     }
 
     private static LevelLoadTracker startTracker(LocalPlayer player, ClientLevel level, long delay) throws Exception {
@@ -198,7 +200,6 @@ public final class ModernBehaviorVerification {
         Object[] args = new Object[start.getParameterCount()];
         args[0] = player;
         args[1] = level;
-        // Remaining API-selected renderer input stays null: an enabled gate must not query meshes.
         invoke(start, tracker, args);
         return tracker;
     }
@@ -311,18 +312,15 @@ public final class ModernBehaviorVerification {
 
     private static void verifyDisconnectBoundaries(Minecraft client, NoLoadingScreenConfig config) throws Exception {
         Method saving = uniqueMethod(Minecraft.class, "nls$showSavingWorld");
-        Method finished = uniqueMethod(Minecraft.class, "nls$savingFinished");
         Method disconnect = uniqueMethod(Minecraft.class, "nls$disconnect");
         ClientLevel outgoing = allocate(ClientLevel.class);
         TestPlayer player = allocate(TestPlayer.class);
         MultiPlayerGameMode mode = allocate(MultiPlayerGameMode.class);
-        var snapshotType = Class.forName("io.github.bingkkni.noloadingscreen.OutgoingWorld");
+        var snapshotType = Class.forName("io.github.bingkkni.noloadingscreen.core.OutgoingWorld");
         var snapshotConstructor = snapshotType.getDeclaredConstructor(ClientLevel.class, LocalPlayer.class, MultiPlayerGameMode.class);
         snapshotConstructor.setAccessible(true);
         Object snapshot = snapshotConstructor.newInstance(outgoing, player, mode);
         Screen title = allocate(TitleScreen.class);
-        DisconnectedScreen fallback = new DisconnectedScreen(title, Component.literal("disconnect fixture"), Component.literal("exact original reason"));
-        // Reach adopt's real pre-render guard, then refuse without touching movement or GPU state.
         AtomicInteger adoptionChecks = new AtomicInteger();
         player.dead = true;
         player.deathQuery = () -> {
@@ -334,7 +332,6 @@ public final class ModernBehaviorVerification {
         for (boolean enabled : new boolean[]{false, true}) {
             config.enabled = enabled;
             set(SavingWorldView.class, null, "outgoing", snapshot);
-            // Vanilla has cleared level/gameMode at both callback sites, but may still own player.
             client.level = null;
             client.player = player;
             client.gameMode = null;
@@ -343,15 +340,8 @@ public final class ModernBehaviorVerification {
                 && !LoadingWaitLoop.active(), "Saving callback consumes refused snapshot without starting a wait clock");
             check(client.level == null && client.gameMode == null, "Saving handoff never remounts rejected live fields");
             if (!enabled) check(client.player == player, "Disabled saving handoff preserves vanilla player ownership");
-            set(DisconnectedWorldView.class, null, "fallback", fallback);
-            set(DisconnectedWorldView.class, null, "outgoing", snapshot);
-            invoke(finished, client, fallback, false, false, new CallbackInfo("disconnect", false));
-            check(get(DisconnectedWorldView.class, null, "outgoing") == null && !PlaceholderWorld.active()
-                && DisconnectedWorldView.fallbackScreen() == fallback, "Disconnect callback attempts adoption while preserving exact vanilla fallback on refusal");
-            DisconnectedWorldView.finish(true);
-            check(!DisconnectedWorldView.active(), "Completed failed adoption clears retention instead of hiding the fallback");
         }
-        check(adoptionChecks.get() == 4, "Saving and kick callbacks each reach the real adoption guard once per attempted snapshot");
+        check(adoptionChecks.get() == 2, "Saving callback reaches the real adoption guard once per attempted snapshot");
         config.enabled = true;
         verifyRetainedSceneDetach(client, outgoing, snapshot);
         client.level = null;
@@ -382,7 +372,6 @@ public final class ModernBehaviorVerification {
         NoLoadingScreen.onDisconnected();
     }
 
-    /** The level field is detached before vanilla's null write, so third-party cleanup there cannot reach the retained scene. */
     private static void verifyRetainedSceneDetach(Minecraft client, ClientLevel outgoing, Object snapshot) throws Exception {
         Method detach = uniqueMethod(Minecraft.class, "nls$detachRetainedScene");
         Object hud = allocate(detach.getParameterTypes()[0]);
@@ -395,13 +384,7 @@ public final class ModernBehaviorVerification {
             set(SavingWorldView.class, null, "outgoing", snapshot);
             invoke(detach, client, hud, original);
             check(resets.get() == 2 && client.level == null, "A pending save scene detaches the level right after the HUD reset");
-            set(SavingWorldView.class, null, "outgoing", null);
-            client.level = outgoing;
-            set(DisconnectedWorldView.class, null, "fallback", allocate(DisconnectedScreen.class));
-            invoke(detach, client, hud, original);
-            check(resets.get() == 3 && client.level == null, "A KickWarn retention detaches the level right after the HUD reset");
         } finally {
-            DisconnectedWorldView.clear();
             set(SavingWorldView.class, null, "outgoing", null);
             client.level = null;
         }
@@ -458,8 +441,6 @@ public final class ModernBehaviorVerification {
         client.gameMode = null;
     }
 
-    // Reflection resolves unique transformed members, never version strings or optional fallbacks.
-    // Both known UI containers are inspected uniformly; ambiguity/missing hooks fail the fixture.
     private static Method uiHook(String fragment) {
         List<Method> methods = new ArrayList<>();
         for (Class<?> owner : List.of(Minecraft.class, Gui.class)) {
@@ -542,7 +523,6 @@ public final class ModernBehaviorVerification {
         TestScreen() { super(Component.literal("unrelated prompt")); }
     }
 
-    // Unsafe bypasses constructors requiring a real client/world; only the overridden queries run.
     private static final class TestPlayer extends PlayerFixture {
         Inventory inventory;
         boolean dead;
@@ -582,7 +562,6 @@ public final class ModernBehaviorVerification {
     private static void set(Class<?> type, Object target, String name, Object value) throws Exception { field(type, name).set(target, value); }
     private static void check(boolean condition, String message) { assertions++; if (!condition) throw new AssertionError(message); }
 
-    /** Restores fixture mutations even on assertion failure, including final phase-list contents. */
     private static final class StaticState implements AutoCloseable {
         private final List<CheckedAction> restore = new ArrayList<>();
         StaticState(Class<?>... types) throws Exception {
@@ -599,8 +578,6 @@ public final class ModernBehaviorVerification {
                     }
                 }
             }
-            // Item defaults are not loaded in a pre-launch fixture. Bind only the two HUD
-            // samples and restore their exact prior component references on exit.
             var components = net.minecraft.core.component.DataComponentMap.builder()
                 .set(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 64).build();
             for (var item : List.of(Items.DIAMOND, Items.STONE)) {

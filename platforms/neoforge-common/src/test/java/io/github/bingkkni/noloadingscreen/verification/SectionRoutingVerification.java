@@ -1,7 +1,7 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import io.github.bingkkni.noloadingscreen.LoadingWork;
+import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;

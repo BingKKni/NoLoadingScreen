@@ -1,7 +1,8 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
-import io.github.bingkkni.noloadingscreen.compat.PendingChunkBuild;
+import io.github.bingkkni.noloadingscreen.compat.EntityCullingCompatibility;
 import io.github.bingkkni.noloadingscreen.compat.SodiumCompatibility;
+import io.github.bingkkni.noloadingscreen.compat.WaveyCapesCompatibility;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -9,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import net.fabricmc.loader.api.FabricLoader;
 
-/** Loads shared targets with supplied optimization-mod jars and checks NoLoadingScreen hooks survive transformation. */
+/** Loads shared targets with supplied optimization-mod jars and checks non-intrusive hooks survive transformation. */
 final class OptimizationCompatibilityVerification {
 	private static final Map<String, Map<String, List<String>>> SHARED_TARGETS = sharedTargets();
 
@@ -33,33 +34,18 @@ final class OptimizationCompatibilityVerification {
 				+ container.orElseThrow().getMetadata().getVersion().getFriendlyString());
 		}
 		check(recognized > 0, "No recognized optimization mod was supplied to the compatibility run");
-		if (loader.isModLoaded("sodium")) verifySodiumPrivateHooks();
-		System.out.println("NoLoadingScreen target transformation checks passed for " + recognized + " recognized mod(s); this is not a GPU or gameplay verdict.");
-	}
-
-	private static void verifySodiumPrivateHooks() throws ReflectiveOperationException {
-		if (!SodiumCompatibility.supported()) {
-			System.out.println("Sodium is present but its private NoLoadingScreen optimizations are safely disabled for this unverified version.");
-			return;
+		if (loader.isModLoaded(SodiumCompatibility.MOD_ID)) {
+			check(SodiumCompatibility.enabled(), "SodiumCompatibility detects loaded Sodium dynamically");
+			SodiumCompatibility.prepareClasses();
 		}
-		Map<String, List<String>> targets = Map.of(
-			"net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer",
-				List.of("nls$measureRendererInitialization", "nls$rememberFreshRenderer", "nls$coalesceFirstReload"),
-			"net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager",
-				List.of("nls$measureRendererTeardown", "nls$leaveLoadingBuildsOnWorkers"),
-			"net.caffeinemc.mods.sodium.client.render.chunk.compile.executor.ChunkBuilder",
-				List.of("nls$smallVoidWorkerPool"),
-			"net.caffeinemc.mods.sodium.client.render.chunk.compile.executor.ChunkJobCollector",
-				List.of("nls$pending")
-		);
-		for (var target : targets.entrySet()) {
-			Class<?> type = Class.forName(target.getKey(), false, OptimizationCompatibilityVerification.class.getClassLoader());
-			for (String hook : target.getValue()) check(hasMethod(type, hook), "Supported Sodium layout is missing " + target.getKey() + "#" + hook);
+		if (loader.isModLoaded(EntityCullingCompatibility.MOD_ID)) {
+			check(EntityCullingCompatibility.enabled(), "EntityCullingCompatibility detects loaded EntityCulling");
+			check(EntityCullingCompatibility.resolvedCullable().isPresent(), "EntityCulling Cullable MethodHandle resolves");
 		}
-		Class<?> collector = Class.forName(
-			"net.caffeinemc.mods.sodium.client.render.chunk.compile.executor.ChunkJobCollector", false,
-			OptimizationCompatibilityVerification.class.getClassLoader());
-		check(PendingChunkBuild.class.isAssignableFrom(collector), "Supported Sodium collector lost the non-blocking bridge");
+		if (loader.isModLoaded(WaveyCapesCompatibility.MOD_ID)) {
+			check(WaveyCapesCompatibility.enabled(), "WaveyCapesCompatibility detects loaded WaveyCapes");
+		}
+		System.out.println("NoLoadingScreen target transformation checks passed for " + recognized + " recognized mod(s).");
 	}
 
 	private static boolean hasMethod(final Class<?> type, final String fragment) {
@@ -72,7 +58,7 @@ final class OptimizationCompatibilityVerification {
 			"net.minecraft.client.Minecraft", List.of("nls$renderFrame"),
 			"net.minecraft.client.renderer.GameRenderer", List.of("nls$preparePlaceholderCamera"),
 			"net.minecraft.client.renderer.LevelRenderer", List.of("nls$compileLoadingTerrainAsync"),
-			"net.minecraft.client.renderer.extract.LevelExtractor", List.of("nls$showLocalPlayerWithoutTerrain")
+			"net.minecraft.client.renderer.extract.LevelExtractor", List.of("nls$showLocalPlayerWithoutTerrain", "nls$detachBeforeWorldReplacement")
 		));
 		result.put("iris", Map.of(
 			"net.minecraft.client.Minecraft", List.of("nls$renderFrame"),
@@ -95,7 +81,12 @@ final class OptimizationCompatibilityVerification {
 			"net.minecraft.client.renderer.extract.LevelExtractor", List.of("nls$showLocalPlayerWithoutTerrain")
 		));
 		result.put("entityculling", Map.of(
-			"net.minecraft.client.renderer.entity.EntityRenderDispatcher", List.of("nls$splitEntityClock")
+			"net.minecraft.client.renderer.entity.EntityRenderDispatcher", List.of("nls$splitEntityClock"),
+			"net.minecraft.client.renderer.extract.LevelExtractor", List.of("nls$requestEntityVisibilityGrace"),
+			"net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher", List.of("nls$requestBlockVisibilityGrace")
+		));
+		result.put("waveycapes", Map.of(
+			"net.minecraft.client.player.LocalPlayer", List.of("nls$followViewBeforeLoaded")
 		));
 		result.put("dynamic_fps", Map.of(
 			"net.minecraft.client.Minecraft", List.of("nls$renderFrame")
@@ -132,28 +123,8 @@ final class OptimizationCompatibilityVerification {
 			"net.minecraft.client.multiplayer.ClientPacketListener", List.of("nls$configurationStarted"),
 			"net.minecraft.client.gui.Gui", List.of("nls$returnToPlaceholder")
 		));
-		result.put("bobby", Map.of(
-			"net.minecraft.client.Minecraft", List.of("nls$renderFrame"),
-			"net.minecraft.client.multiplayer.ClientPacketListener", List.of("nls$configurationStarted"),
-			"net.minecraft.client.renderer.GameRenderer", List.of("nls$freezePlaceholderScene"),
-			"net.minecraft.client.renderer.LevelRenderer", List.of("nls$compileLoadingTerrainAsync")
-		));
-		result.put("distanthorizons", Map.of(
-			"net.minecraft.client.Minecraft", List.of("nls$renderFrame"),
-			"net.minecraft.client.multiplayer.ClientPacketListener", List.of("nls$configurationStarted"),
-			"net.minecraft.client.renderer.GameRenderer", List.of("nls$freezePlaceholderScene"),
-			"net.minecraft.client.renderer.LevelRenderer", List.of("nls$compileLoadingTerrainAsync")
-		));
-		result.put("fastquit", Map.of(
-			"net.minecraft.client.Minecraft", List.of("nls$renderFrame"),
-			"net.minecraft.client.gui.screens.worldselection.WorldOpenFlows", List.of("nls$preparingResources")
-		));
 		result.put("reeses-sodium-options", Map.of(
 			"net.minecraft.client.gui.Gui", List.of("nls$returnToPlaceholder")
-		));
-		result.put("nvidium", Map.of(
-			"net.minecraft.client.renderer.LevelRenderer", List.of("nls$compileLoadingTerrainAsync"),
-			"net.minecraft.client.renderer.GameRenderer", List.of("nls$preparePlaceholderCamera")
 		));
 		return result;
 	}

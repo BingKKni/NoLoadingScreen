@@ -1,11 +1,15 @@
 package io.github.bingkkni.noloadingscreen.smoke;
 
-import io.github.bingkkni.noloadingscreen.*;
+import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -13,7 +17,6 @@ import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.Connection;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -30,27 +33,17 @@ public final class DisconnectHandoffVerification {
 		NeoForge.EVENT_BUS.addListener(DisconnectHandoffVerification::logout);
 		NeoForge.EVENT_BUS.addListener(DisconnectHandoffVerification::unload);
 		String selected = System.getProperty("nls.verify.handoffCase", "all");
-		if (!selected.equals("kick")) {
-			scenario(client, "save", true, true, false, false, false);
-			if (selected.equals("all")) {
-				scenario(client, "disabled-save", true, false, false, false, false);
-				scenario(client, "refused-save", true, true, true, false, false);
-				scenario(client, "failed-save", true, true, false, true, false);
-			}
+		scenario(client, "save", true, true, false, false);
+		if (selected.equals("all")) {
+			scenario(client, "disabled-save", true, false, false, false);
+			scenario(client, "refused-save", true, true, true, false);
+			scenario(client, "failed-save", true, true, false, true);
+			scenario(client, "explicit-exit", false, true, false, false);
 		}
-		if (!selected.equals("save")) {
-			scenario(client, "kick", false, true, false, false, false);
-			if (selected.equals("all")) {
-				scenario(client, "disabled-kick", false, false, false, false, false);
-				scenario(client, "refused-kick", false, true, true, false, false);
-				scenario(client, "explicit-exit", false, true, false, false, true);
-			}
-		}
-		NoLoadingScreen.LOGGER.info("DisconnectHandoffVerification PASSED: {} assertions on transformed live-level save/kick/disabled/refusal/failure/explicit-exit ordering; no save/server thread", assertions);
+		NoLoadingScreen.LOGGER.info("DisconnectHandoffVerification PASSED: {} assertions on transformed live-level save/disabled/refusal/failure/explicit-exit ordering; no save/server thread", assertions);
 	}
 
-	private static void scenario(Minecraft client, String name, boolean integrated, boolean enabled, boolean refuse,
-		boolean fail, boolean explicit) throws Exception {
+	private static void scenario(Minecraft client, String name, boolean integrated, boolean enabled, boolean refuse, boolean fail) throws Exception {
 		NoLoadingScreen.onDisconnected();
 		NoLoadingScreenConfig.get().enabled = true;
 		set(PlaceholderWorld.class, null, "renderFailures", 0);
@@ -61,8 +54,6 @@ public final class DisconnectHandoffVerification {
 		LocalPlayer player = client.player;
 		MultiPlayerGameMode mode = client.gameMode;
 		PlaceholderWorld.unbind();
-		// Promote the initialized memory scene to a LIVE owner. Do not detach engines or pre-null
-		// the fields: the regression must exercise actual mapped disconnect ordering from entry.
 		set(PlaceholderWorld.class, null, "installed", false);
 		set(PlaceholderWorld.class, null, "synthetic", false);
 		set(PlaceholderWorld.class, null, "level", null);
@@ -73,10 +64,9 @@ public final class DisconnectHandoffVerification {
 		if (integrated) set(Minecraft.class, client, "singleplayerServer", allocate(ShutdownProbe.class));
 		NoLoadingScreenConfig.get().enabled = enabled;
 		if (refuse) set(PlaceholderWorld.class, null, "renderFailures", 3);
-		Screen target = integrated || explicit ? new TitleScreen() : new DisconnectedScreen(new TitleScreen(),
-			Component.literal("Fixture kick"), Component.literal("Original rich disconnect reason"));
+		Screen target = new TitleScreen();
 		Scenario test = new Scenario(name, client, level, player, mode, player.connection.getConnection(), integrated,
-			enabled && !refuse && !explicit, enabled, fail, target);
+			integrated && enabled && !refuse, enabled, fail, target);
 		current = test;
 		try {
 			check(client.level == level && client.player == player && client.gameMode == mode, name + ": must start with live fields");
@@ -91,18 +81,8 @@ public final class DisconnectHandoffVerification {
 			check(!(boolean) field(Minecraft.class, client, "clientLevelTeardownInProgress"), name + ": native teardown finally cleared");
 			check(!SavingWorldView.saving() && !LoadingWaitLoop.active(), name + ": save finally releases scene/clock");
 			check(client.level == null && client.player == null && client.gameMode == null, name + ": no client field leakage");
-			if (!integrated && test.adopts) {
-				check(DisconnectedWorldView.visible() && client.screen == null, name + ": KickWarn scene replaces disconnect screen");
-				check(test.detaches == 0, name + ": retain loaded meshes through kick teardown");
-				check(player.connection.getConnection() != test.connection && player.connection.getConnection().channel() == null,
-					name + ": adopted listener is isolated on a new channel-less connection");
-				check(PlaceholderWorld.bind(), name + ": retained scene can render");
-				try { check(client.level == level && client.player == player && client.gameMode == mode, name + ": exact outgoing identities retained"); }
-				finally { PlaceholderWorld.unbind(); }
-			} else {
-				check(!PlaceholderWorld.active() && !DisconnectedWorldView.active(), name + ": vanilla/failure path retains no placeholder");
-				if (!fail) check(client.screen == target, name + ": original final screen remains usable");
-			}
+			check(!PlaceholderWorld.active(), name + ": disconnect leaves no retained placeholder");
+			if (!fail) check(client.screen == target, name + ": original final screen remains usable");
 			NoLoadingScreen.LOGGER.info("Disconnect fixture {} passed: {}", name, test.events);
 		} finally {
 			current = null;

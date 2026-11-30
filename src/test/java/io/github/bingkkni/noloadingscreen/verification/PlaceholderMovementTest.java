@@ -1,7 +1,7 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
-import io.github.bingkkni.noloadingscreen.PlaceholderControls;
-import io.github.bingkkni.noloadingscreen.PlaceholderMovement;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderControls;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderMovement;
 
 public final class PlaceholderMovementTest {
 	private static int assertions;

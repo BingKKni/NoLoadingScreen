@@ -1,11 +1,11 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import io.github.bingkkni.noloadingscreen.JoinPhase;
-import io.github.bingkkni.noloadingscreen.LoadingWork;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreenConfig;
-import io.github.bingkkni.noloadingscreen.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.JoinPhase;
+import io.github.bingkkni.noloadingscreen.core.LoadingWork;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -13,8 +13,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Options;
 import net.minecraft.client.OptionInstance;
+import net.minecraft.client.Options;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.PacketListener;
@@ -24,19 +24,30 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.PacketType;
 import net.minecraft.util.thread.BlockableEventLoop;
 
-/** Executes vanilla's transformed queues with deterministic deadline expiry, no sleep/socket/GPU. */
+/** Executes transformed packet/task queues and verifies dynamic FPS budgeting & frame-boundary isolation. */
 final class LoadingWorkVerification {
 	private static int assertions;
 
 	static void run() throws ReflectiveOperationException {
-		Minecraft minecraft = Minecraft.getInstance();
-		set(Minecraft.class, minecraft, "gameThread", Thread.currentThread());
-		NoLoadingScreen.onDisconnected();
-		verifyPackets(minecraft);
-		verifyTasks(minecraft);
-		SectionRoutingVerification.run();
-		verifyScopeAndViewDistance(minecraft);
-		System.out.println("LoadingWorkVerification: " + assertions + " assertions passed (FIFO frame budgets, error handling, client isolation, managed waits and placeholder distance).");
+		Minecraft previous = Minecraft.getInstance();
+		Minecraft minecraft = previous;
+		if (minecraft == null) {
+			minecraft = allocate(Minecraft.class);
+			set(Minecraft.class, null, "instance", minecraft);
+			set(Minecraft.class, minecraft, "options", allocate(Options.class));
+		}
+		try {
+			set(Minecraft.class, minecraft, "gameThread", Thread.currentThread());
+			NoLoadingScreen.onDisconnected();
+			verifyPackets(minecraft);
+			verifyDynamicFrameBudget(minecraft);
+			verifyTasks(minecraft);
+			SectionRoutingVerification.run();
+			verifyScopeAndViewDistance(minecraft);
+			System.out.println("LoadingWorkVerification: " + assertions + " assertions passed (FIFO budgets, dynamic FPS & frame-boundary isolation, managed waits, view distance).");
+		} finally {
+			if (previous == null) set(Minecraft.class, null, "instance", null);
+		}
 	}
 
 	private static void verifyPackets(final Minecraft minecraft) throws ReflectiveOperationException {
@@ -49,7 +60,7 @@ final class LoadingWorkVerification {
 			int id = i;
 			processor.scheduleIfPossible(listener, new WorkPacket(() -> {
 				handled.add(id);
-				expire(processor, "nls$batchStart");
+				expireDrain(LoadingWork.PACKETS);
 			}));
 		}
 		for (int i = 0; i < 5; i++) {
@@ -60,18 +71,21 @@ final class LoadingWorkVerification {
 		check(handled.size() == 5, "Draining an empty queue does not repeat packets");
 
 		NoLoadingScreenConfig.get().enabled = false;
-		for (int i = 0; i < 3; i++) processor.scheduleIfPossible(listener, new WorkPacket(() -> {
-			handled.add(5);
-			expire(processor, "nls$batchStart");
-		}));
+		for (int i = 0; i < 3; i++) {
+			processor.scheduleIfPossible(listener, new WorkPacket(() -> {
+				handled.add(5);
+				expireDrain(LoadingWork.PACKETS);
+			}));
+		}
 		processor.processQueuedPackets();
 		check(handled.size() == 8, "Disabled mod drains the entire vanilla queue");
 		NoLoadingScreenConfig.get().enabled = true;
+
 		set(NoLoadingScreen.class, null, "phase", JoinPhase.NONE);
 		processor.scheduleIfPossible(listener, new WorkPacket(() -> {
 			try { set(NoLoadingScreen.class, null, "phase", JoinPhase.RECEIVING_CHUNKS); }
 			catch (ReflectiveOperationException e) { throw new AssertionError(e); }
-			expire(processor, "nls$batchStart");
+			expireDrain(LoadingWork.PACKETS);
 		}));
 		processor.scheduleIfPossible(listener, new WorkPacket(() -> handled.add(6)));
 		processor.processQueuedPackets();
@@ -86,12 +100,15 @@ final class LoadingWorkVerification {
 		processor.scheduleIfPossible(listener, new WorkPacket(() -> { throw new AssertionError("Disconnected packet executed"); }));
 		processor.processQueuedPackets();
 		listener.accepting = true;
+
 		PacketProcessor server = new PacketProcessor(Thread.currentThread());
 		AtomicInteger serverPackets = new AtomicInteger();
-		for (int i = 0; i < 3; i++) server.scheduleIfPossible(listener, new WorkPacket(() -> {
-			serverPackets.incrementAndGet();
-			expire(server, "nls$batchStart");
-		}));
+		for (int i = 0; i < 3; i++) {
+			server.scheduleIfPossible(listener, new WorkPacket(() -> {
+				serverPackets.incrementAndGet();
+				expireDrain(LoadingWork.PACKETS);
+			}));
+		}
 		server.processQueuedPackets();
 		check(serverPackets.get() == 3, "Other processors, including integrated-server processors, are not budgeted");
 		processor.close();
@@ -99,9 +116,46 @@ final class LoadingWorkVerification {
 		NoLoadingScreen.onDisconnected();
 	}
 
+	private static void verifyDynamicFrameBudget(final Minecraft minecraft) throws ReflectiveOperationException {
+		// Low capped FPS lends idle headroom to packet draining; uncapped FPS keeps base 8ms budget.
+		LoadingWork.reset();
+		LoadingWork.worldArriving();
+		Method budgetMethod = LoadingWork.class.getDeclaredMethod("framePacketBudget", long.class);
+		budgetMethod.setAccessible(true);
+
+		// Frame 1: establish frame start, settle with 10 FPS cap (100ms frame target) and tiny non-drain work
+		long t0 = System.nanoTime();
+		budgetMethod.invoke(null, t0);
+		LoadingWork.frameLimit(10);
+		long cappedBudget = (long) budgetMethod.invoke(null, System.nanoTime());
+		check(cappedBudget > 8_000_000L, "Low capped FPS expands packet budget using idle frame headroom");
+
+		// Frame boundary reset check: calling frameLimit again without a new frameStart must not bleed previous drain
+		set(LoadingWork.class, null, "framePacketDrain", 50_000_000L);
+		set(LoadingWork.class, null, "frameTaskDrain", 50_000_000L);
+		LoadingWork.frameLimit(60);
+		check((long) get(LoadingWork.class, null, "framePacketDrain") == 0L
+			&& (long) get(LoadingWork.class, null, "frameTaskDrain") == 0L
+			&& (long) get(LoadingWork.class, null, "frameStart") == 0L,
+			"Frame boundary clears per-frame drain counters and resets frameStart");
+
+		// High/VSync restOfFrame >= frame interval falls back to base 8ms budget (never over-allocates)
+		set(LoadingWork.class, null, "frameNanos", 16_666_666L);
+		set(LoadingWork.class, null, "restOfFrame", 15_000_000L);
+		long vsyncBudget = (long) budgetMethod.invoke(null, System.nanoTime());
+		check(vsyncBudget == 8_000_000L, "VSync/heavy non-drain frame keeps base 8ms budget");
+
+		// Unlimited FPS always uses base 8ms budget
+		LoadingWork.frameLimit(Options.UNLIMITED_FRAMERATE_CUTOFF);
+		long uncappedBudget = (long) budgetMethod.invoke(null, System.nanoTime());
+		check(uncappedBudget == 8_000_000L, "Uncapped FPS keeps base 8ms packet budget");
+		LoadingWork.reset();
+	}
+
 	private static void verifyTasks(final Minecraft minecraft) throws ReflectiveOperationException {
 		set(BlockableEventLoop.class, minecraft, "pendingRunnables", new java.util.concurrent.ConcurrentLinkedQueue<Runnable>());
-		Method drain = Arrays.stream(Minecraft.class.getDeclaredMethods()).filter(m -> m.getName().contains("nls$measureClientTasks")).findFirst().orElseThrow();
+		Method drain = Arrays.stream(Minecraft.class.getDeclaredMethods())
+			.filter(m -> m.getName().contains("nls$measureClientTasks")).findFirst().orElseThrow();
 		drain.setAccessible(true);
 		Method runAll = BlockableEventLoop.class.getDeclaredMethod("runAllTasks");
 		runAll.setAccessible(true);
@@ -112,17 +166,18 @@ final class LoadingWorkVerification {
 		};
 		set(NoLoadingScreen.class, null, "phase", JoinPhase.RECEIVING_CHUNKS);
 		AtomicInteger completed = new AtomicInteger();
-		for (int i = 0; i < 3; i++) minecraft.schedule(() -> {
-			completed.incrementAndGet();
-			expire(minecraft, "nls$taskStart");
-		});
+		for (int i = 0; i < 3; i++) {
+			minecraft.schedule(() -> {
+				completed.incrementAndGet();
+				expireDrain(LoadingWork.CLIENT_TASKS);
+			});
+		}
 		for (int i = 0; i < 3; i++) {
 			drain.invoke(minecraft, minecraft, original);
 			check(completed.get() == i + 1, "Ordinary loading tasks are split across frames");
 		}
-		// Synchronous completion waits must keep pumping even within a budgeted outer task.
 		minecraft.schedule(() -> {
-			expire(minecraft, "nls$taskStart");
+			expireDrain(LoadingWork.CLIENT_TASKS);
 			minecraft.schedule(completed::incrementAndGet);
 			minecraft.managedBlock(() -> completed.get() == 4);
 		});
@@ -143,7 +198,6 @@ final class LoadingWorkVerification {
 		NoLoadingScreen.onDisconnected();
 	}
 
-
 	private static void verifyScopeAndViewDistance(final Minecraft minecraft) throws ReflectiveOperationException {
 		check(!LoadingWork.active(), "Idle client is not a loading workload");
 		LoadingWork.worldArriving();
@@ -155,8 +209,9 @@ final class LoadingWorkVerification {
 		check(!LoadingWork.active(), "Disconnect clears post-join budgeting");
 
 		Options options = minecraft.options;
-		set(Options.class, options, "renderDistance", new OptionInstance<Integer>("test", OptionInstance.noTooltip(),
-			(caption, value) -> caption, new OptionInstance.IntRange(2, 32), 16, value -> {}));
+		set(Options.class, options, "renderDistance", new OptionInstance<>(
+			"test", OptionInstance.noTooltip(), (caption, value) -> caption, new OptionInstance.IntRange(2, 32), 16, value -> {}
+		));
 		options.setServerRenderDistance(32);
 		check(options.getEffectiveRenderDistance() == 16, "Normal render distance unchanged");
 		set(PlaceholderWorld.class, null, "installed", true);
@@ -171,9 +226,24 @@ final class LoadingWorkVerification {
 		set(PlaceholderWorld.class, null, "installed", false);
 	}
 
-	private static void expire(final Object target, final String name) {
-		try { set(target instanceof Minecraft ? Minecraft.class : PacketProcessor.class, target, name, System.nanoTime() - 1_000_000_000L); }
-		catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+	private static void expireDrain(final LoadingWork.Drain drain) {
+		try {
+			set(LoadingWork.Drain.class, drain, "start", System.nanoTime() - 1_000_000_000L);
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	private static <T> T allocate(final Class<T> type) throws ReflectiveOperationException {
+		Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+		field.setAccessible(true);
+		return type.cast(((sun.misc.Unsafe) field.get(null)).allocateInstance(type));
+	}
+
+	private static Object get(final Class<?> type, final Object instance, final String name) throws ReflectiveOperationException {
+		Field field = type.getDeclaredField(name);
+		field.setAccessible(true);
+		return field.get(instance);
 	}
 
 	private static void set(final Class<?> type, final Object instance, final String name, final Object value) throws ReflectiveOperationException {

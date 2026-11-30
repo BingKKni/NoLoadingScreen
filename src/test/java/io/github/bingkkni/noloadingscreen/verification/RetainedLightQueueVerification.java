@@ -1,10 +1,9 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
-import io.github.bingkkni.noloadingscreen.DisconnectedWorldView;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.PlaceholderWorld;
-import io.github.bingkkni.noloadingscreen.RetainedLightQueue;
-import io.github.bingkkni.noloadingscreen.SavingWorldView;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.RetainedLightQueue;
+import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
 import java.lang.reflect.Field;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -26,7 +25,7 @@ public final class RetainedLightQueueVerification {
 
 	public static void run() throws Exception {
 		assertions = 0;
-		Class<?>[] owners = {NoLoadingScreen.class, SavingWorldView.class, DisconnectedWorldView.class};
+		Class<?>[] owners = {NoLoadingScreen.class, SavingWorldView.class};
 		Object[] snapshots = new Object[owners.length];
 		for (int i = 0; i < owners.length; i++) {
 			snapshots[i] = get(owners[i], null, "outgoing");
@@ -134,7 +133,7 @@ public final class RetainedLightQueueVerification {
 		// no entities, but still needs the real empty storage; no entity callbacks can run.
 		set(ClientLevel.class, level, "entityStorage", new net.minecraft.world.level.entity.TransientEntitySectionManager<>(
 			net.minecraft.world.entity.Entity.class, null));
-		if (io.github.bingkkni.noloadingscreen.platform.LoaderServices.modVersion("fabric-lifecycle-events-v1").isPresent()) {
+		if (io.github.bingkkni.noloadingscreen.core.platform.LoaderServices.modVersion("fabric-lifecycle-events-v1").isPresent()) {
 			set(net.minecraft.world.level.Level.class, level, "loadedChunks", new java.util.HashSet<>());
 		}
 		return level;
@@ -154,7 +153,7 @@ public final class RetainedLightQueueVerification {
 	}
 
 	private static Object snapshot(ClientLevel level) throws Exception {
-		var constructor = Class.forName("io.github.bingkkni.noloadingscreen.OutgoingWorld").getDeclaredConstructors()[0];
+		var constructor = Class.forName("io.github.bingkkni.noloadingscreen.core.OutgoingWorld").getDeclaredConstructors()[0];
 		constructor.setAccessible(true);
 		return constructor.newInstance(level, null, null);
 	}

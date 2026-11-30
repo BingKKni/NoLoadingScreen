@@ -1,9 +1,7 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
-import io.github.bingkkni.noloadingscreen.DisconnectedWorldView;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreenConfig;
-import io.github.bingkkni.noloadingscreen.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -18,7 +16,7 @@ import net.minecraft.world.item.Items;
 
 /** Opt-in real first join and save round trip, confined to a generated world in build/first-join-gpu. */
 public final class FirstJoinGpuVerification {
-	private enum Stage { BOOT, CREATE, JOIN, MEASURE, SYNC, KICK, OFFLINE, REOPEN, VERIFY_SAVE, DONE }
+	private enum Stage { BOOT, CREATE, JOIN, MEASURE, SYNC, REOPEN, VERIFY_SAVE, DONE }
 	private static Stage stage = Stage.BOOT;
 	private static long start;
 	private static long lastFrame;
@@ -80,27 +78,9 @@ public final class FirstJoinGpuVerification {
 				}
 				case SYNC -> {
 					if (!markerApplied.get() || client.player.getHealth() != 13 || client.player.getInventory().getItem(0).getCount() != 7) return;
-					NoLoadingScreenConfig.get().retainWorldOnKick = false; // explicit debug must not rewrite this setting
-					client.player.connection.sendCommand("nlsdebug kick");
-					stage = Stage.KICK;
-				}
-				case KICK -> {
-					if (!DisconnectedWorldView.visible() || client.getSingleplayerServer() != null || client.level != null)
-						throw new AssertionError("Debug kick did not save and retain the singleplayer scene");
+					client.level.disconnect(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE);
+					client.disconnect(new TitleScreen(), false);
 					if (!Files.isRegularFile(Path.of("saves", folder, "level.dat"))) throw new AssertionError("World was not saved");
-					if (NoLoadingScreenConfig.get().retainWorldOnKick) throw new AssertionError("Debug changed user configuration");
-					if (!PlaceholderWorld.bind()) throw new AssertionError("Cannot bind debug scene");
-					try {
-						if (client.player.getHealth() != 13) throw new AssertionError("Final server health not retained");
-						client.player.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 64));
-					} finally { PlaceholderWorld.unbind(); }
-					start = now;
-					stage = Stage.OFFLINE;
-				}
-				case OFFLINE -> {
-					if (!DisconnectedWorldView.visible()) throw new AssertionError("Debug scene exited without user action");
-					if (now - start < 3_000_000_000L) return;
-					DisconnectedWorldView.leave();
 					stage = Stage.REOPEN;
 				}
 				case REOPEN -> {
@@ -111,8 +91,8 @@ public final class FirstJoinGpuVerification {
 					if (client.player == null || client.level == null || PlaceholderWorld.active()
 						|| !client.player.connection.hasClientLoaded() || client.player.tickCount < 40) return;
 					ItemStack saved = client.player.getInventory().getItem(0);
-					if (!saved.is(Items.DIAMOND) || saved.getCount() != 7) throw new AssertionError("Local inventory edits leaked into the saved world: " + saved);
-					NoLoadingScreen.LOGGER.info("FirstJoinGpu: real debug save/reopen PASSED; saved 7 diamonds, discarded local 64, health snapshot 13");
+					if (!saved.is(Items.DIAMOND) || saved.getCount() != 7) throw new AssertionError("Saved inventory mismatch: " + saved);
+					NoLoadingScreen.LOGGER.info("FirstJoinGpu: real save/reopen PASSED; saved 7 diamonds, health snapshot 13");
 					finish(client);
 				}
 				default -> throw new AssertionError(stage);

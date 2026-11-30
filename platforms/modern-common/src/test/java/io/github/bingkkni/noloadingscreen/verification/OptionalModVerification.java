@@ -1,38 +1,56 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
-import io.github.bingkkni.noloadingscreen.compat.PendingChunkBuild;
+import io.github.bingkkni.noloadingscreen.compat.EntityCullingCompatibility;
 import io.github.bingkkni.noloadingscreen.compat.SodiumCompatibility;
+import io.github.bingkkni.noloadingscreen.compat.WaveyCapesCompatibility;
+import io.github.bingkkni.noloadingscreen.core.platform.LoaderServices;
 import java.lang.reflect.Method;
 import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
 
-/** Optional-mod checks for 26.x loaders share the actual-collector fixtures used by the Fabric build. */
+/** Verifies non-intrusive compatibility bindings for optional third-party optimization mods. */
 public final class OptionalModVerification {
-    private static final String SODIUM = "net.caffeinemc.mods.sodium.client.";
-
     private OptionalModVerification() {}
 
-    /** Requires the supplied Sodium to be the exact whitelisted build and every private hook to have applied. */
-    public static void runSodium() throws ReflectiveOperationException {
-        if (!SodiumCompatibility.supported()) throw new AssertionError("Sodium artifact must match the tested whitelist");
-        Map<String, List<String>> hooks = Map.of(
-            SODIUM + "render.SodiumWorldRenderer", List.of("nls$measureRendererInitialization", "nls$rememberFreshRenderer", "nls$coalesceFirstReload"),
-            SODIUM + "render.chunk.RenderSectionManager", List.of("nls$measureRendererTeardown", "nls$leaveLoadingBuildsOnWorkers"),
-            SODIUM + "render.chunk.compile.executor.ChunkBuilder", List.of("nls$smallVoidWorkerPool"),
-            SODIUM + "render.chunk.compile.executor.ChunkJobCollector", List.of("nls$pending"));
-        ClassLoader loader = OptionalModVerification.class.getClassLoader();
-        for (var target : hooks.entrySet()) {
-            Class<?> type = Class.forName(target.getKey(), false, loader);
-            for (String hook : target.getValue()) {
-                if (Arrays.stream(type.getDeclaredMethods()).map(Method::getName).noneMatch(name -> name.contains(hook)))
-                    throw new AssertionError(target.getKey() + " missing " + hook);
-                System.out.println("Verified optional hook: " + target.getKey() + ":" + hook);
-            }
+    public static void run() throws ReflectiveOperationException {
+        boolean sodium = SodiumCompatibility.enabled();
+        boolean culling = EntityCullingCompatibility.enabled();
+        boolean wavey = LoaderServices.isModLoaded(WaveyCapesCompatibility.MOD_ID);
+
+        if (Boolean.getBoolean("nls.verify.compatibility") && !sodium && !culling && !wavey) {
+            throw new AssertionError("Compatibility run requires at least one optional third-party mod artifact");
         }
-        Class<?> collector = Class.forName(SODIUM + "render.chunk.compile.executor.ChunkJobCollector", false, loader);
-        if (!PendingChunkBuild.class.isAssignableFrom(collector)) throw new AssertionError("Sodium collector lost the non-blocking bridge");
-        SodiumQueueVerification.run();
-        System.out.println("Sodium actual collector FIFO/deferred/full-frame completion checks passed");
+
+        if (sodium) {
+            SodiumCompatibility.prepareClasses();
+            assertHasHook(findRendererTarget(), "nls$detachBeforeWorldReplacement");
+            System.out.println("Verified non-intrusive Sodium handoff hook (" + LoaderServices.modVersion(SodiumCompatibility.MOD_ID).orElse("?") + ")");
+        }
+        if (culling) {
+            assertHasHook(findRendererTarget(), "nls$requestEntityVisibilityGrace");
+            assertHasHook("net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher", "nls$requestBlockVisibilityGrace");
+            EntityCullingCompatibility.prepareEntity(null);
+            EntityCullingCompatibility.prepareBlockEntity(null);
+            System.out.println("Verified non-intrusive EntityCulling hooks (" + LoaderServices.modVersion(EntityCullingCompatibility.MOD_ID).orElse("?") + ")");
+        }
+        if (wavey) {
+            if (WaveyCapesCompatibility.capture(null) != null) throw new AssertionError("WaveyCapes null probe must return null");
+            System.out.println("Verified non-intrusive WaveyCapes binding (" + LoaderServices.modVersion(WaveyCapesCompatibility.MOD_ID).orElse("?") + ")");
+        }
+    }
+
+    private static String findRendererTarget() {
+        try {
+            Class.forName("net.minecraft.client.renderer.extract.LevelExtractor", false, OptionalModVerification.class.getClassLoader());
+            return "net.minecraft.client.renderer.extract.LevelExtractor";
+        } catch (ClassNotFoundException ignored) {
+            return "net.minecraft.client.renderer.LevelRenderer";
+        }
+    }
+
+    private static void assertHasHook(String className, String fragment) throws ReflectiveOperationException {
+        Class<?> type = Class.forName(className, false, OptionalModVerification.class.getClassLoader());
+        if (Arrays.stream(type.getDeclaredMethods()).map(Method::getName).noneMatch(name -> name.contains(fragment))) {
+            throw new AssertionError(className + " missing compat hook " + fragment);
+        }
     }
 }

@@ -2,7 +2,7 @@ package io.github.bingkkni.noloadingscreen.smoke.mixin;
 
 import io.github.bingkkni.noloadingscreen.smoke.GpuSmokeVerification;
 
-import io.github.bingkkni.noloadingscreen.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

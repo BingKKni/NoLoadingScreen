@@ -1,16 +1,15 @@
 package io.github.bingkkni.noloadingscreen.smoke;
 
-import io.github.bingkkni.noloadingscreen.DisconnectedWorldView;
-import io.github.bingkkni.noloadingscreen.InventoryClick;
-import io.github.bingkkni.noloadingscreen.LoadingWaitLoop;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.PlaceholderInteraction;
-import io.github.bingkkni.noloadingscreen.PlaceholderRegistries;
-import io.github.bingkkni.noloadingscreen.PlaceholderWorld;
-import io.github.bingkkni.noloadingscreen.SavingWorldView;
-import io.github.bingkkni.noloadingscreen.gui.LoadingInventoryScreen;
-import io.github.bingkkni.noloadingscreen.mixin.LivingEntityAccessor;
-import io.github.bingkkni.noloadingscreen.platform.ClientUi;
+import io.github.bingkkni.noloadingscreen.core.InventoryClick;
+import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderInteraction;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
+import io.github.bingkkni.noloadingscreen.core.gui.LoadingInventoryScreen;
+import io.github.bingkkni.noloadingscreen.core.mixin.LivingEntityAccessor;
+import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
@@ -110,17 +109,13 @@ public final class RepairGpuVerification {
 				enter(Stage.KICK);
 			}
 			case KICK -> {
-				io.github.bingkkni.noloadingscreen.NoLoadingScreenConfig.get().retainWorldOnKick = false;
 				NoLoadingScreen.onPreparingResources();
 				check(PlaceholderWorld.active(), "Second synthetic world constructed");
 				promoteToLiveSession(client);
-				NoLoadingScreen.onDisconnected(); // finish the fixture's synthetic join phase, keep its live fields
-				player.connection.sendCommand("nlsdebug kick"); // exercise the packet-level local command interception
-				runInsideTask(client, io.github.bingkkni.noloadingscreen.ClientCommands::runPending);
-				check(!io.github.bingkkni.noloadingscreen.NoLoadingScreenConfig.get().retainWorldOnKick, "Debug retention does not modify user settings");
-				check(DisconnectedWorldView.visible(), "Real disconnect retains KickWarn scene");
+				NoLoadingScreen.onDisconnected();
+				check(PlaceholderWorld.adopt(level, player, client.gameMode), "Retained world adopted for sandbox checks");
+				client.level = null; client.player = null; client.gameMode = null;
 				check(!player.connection.getConnection().isConnected(), "Offline connection has no live channel");
-				check(ClientUi.screen(client) == null, "KickWarn hides the disconnect screen");
 				SandboxGpuChecks.run(client);
 				RepairInput.middleButton(client, true);
 				enter(Stage.PICK_PRESS);
@@ -153,18 +148,19 @@ public final class RepairGpuVerification {
 				verifyHands(client);
 				verifyFov(client);
 				check(PlaceholderWorld.bind(), "Open local creative inventory");
-				try { ClientUi.setScreen(client, new io.github.bingkkni.noloadingscreen.gui.LoadingCreativeInventoryScreen(player)); }
+				try { ClientUi.setScreen(client, new io.github.bingkkni.noloadingscreen.core.gui.LoadingCreativeInventoryScreen(player)); }
 				finally { PlaceholderWorld.unbind(); }
 				enter(Stage.CREATIVE_INVENTORY);
 			}
 			case CREATIVE_INVENTORY -> {
 				if (now - stageStart < 1_000_000_000L) return;
-				check(ClientUi.screen(client) instanceof io.github.bingkkni.noloadingscreen.gui.LoadingCreativeInventoryScreen, "Creative inventory frames survived");
+				check(ClientUi.screen(client) instanceof io.github.bingkkni.noloadingscreen.core.gui.LoadingCreativeInventoryScreen, "Creative inventory frames survived");
 				ClientUi.setScreen(client, null);
-				PlaceholderWorld.setLocalMode(net.minecraft.world.level.GameType.SURVIVAL);
 				check(PlaceholderWorld.bind(), "Open local inventory");
-				try { ClientUi.setScreen(client, new LoadingInventoryScreen(player)); }
-				finally { PlaceholderWorld.unbind(); }
+				try {
+					client.gameMode.setLocalMode(net.minecraft.world.level.GameType.SURVIVAL);
+					ClientUi.setScreen(client, new LoadingInventoryScreen(player));
+				} finally { PlaceholderWorld.unbind(); }
 				client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
 				enter(Stage.INVENTORY);
 			}
@@ -178,19 +174,19 @@ public final class RepairGpuVerification {
 			}
 			case OPTIONS -> {
 				if (now - stageStart < 1_000_000_000L) return;
-				check(ClientUi.screen(client) instanceof io.github.bingkkni.noloadingscreen.gui.NoLoadingScreenOptionsScreen, "New options and timeout slider render in the real client");
+				check(ClientUi.screen(client) instanceof io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen, "New options and timeout slider render in the real client");
 				ClientUi.screen(client).onClose();
 				openSettingsWithCommand(client, "/noloadingscreen");
-				check(ClientUi.screen(client) instanceof io.github.bingkkni.noloadingscreen.gui.NoLoadingScreenOptionsScreen, "Alias opens the same settings UI");
+				check(ClientUi.screen(client) instanceof io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen, "Alias opens the same settings UI");
 				ClientUi.screen(client).onClose();
 				frameTimes.sort(Double::compare);
 				NoLoadingScreen.LOGGER.info("Repair GPU frames={} p50={}ms p95={}ms max={}ms (scripted transitions included, not gameplay FPS)",
 					frameTimes.size(), percentile(.5), percentile(.95), percentile(1));
 				NoLoadingScreen.onDisconnected();
 				ClientUi.setScreen(client, new TitleScreen());
-				check(!PlaceholderWorld.active() && !LoadingWaitLoop.active() && !DisconnectedWorldView.active(), "Cleanup leaves no scene/clock");
+				check(!PlaceholderWorld.active() && !LoadingWaitLoop.active(), "Cleanup leaves no scene/clock");
 				stage = Stage.DONE;
-				NoLoadingScreen.LOGGER.info("RepairGpuVerification PASSED: {} assertions; real save wait with live input, kick, pick, hands, FOV and inventory frames; no save/server", assertions);
+				NoLoadingScreen.LOGGER.info("RepairGpuVerification PASSED: {} assertions; real save wait with live input, pick, hands, FOV and inventory frames; no save/server", assertions);
 				client.stop();
 			}
 			default -> throw new IllegalStateException(stage.name());
@@ -202,18 +198,7 @@ public final class RepairGpuVerification {
 		try { ClientUi.openChat(client, net.minecraft.client.gui.components.ChatComponent.ChatMethod.COMMAND); }
 		finally { PlaceholderWorld.unbind(); }
 		var chat = (net.minecraft.client.gui.screens.ChatScreen) ClientUi.screen(client);
-		var input = (net.minecraft.client.gui.components.EditBox) get(chat.getClass(), chat, "input");
-		var suggestions = (net.minecraft.client.gui.components.CommandSuggestions) get(chat.getClass(), chat, "commandSuggestions");
-		input.setValue("/nlsdebug k");
-		suggestions.updateCommandInfo();
-		@SuppressWarnings("unchecked")
-		var pending = (java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions>)
-			get(suggestions.getClass(), suggestions, "pendingSuggestions");
-		check(pending.join().getList().stream().anyMatch(s -> s.getText().equals("kick")), "Real chat offers local debug TAB completion");
 		chat.handleChatInput(command, true);
-		check(ClientUi.screen(client) == chat, "Settings opening waits until chat submission closes its screen");
-		chat.onClose();
-		io.github.bingkkni.noloadingscreen.ClientCommands.runPending();
 	}
 
 	/** Frames the 26.x save loop draws with renderFrame(false); they never return through runTick. */

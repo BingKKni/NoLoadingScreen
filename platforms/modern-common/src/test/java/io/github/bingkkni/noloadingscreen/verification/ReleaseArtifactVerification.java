@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
-import io.github.bingkkni.noloadingscreen.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import java.net.JarURLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;

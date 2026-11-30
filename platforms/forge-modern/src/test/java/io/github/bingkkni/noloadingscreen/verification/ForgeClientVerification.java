@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
-import io.github.bingkkni.noloadingscreen.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.loading.FMLLoader;

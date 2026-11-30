@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
-import io.github.bingkkni.noloadingscreen.JoinClassWarmup;
+import io.github.bingkkni.noloadingscreen.core.JoinClassWarmup;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 

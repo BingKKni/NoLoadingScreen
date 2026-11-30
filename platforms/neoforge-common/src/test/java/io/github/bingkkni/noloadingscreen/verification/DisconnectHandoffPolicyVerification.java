@@ -1,16 +1,18 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
-import io.github.bingkkni.noloadingscreen.*;
+import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import sun.misc.Unsafe;
 
@@ -24,7 +26,6 @@ public final class DisconnectHandoffPolicyVerification {
 		LocalPlayer player = (LocalPlayer) unsafe.allocateInstance(LocalPlayer.class);
 		Object previousLoading = field(PlaceholderRegistries.class, "loading").get(null);
 		int previousFailures = field(PlaceholderWorld.class, "renderFailures").getInt(null);
-		// Refuse construction, not the handoff: fallback must work without weakening adopt's guard.
 		field(PlaceholderRegistries.class, "loading").set(null, CompletableFuture.completedFuture(null));
 		field(PlaceholderWorld.class, "renderFailures").setInt(null, 3);
 		try {
@@ -32,29 +33,23 @@ public final class DisconnectHandoffPolicyVerification {
 				NoLoadingScreenConfig.get().enabled = enabled;
 				client.level = outgoing; client.player = player;
 				invoke(client, "nls$showSavingWorld");
-				check(client.level == (enabled ? null : outgoing) && client.player == (enabled ? null : player), "Saving host must relinquish LIVE fields only when enabled");
+				check(client.level == (enabled ? null : outgoing) && client.player == (enabled ? null : player),
+					"Saving host must relinquish LIVE fields only when enabled");
 				check(!SavingWorldView.visible() && !LoadingWaitLoop.active(), "Failed saving adoption starts no clock");
-				var fallback = new DisconnectedScreen(new TitleScreen(), Component.literal("kick"), Component.literal("reason"));
-				field(DisconnectedWorldView.class, "fallback").set(null, fallback);
-				client.level = outgoing; client.player = player;
-				invoke(client, "nls$savingFinished");
-				check(client.level == (enabled ? null : outgoing) && client.player == (enabled ? null : player), "Kick host must relinquish LIVE fields only when enabled");
-				check(!PlaceholderWorld.active() && DisconnectedWorldView.fallbackScreen() == fallback, "Refused adoption preserves vanilla fallback ownership");
-				DisconnectedWorldView.finish(true);
-				check(!DisconnectedWorldView.active(), "Unsuccessful kick installation clears retention state");
 			}
 			client.level = outgoing; client.player = player;
 			invoke(client, "nls$savingFinished");
-			check(client.level == outgoing && client.player == player, "Explicit non-KickWarn exit keeps vanilla pointer ordering");
+			check(client.level == outgoing && client.player == player, "Explicit exit keeps vanilla pointer ordering");
 		} finally {
 			client.level = null; client.player = null;
 			NoLoadingScreenConfig.get().enabled = true;
-			DisconnectedWorldView.clear(); SavingWorldView.finish();
+			SavingWorldView.finish();
 			field(PlaceholderRegistries.class, "loading").set(null, previousLoading);
 			field(PlaceholderWorld.class, "renderFailures").setInt(null, previousFailures);
 		}
-		System.out.println("DisconnectHandoffPolicyVerification: 11 live-pointer disabled/refusal/fallback assertions passed");
+		System.out.println("DisconnectHandoffPolicyVerification: live-pointer disabled/refusal assertions passed");
 	}
+
 	private static void invoke(Minecraft client, String name) throws Exception {
 		Method hook = Arrays.stream(Minecraft.class.getDeclaredMethods()).filter(m -> !m.isSynthetic() && m.getName().contains(name)).findFirst().orElseThrow();
 		hook.setAccessible(true);
@@ -64,6 +59,7 @@ public final class DisconnectHandoffPolicyVerification {
 		args[args.length - 1] = new CallbackInfo("disconnect", false);
 		hook.invoke(client, args);
 	}
+
 	private static Field field(Class<?> type, String name) throws Exception { Field f = type.getDeclaredField(name); f.setAccessible(true); return f; }
 	private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
 }

@@ -1,8 +1,13 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import io.github.bingkkni.noloadingscreen.*;
-import io.github.bingkkni.noloadingscreen.platform.MatrixStackSnapshot;
+import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
+import io.github.bingkkni.noloadingscreen.core.LoadingWork;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.platform.MatrixStackSnapshot;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -11,15 +16,11 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.LevelLoadTracker;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.server.Bootstrap;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import sun.misc.Unsafe;
@@ -67,7 +68,6 @@ public final class NeoForgeBehaviorVerification {
 		client.level = originalLevel;
 		client.player = originalPlayer;
 		client.gameMode = originalMode;
-		// Binding refuses to replace another live level, exactly as on Fabric.
 		check(!PlaceholderWorld.bind(), "Live world ownership is never stolen");
 		client.level = null;
 		check(PlaceholderWorld.bind(), "Outer bind installs scene");
@@ -90,25 +90,34 @@ public final class NeoForgeBehaviorVerification {
 	}
 
 	private static void verifyReadiness(Minecraft client) throws Exception {
-		// No packet is synthesized: enabled mode still goes WaitingForServer -> vanilla tick -> Ready.
-		LevelLoadTracker enabled = new LevelLoadTracker();
-		enabled.startClientLoad(null, null, null);
-		check(!enabled.isLevelReady(), "Readiness starts closed");
-		enabled.tickClientLoad();
-		check(enabled.isLevelReady(), "Enabled gate advances vanilla's real state machine");
-		LevelLoadTracker delay = new LevelLoadTracker(60_000L);
-		delay.startClientLoad(null, null, null);
-		delay.tickClientLoad();
-		check(!delay.isLevelReady(), "Vanilla closeDelay remains intact");
-		NoLoadingScreenConfig.get().enabled = false;
-		LevelLoadTracker disabled = new LevelLoadTracker();
-		disabled.startClientLoad(null, null, null);
-		disabled.tickClientLoad();
-		check(!disabled.isLevelReady(), "Disabled gate does not bypass WaitingForServer");
-		Object waiting = get(LevelLoadTracker.class, disabled, "clientState");
-		check(waiting.getClass().getSimpleName().equals("WaitingForServer"), "Disabled mode retains original state object family");
-		NoLoadingScreenConfig.get().enabled = true;
-		NoLoadingScreen.onDisconnected();
+		set(Minecraft.class, client, "isLocalServer", false);
+		LevelLoadTracker remote = new LevelLoadTracker();
+		remote.startClientLoad(null, null, null);
+		remote.tickClientLoad();
+		check(!remote.isLevelReady(), "Remote multiplayer waits for player position and chunk");
+		set(Minecraft.class, client, "isLocalServer", true);
+		try {
+			LevelLoadTracker enabled = new LevelLoadTracker();
+			enabled.startClientLoad(null, null, null);
+			check(!enabled.isLevelReady(), "Readiness starts closed");
+			enabled.tickClientLoad();
+			check(enabled.isLevelReady(), "Enabled gate advances vanilla's real state machine");
+			LevelLoadTracker delay = new LevelLoadTracker(60_000L);
+			delay.startClientLoad(null, null, null);
+			delay.tickClientLoad();
+			check(!delay.isLevelReady(), "Vanilla closeDelay remains intact");
+			NoLoadingScreenConfig.get().enabled = false;
+			LevelLoadTracker disabled = new LevelLoadTracker();
+			disabled.startClientLoad(null, null, null);
+			disabled.tickClientLoad();
+			check(!disabled.isLevelReady(), "Disabled gate does not bypass WaitingForServer");
+			Object waiting = get(LevelLoadTracker.class, disabled, "clientState");
+			check(waiting.getClass().getSimpleName().equals("WaitingForServer"), "Disabled mode retains original state object family");
+			NoLoadingScreenConfig.get().enabled = true;
+			NoLoadingScreen.onDisconnected();
+		} finally {
+			set(Minecraft.class, client, "isLocalServer", false);
+		}
 	}
 
 	private static void verifyScreenAndWaitScopes(Minecraft client) throws Exception {
@@ -164,7 +173,6 @@ public final class NeoForgeBehaviorVerification {
 			check(Boolean.TRUE.equals(args[2]), "Frame-only wait promotes only the renderer world/HUD flag");
 			check(client.level == scene && client.player == player && client.gameMode == mode, "Owned renderer receives all three scene fields");
 			stack.pushMatrix().rotateX(1);
-			// Simulate a real owner arriving; cleanup must not overwrite its state with saved nulls.
 			client.level = incoming; client.player = null; client.gameMode = null;
 			throw new IllegalStateException("expected recoverable frame");
 		});
@@ -177,6 +185,7 @@ public final class NeoForgeBehaviorVerification {
 		check(next.get() == 1 && renderer.aborts == 1, "A subsequent unmodified frame remains usable");
 		client.level = null;
 	}
+
 	/** Separate JVM: native vanilla codecs with an explicitly empty mod-event container fixture. */
 	public static void runRegistryFixture() throws Exception {
 		SharedConstants.tryDetectVersion();
@@ -188,6 +197,7 @@ public final class NeoForgeBehaviorVerification {
 		verifyRegistryDecoding();
 		System.out.println("Vanilla-only registry codec fixture passed (no third-party mod construction)");
 	}
+
 	private static void verifyRegistryDecoding() throws Exception {
 		var builtins = net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 		var originalHolder = builtins.getOrThrow(net.minecraft.world.level.block.Blocks.STONE.builtInRegistryHolder().key());
@@ -217,8 +227,8 @@ public final class NeoForgeBehaviorVerification {
 			var first = new com.mojang.blaze3d.vertex.MeshData(bytes.build(), null);
 			bytes.reserve(16);
 			var second = new com.mojang.blaze3d.vertex.MeshData(bytes.build(), null);
-			first.close(); // As if recordDraws uploaded only its first mesh before throwing.
-			bytes.reserve(12); // Unfinished mesh bytes must not survive abort either.
+			first.close();
+			bytes.reserve(12);
 			Class<?> meshType = Class.forName("net.minecraft.client.gui.render.GuiRenderer$MeshToDraw");
 			var constructor = meshType.getDeclaredConstructors()[0]; constructor.setAccessible(true);
 			var meshes = new java.util.ArrayList<Object>();
@@ -230,7 +240,7 @@ public final class NeoForgeBehaviorVerification {
 			set(net.minecraft.client.gui.render.GuiRenderer.class, renderer, "renderState", new net.minecraft.client.gui.render.state.GuiRenderState());
 			set(net.minecraft.client.gui.render.GuiRenderer.class, renderer, "atlasPositions", new java.util.HashMap<>());
 			set(net.minecraft.client.gui.render.GuiRenderer.class, renderer, "pictureInPictureRenderStatesScratch", new java.util.HashSet<>());
-			((io.github.bingkkni.noloadingscreen.platform.FrameAbort) renderer).nls$abortFrame();
+			((io.github.bingkkni.noloadingscreen.core.platform.FrameAbort) renderer).nls$abortFrame();
 			replacement = (com.mojang.blaze3d.vertex.ByteBufferBuilder) get(net.minecraft.client.gui.render.GuiRenderer.class, renderer, "byteBufferBuilder");
 			check(meshes.isEmpty() && replacement != bytes, "Partially uploaded real GUI meshes and unfinished owned arena are discarded");
 			replacement.reserve(4);
@@ -241,13 +251,15 @@ public final class NeoForgeBehaviorVerification {
 			set(systems, null, "DEVICE", previousDevice);
 		}
 	}
+
 	private static ClassLoader getClassLoader() { return NeoForgeBehaviorVerification.class.getClassLoader(); }
 
-	private static final class RendererFixture extends net.minecraft.client.renderer.GameRenderer implements io.github.bingkkni.noloadingscreen.platform.FrameAbort {
+	private static final class RendererFixture extends net.minecraft.client.renderer.GameRenderer implements io.github.bingkkni.noloadingscreen.core.platform.FrameAbort {
 		int aborts;
 		private RendererFixture() { super(null, null, null, null); }
 		@Override public void nls$abortFrame() { aborts++; }
 	}
+
 	private static final class BufferSourceFixture extends net.minecraft.client.renderer.MultiBufferSource.BufferSource {
 		int ends;
 		private BufferSourceFixture() { super(null, null); }
@@ -258,14 +270,16 @@ public final class NeoForgeBehaviorVerification {
 		Matrix4fStack live = new Matrix4fStack(5);
 		live.translation(1, 2, 3);
 		Matrix4f bottom = new Matrix4f(live);
+		MatrixStackSnapshot depthZero = MatrixStackSnapshot.acquire(live);
 		live.pushMatrix().rotateY(.4F);
 		Matrix4f middle = new Matrix4f(live);
 		live.pushMatrix().scale(3);
 		Matrix4f top = new Matrix4f(live);
-		MatrixStackSnapshot saved = new MatrixStackSnapshot(live);
+		MatrixStackSnapshot nested = MatrixStackSnapshot.acquire(live);
+		check(nested != depthZero, "Reentrant acquire returns distinct snapshots");
 		live.popMatrix().popMatrix().identity();
 		live.pushMatrix().rotateX(.7F);
-		saved.restore(live);
+		nested.restore(live);
 		check(live.equals(top), "Restores active matrix value");
 		live.popMatrix();
 		check(live.equals(middle), "Restores saved middle matrix");
@@ -273,8 +287,15 @@ public final class NeoForgeBehaviorVerification {
 		check(live.equals(bottom), "Restores bottom/depth");
 		for (int i = 0; i < 4; i++) live.pushMatrix();
 		check(true, "Original capacity remains usable after rollback");
-		saved.restore(live);
+		nested.restore(live);
 		check(live.equals(top), "Snapshot can restore after subsequent mutations");
+		nested.release();
+		depthZero.restore(live);
+		check(live.equals(bottom), "Depth-0 fast-path snapshot restores cleanly");
+		depthZero.release();
+		MatrixStackSnapshot reused = MatrixStackSnapshot.acquire(live);
+		check(reused == depthZero || reused == nested, "Released snapshots are pooled without allocating new objects");
+		reused.release();
 	}
 
 	private static void check(boolean condition, String message) { assertions++; if (!condition) throw new AssertionError(message); }

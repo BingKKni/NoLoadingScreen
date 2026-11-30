@@ -1,34 +1,35 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import io.github.bingkkni.noloadingscreen.LoadingWork;
-import io.github.bingkkni.noloadingscreen.compat.PendingChunkBuild;
-import java.util.ArrayList;
-import java.util.List;
+import io.github.bingkkni.noloadingscreen.compat.SodiumCompatibility;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.renderer.extract.LevelExtractor;
 import sun.misc.Unsafe;
 
-/** Optional checks against the user's unmodified renderer/networking jars, without a GPU. */
+/** Optional checks against unmodified renderer/networking jars, without a GPU. */
 final class LoadingCompatibilityVerification {
 	static void run() throws ReflectiveOperationException {
-		SodiumQueueVerification.run();
+		check(SodiumCompatibility.enabled(), "Sodium compatibility activates dynamically");
+		check(
+			Arrays.stream(LevelExtractor.class.getDeclaredMethods())
+				.anyMatch(m -> m.getName().contains("nls$detachBeforeWorldReplacement")),
+			"Non-intrusive Sodium world handoff mixin applied to LevelExtractor"
+		);
+		SodiumCompatibility.prepareClasses();
 		Method transfer = Arrays.stream(ClientPacketListener.class.getDeclaredMethods())
 			.filter(m -> m.getName().contains("nls$configurationStarted")).findFirst().orElseThrow();
 		check(transfer.getParameterTypes()[1] == Operation.class, "Adoption wraps the whole handler, after ViaFabricPlus RETURN hooks");
 		check(Arrays.stream(ClientPacketListener.class.getDeclaredMethods()).anyMatch(m -> m.getName().contains("enableAutoRead")),
 			"The actual ViaFabricPlus live-channel tail is present");
 		verifyAddonGuard();
-		SodiumColdStartVerification.run();
 		System.out.println("Loading compatibility checks passed with Sodium "
-			+ FabricLoader.getInstance().getModContainer("sodium").orElseThrow().getMetadata().getVersion()
-			+ "; worker-wait policy and Fabric addon ownership verified without a game window.");
+			+ FabricLoader.getInstance().getModContainer("sodium").orElseThrow().getMetadata().getVersion());
 	}
-
 
 	private static void verifyAddonGuard() throws ReflectiveOperationException {
 		Class<?> networking = Class.forName("net.fabricmc.fabric.impl.networking.client.ClientNetworkingImpl");
@@ -41,7 +42,7 @@ final class LoadingCompatibilityVerification {
 		Object savedConfig = configSlot.get(null);
 		Object saved = slot.get(null);
 		Object owner = unsafe().allocateInstance(slot.getType());
-		Class<?> guard = Class.forName("io.github.bingkkni.noloadingscreen.PlayAddonGuard");
+		Class<?> guard = Class.forName("io.github.bingkkni.noloadingscreen.core.PlayAddonGuard");
 		Method acquire = guard.getDeclaredMethod("acquire");
 		Method close = guard.getDeclaredMethod("close");
 		acquire.setAccessible(true);

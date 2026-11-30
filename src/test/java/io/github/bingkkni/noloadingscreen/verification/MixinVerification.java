@@ -1,23 +1,44 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
-import io.github.bingkkni.noloadingscreen.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreenConfig;
-import io.github.bingkkni.noloadingscreen.PlaceholderWorld;
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.bingkkni.noloadingscreen.compat.CompatibilityMixinPlugin;
+import io.github.bingkkni.noloadingscreen.compat.EntityCullingCompatibility;
+import io.github.bingkkni.noloadingscreen.compat.SodiumCompatibility;
+import io.github.bingkkni.noloadingscreen.compat.WaveyCapesCompatibility;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.TransferHud;
+import io.github.bingkkni.noloadingscreen.core.gui.LoadingPauseScreen;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.Map;
+import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
 import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.Hud;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CommandSuggestions;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.chat.ChatListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.Holder;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.attribute.EnvironmentAttributeMap;
 import net.minecraft.world.attribute.EnvironmentAttributeSystem;
@@ -25,21 +46,6 @@ import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
-import io.github.bingkkni.noloadingscreen.gui.LoadingPauseScreen;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.util.Arrays;
-import java.util.Map;
-import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen;
-import net.minecraft.network.Connection;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.PacketFlow;
 import sun.misc.Unsafe;
 
 public final class MixinVerification implements PreLaunchEntrypoint {
@@ -65,13 +71,15 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 			Bootstrap.bootStrap();
 			RetainedLightQueueVerification.run();
 			verifyPlaceholderRegressions();
+			verifyTransferHudContinuity();
+			verifyCompatFallbacks();
 			SkinPreloadVerification.run();
 			SandboxVerification.run();
 			LoadingVisualVerification.run();
 			EarlyLoadingVerification.run();
 			LoadingWorkVerification.run();
 			JoinClassWarmupVerification.run();
-			System.out.println("NoLoadingScreen headless verification passed: Mixins, lifecycle, input/chat, initialization, skin preload/appearance, visual clocks, animation and inventory.");
+			System.out.println("NoLoadingScreen headless verification passed: Mixins, lifecycle, input/chat, transfer HUD, compat bindings, skin preload, visual clocks, animation and inventory.");
 			System.exit(0);
 		} catch (Throwable failure) {
 			failure.printStackTrace();
@@ -81,40 +89,55 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 
 	static void verifyTransformations() throws ReflectiveOperationException {
 		Map<String, String[]> targets = Map.ofEntries(
-			Map.entry("net.minecraft.client.Minecraft", new String[]{"nls$pauseLoading", "nls$tick", "nls$disconnect", "nls$handlePlaceholderKeybinds", "nls$preloadSkin", "nls$showSavingWorld", "nls$interactiveSaveFrame", "nls$savingFinished", "nls$bootWaitFrame", "nls$singleplayerLoadStarted", "nls$keepPreparedScene", "nls$keepDisconnectedCamera", "nls$keepDisconnectedEngines", "nls$detachRetainedScene"}),
+			Map.entry("net.minecraft.client.Minecraft", new String[]{
+				"nls$preloadStartup", "nls$keepEnginesForAdoption", "nls$pauseLoading", "nls$tick",
+				"nls$recordFrameLimit", "nls$disconnect", "nls$handlePlaceholderKeybinds",
+				"nls$showSavingWorld", "nls$interactiveSaveFrame", "nls$savingFinished",
+				"nls$bootWaitFrame", "nls$singleplayerLoadStarted", "nls$keepPreparedScene",
+				"nls$detachRetainedScene"
+			}),
 			Map.entry("net.minecraft.client.player.AbstractClientPlayer", new String[]{"nls$placeholderSkin", "nls$bridgeLocalSkin", "nls$offlineSurvivalMode"}),
 			Map.entry("net.minecraft.world.entity.Avatar", new String[]{"nls$modelCustomisation"}),
 			Map.entry("net.minecraft.client.multiplayer.ClientLevel", new String[]{"nls$retireLightQueue", "nls$discardRetiredLightTask"}),
-			Map.entry("net.minecraft.client.multiplayer.ClientPacketListener", new String[]{"nls$loginStarting", "nls$configurationStarted", "nls$blockChatPacket", "nls$blockCommandPacket", "nls$followServerPosition", "nls$retireOutgoingLightQueue"}),
-			Map.entry("net.minecraft.client.multiplayer.ClientHandshakePacketListenerImpl", new String[]{"nls$retainFailedLogin"}),
-			Map.entry("net.minecraft.client.gui.screens.DisconnectedScreen", new String[]{"nls$parent", "nls$details"}),
-			Map.entry("net.minecraft.client.renderer.extract.LevelExtractor", new String[]{"nls$showLocalPlayerWithoutTerrain", "nls$invalidateFreshRenderer", "nls$extractLocalDebris"}),
-			Map.entry("net.minecraft.client.gui.Gui", new String[]{"nls$interceptScreen", "nls$returnToPlaceholder", "nls$keepHeldTransferKeys", "nls$tickPlaceholderHud", "nls$tickLocalInventory", "nls$allowLocalSavingUi"}),
+			Map.entry("net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl", new String[]{"nls$setConnection", "nls$blockLoadingMessage"}),
+			Map.entry("net.minecraft.client.multiplayer.ClientPacketListener", new String[]{
+				"nls$loginStarting", "nls$configurationStarting", "nls$configurationStarted",
+				"nls$blockChatPacket", "nls$blockCommandPacket", "nls$followServerPosition",
+				"nls$retireOutgoingLightQueue", "nls$keepLiveTransferChat",
+				"nls$applyIncomingViewDistance", "nls$ignoreJoinTitleReset"
+			}),
+			Map.entry("net.minecraft.client.renderer.extract.LevelExtractor", new String[]{"nls$showLocalPlayerWithoutTerrain", "nls$extractLocalDebris"}),
+			Map.entry("net.minecraft.client.gui.Gui", new String[]{
+				"nls$interceptScreen", "nls$returnToPlaceholder", "nls$keepTransferMouse",
+				"nls$keepHeldTransferKeys", "nls$tickPlaceholderHud", "nls$tickLocalInventory",
+				"nls$allowLocalSavingUi"
+			}),
 			Map.entry("net.minecraft.client.MouseHandler", new String[]{"nls$scrollPlaceholder", "nls$dispatchWaitingMouse"}),
 			Map.entry("net.minecraft.client.KeyboardHandler", new String[]{"nls$dispatchWaitingKey"}),
 			Map.entry("net.minecraft.client.particle.ParticleEngine", new String[]{"nls$captureLocalDebris", "nls$clearLocalDebris"}),
-			Map.entry("net.minecraft.client.gui.screens.ConnectScreen", new String[]{"nls$observeEncryption", "nls$earlyConnectWorld", "nls$connection", "nls$setAborted"}),
 			Map.entry("net.minecraft.client.gui.screens.worldselection.WorldOpenFlows", new String[]{"nls$preparingResources", "nls$interactiveResourceWait"}),
 			Map.entry("net.minecraft.client.gui.screens.ChatScreen", new String[]{"nls$blockLoadingChat", "nls$initLoadingChat", "nls$loadingChatClick"}),
-			Map.entry("net.minecraft.client.gui.components.CommandSuggestions", new String[]{"nls$localSuggestions", "nls$mergeClientSuggestions"}),
-			Map.entry("net.minecraft.server.packs.resources.ReloadableResourceManager", new String[]{"nls$prepareAfterResources"}),
+			Map.entry("net.minecraft.client.gui.components.CommandSuggestions", new String[]{"nls$suppressLoadingSuggestions", "nls$emptyLocalSuggestions", "nls$ignoreRetiredSuggestions"}),
 			Map.entry("net.minecraft.world.entity.Entity", new String[]{"nls$collide", "nls$fluidInteraction"}),
 			Map.entry("net.minecraft.client.renderer.entity.EntityRenderDispatcher", new String[]{"nls$splitEntityClock"}),
 			Map.entry("net.minecraft.network.PacketProcessor$ListenerAndPacket", new String[]{"nls$measureIndividualPacket"}),
 			Map.entry("net.minecraft.network.PacketProcessor", new String[]{"nls$loadingPacketBudget", "nls$yieldBetweenPackets"}),
-			Map.entry("net.minecraft.client.resources.SkinManager", new String[]{"nls$observeSkinFuture", "nls$trackLocalLookup"}),
+			Map.entry("net.minecraft.client.resources.SkinManager", new String[]{"nls$observeSkinFuture", "nls$trackLookup"}),
 			Map.entry("net.minecraft.client.multiplayer.PlayerInfo", new String[]{"nls$skinLookup"}),
 			Map.entry("net.minecraft.client.Options", new String[]{"nls$smallSyntheticView"}),
 			Map.entry("net.minecraft.client.renderer.LevelRenderer", new String[]{"nls$skyRenderer", "nls$setSkyRenderer", "nls$compileLoadingTerrainAsync"}),
 			Map.entry("net.minecraft.world.entity.player.Player", new String[]{"nls$updatePlayerPose", "nls$backOffFromEdge"}),
 			Map.entry("net.minecraft.world.entity.LivingEntity", new String[]{"nls$jumpPower", "nls$updateSwimAmount", "nls$updateInvisibilityStatus"}),
 			Map.entry("net.minecraft.client.renderer.GameRenderer", new String[]{"nls$preparePlaceholderCamera", "nls$freezePlaceholderScene", "nls$refreshEnvironment", "nls$hands"}),
-			Map.entry("net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl", new String[]{"nls$setConnection"}),
 			Map.entry("net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen", new String[]{"nls$connection", "nls$disconnectButton"}),
 			Map.entry("net.minecraft.client.gui.screens.LevelLoadingScreen", new String[]{"nls$"}),
 			Map.entry("net.minecraft.client.multiplayer.LevelLoadTracker", new String[]{"nls$"}),
 			Map.entry("net.minecraft.client.player.LocalPlayer", new String[]{"nls$setCrouching", "nls$holdPosition", "nls$prepareHold"}),
-			Map.entry("net.minecraft.client.gui.Hud", new String[]{"nls$"})
+			Map.entry("net.minecraft.client.gui.Hud", new String[]{
+				"nls$finishTextTransfer", "nls$consumeJoinTitleReset", "nls$retainedTitleAlpha",
+				"nls$keepLiveChat", "nls$keepBossBars", "nls$keepPlayerList", "nls$keepTitleAnimation",
+				"nls$drawLoadingOverlay"
+			})
 		);
 		ClassLoader loader = MixinVerification.class.getClassLoader();
 		for (var entry : targets.entrySet()) {
@@ -184,6 +207,7 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 		System.out.println("Verified hidden/menu/mounted connection ticks, kick reason, disconnect reset, title-screen cleanup and immediate pause buttons.");
 	}
 
+	@SuppressWarnings("unchecked")
 	private static void verifyPlaceholderRegressions() throws ReflectiveOperationException {
 		Unsafe unsafe = unsafe();
 		Minecraft minecraft = Minecraft.getInstance();
@@ -193,8 +217,6 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 		set(PlaceholderWorld.class, null, "installed", true);
 		ClientPacketListener listener = (ClientPacketListener) unsafe.allocateInstance(ClientPacketListener.class);
 		ChatScreen screen = (ChatScreen) unsafe.allocateInstance(ChatScreen.class);
-		// These uninitialized objects would throw or try to send unless the actual transformed
-		// methods return BEFORE touching player, signing state, commands, or the connection.
 		listener.sendChat("blocked");
 		check(chat.count == 1 && chat.last.equals(NoLoadingScreen.blockedMessage(false)), "Packet-level chat guard");
 		listener.sendCommand("say blocked");
@@ -204,17 +226,22 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 		screen.handleChatInput("blocked", true);
 		check(chat.count == 4 && chat.last.equals(NoLoadingScreen.blockedMessage(false)), "Chat-screen message guard");
 		check(chat.last.getStyle().getColor().equals(net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.RED)), "Blocked message is red");
+
 		CommandSuggestions suggestions = (CommandSuggestions) unsafe.allocateInstance(CommandSuggestions.class);
 		var input = (net.minecraft.client.gui.components.EditBox) unsafe.allocateInstance(net.minecraft.client.gui.components.EditBox.class);
-		set(net.minecraft.client.gui.components.EditBox.class, input, "value", "/gamemode cr");
-		set(net.minecraft.client.gui.components.EditBox.class, input, "cursorPos", 12);
+		set(net.minecraft.client.gui.components.EditBox.class, input, "value", "/nls");
+		set(net.minecraft.client.gui.components.EditBox.class, input, "cursorPos", 4);
 		set(CommandSuggestions.class, suggestions, "input", input);
+		set(CommandSuggestions.class, suggestions, "screen", screen);
 		set(CommandSuggestions.class, suggestions, "commandUsage", new java.util.ArrayList<>());
 		suggestions.updateCommandInfo();
 		Field pending = CommandSuggestions.class.getDeclaredField("pendingSuggestions");
 		pending.setAccessible(true);
 		var future = (java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions>) pending.get(suggestions);
-		check(future.join().getList().stream().anyMatch(s -> s.getText().equals("creative")), "Local mode completion needs no player or connection");
+		check(future != null && future.join().isEmpty(), "Loading suppresses remote completion while keeping /nls local parse");
+		Field parseField = CommandSuggestions.class.getDeclaredField("currentParse");
+		parseField.setAccessible(true);
+		check(parseField.get(suggestions) != null, "Valid /nls command receives local Brigadier syntax highlighting");
 		check(minecraft.player == null, "Editing guard works with no live player");
 
 		Options options = (Options) unsafe.allocateInstance(Options.class);
@@ -242,13 +269,15 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 		ClientLevel level = (ClientLevel) unsafe.allocateInstance(ClientLevel.class);
 		Method release = Arrays.stream(Gui.class.getDeclaredMethods()).filter(m -> m.getName().contains("nls$keepHeldTransferKeys")).findFirst().orElseThrow();
 		release.setAccessible(true);
-		Class<?> snapshotType = Class.forName("io.github.bingkkni.noloadingscreen.OutgoingWorld");
+		Class<?> snapshotType = Class.forName("io.github.bingkkni.noloadingscreen.core.OutgoingWorld");
 		var constructor = snapshotType.getDeclaredConstructors()[0];
 		constructor.setAccessible(true);
 		set(NoLoadingScreen.class, null, "outgoing", constructor.newInstance(level, null, null));
+		set(Gui.class, minecraft.gui, "screen", unsafe.allocateInstance(ServerReconfigScreen.class));
 		attack.setDown(true);
 		release.invoke(minecraft.gui);
 		check(attack.isDown(), "Transient transfer screen retains held keys");
+		set(Gui.class, minecraft.gui, "screen", null);
 		set(NoLoadingScreen.class, null, "outgoing", null);
 		release.invoke(minecraft.gui);
 		check(!attack.isDown(), "Real menus still release keys");
@@ -283,6 +312,55 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 		set(PlaceholderWorld.class, null, "level", null);
 		check(!NoLoadingScreen.isLoading(), "Idle gameplay permits chat again");
 		System.out.println("Verified actual input/chat guards, transfer key retention, sky probe refresh and vanilla arm smoothing.");
+	}
+
+	private static void verifyTransferHudContinuity() throws ReflectiveOperationException {
+		Unsafe unsafe = unsafe();
+		Minecraft minecraft = Minecraft.getInstance();
+		Hud previousHud = minecraft.gui.hud;
+		Object previousTimer = get(Minecraft.class, minecraft, "deltaTracker");
+		Hud hud = (Hud) unsafe.allocateInstance(Hud.class);
+		set(Hud.class, hud, "minecraft", minecraft);
+		set(Gui.class, minecraft.gui, "hud", hud);
+		set(Minecraft.class, minecraft, "deltaTracker", new net.minecraft.client.DeltaTracker.Timer(20.0F, 0L, f -> f));
+		try {
+			hud.setTimes(199980, 199980, 199980);
+			hud.setTitle(Component.literal("Transferring"));
+			set(Hud.class, hud, "titleTime", 539946);
+			set(Hud.class, hud, "overlayMessageString", Component.literal("Action bar"));
+			set(Hud.class, hud, "overlayMessageTime", 9999);
+			TransferHud.TextEffects effects = (TransferHud.TextEffects) hud;
+			effects.nls$finishTextTransfer();
+			int cappedTitle = (int) get(Hud.class, hud, "titleTime");
+			int cappedOverlay = (int) get(Hud.class, hud, "overlayMessageTime");
+			check(cappedTitle <= 100 && cappedTitle > 0, "Long title duration is clamped to vanilla max after transfer");
+			check(cappedOverlay == 60, "ActionBar duration is clamped to 60 ticks after transfer");
+			check(effects.nls$consumeJoinTitleReset(), "First join resetTitles is ignored once after transfer");
+			check(!effects.nls$consumeJoinTitleReset(), "Subsequent resetTitles calls are not suppressed");
+			hud.clearTitles();
+			check((int) get(Hud.class, hud, "titleTime") == 0, "clearTitles releases retained title animation");
+		} finally {
+			set(Gui.class, minecraft.gui, "hud", previousHud);
+			set(Minecraft.class, minecraft, "deltaTracker", previousTimer);
+		}
+		System.out.println("Verified TransferHud title/actionbar clamping and single join reset suppression.");
+	}
+
+	private static void verifyCompatFallbacks() {
+		var plugin = new CompatibilityMixinPlugin();
+		boolean sodiumLoaded = io.github.bingkkni.noloadingscreen.core.platform.LoaderServices.isModLoaded(SodiumCompatibility.MOD_ID);
+		boolean cullingLoaded = io.github.bingkkni.noloadingscreen.core.platform.LoaderServices.isModLoaded(EntityCullingCompatibility.MOD_ID);
+		check(plugin.shouldApplyMixin("net.minecraft.client.renderer.extract.LevelExtractor",
+			"io.github.bingkkni.noloadingscreen.compat.mixin.RendererWorldHandoffMixin") == sodiumLoaded,
+			"RendererWorldHandoffMixin gates strictly on runtime Sodium presence");
+		check(plugin.shouldApplyMixin("net.minecraft.client.renderer.extract.LevelExtractor",
+			"io.github.bingkkni.noloadingscreen.compat.mixin.RetainedEntityVisibilityMixin") == cullingLoaded,
+			"RetainedEntityVisibilityMixin gates strictly on runtime EntityCulling presence");
+		check(SodiumCompatibility.enabled() == sodiumLoaded, "SodiumCompatibility matches loader presence");
+		check(WaveyCapesCompatibility.capture(null) == null, "WaveyCapesCompatibility handles null player cleanly");
+		EntityCullingCompatibility.prepareEntity(null);
+		EntityCullingCompatibility.prepareBlockEntity(null);
+		System.out.println("Verified version-agnostic compatibility plugin and safe no-op fallbacks.");
 	}
 
 	private static final class CapturingChatListener extends ChatListener {
@@ -326,9 +404,13 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 	}
 
 	private static Object get(final Class<?> type, final String name) throws ReflectiveOperationException {
+		return get(type, null, name);
+	}
+
+	private static Object get(final Class<?> type, final Object instance, final String name) throws ReflectiveOperationException {
 		Field field = type.getDeclaredField(name);
 		field.setAccessible(true);
-		return field.get(null);
+		return field.get(instance);
 	}
 
 	private static void check(final boolean condition, final String message) {

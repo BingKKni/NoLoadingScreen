@@ -2,26 +2,26 @@ package io.github.bingkkni.noloadingscreen.verification;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.platform.InputConstants;
-import io.github.bingkkni.noloadingscreen.LocalSkinPreloader;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.PlaceholderControls;
-import io.github.bingkkni.noloadingscreen.NoLoadingScreenConfig;
-import io.github.bingkkni.noloadingscreen.PlaceholderMovement;
-import io.github.bingkkni.noloadingscreen.PlaceholderInteraction;
+import io.github.bingkkni.noloadingscreen.core.LocalSkinPreloader;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderControls;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderMovement;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderInteraction;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
-import io.github.bingkkni.noloadingscreen.InventoryClick;
+import io.github.bingkkni.noloadingscreen.core.InventoryClick;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import io.github.bingkkni.noloadingscreen.PlaceholderVisuals;
-import io.github.bingkkni.noloadingscreen.PlaceholderWorld;
-import io.github.bingkkni.noloadingscreen.SavingWorldView;
-import io.github.bingkkni.noloadingscreen.gui.LoadingInventoryScreen;
-import io.github.bingkkni.noloadingscreen.mixin.AvatarAccessor;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderVisuals;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
+import io.github.bingkkni.noloadingscreen.core.gui.LoadingInventoryScreen;
+import io.github.bingkkni.noloadingscreen.core.mixin.AvatarAccessor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.EnumSet;
@@ -98,7 +98,9 @@ final class LoadingVisualVerification {
 		set(ItemInHandRenderer.class, hands, "mainHandItem", ItemStack.EMPTY);
 		set(ItemInHandRenderer.class, hands, "offHandItem", ItemStack.EMPTY);
 		set(GameRenderer.class, minecraft.gameRenderer, "itemInHandRenderer", hands);
-		NoLoadingScreenConfig.get().placeholderFreeMove = false; // no native window/focus query
+		var window = allocate(com.mojang.blaze3d.platform.Window.class);
+		set(com.mojang.blaze3d.platform.Window.class, window, "focused", true);
+		set(Minecraft.class, minecraft, "window", window);
 		EmptyLevel level = allocate(EmptyLevel.class);
 		level.blocks = new java.util.HashMap<>();
 		set(net.minecraft.world.level.Level.class, level, "isClientSide", true);
@@ -120,6 +122,7 @@ final class LoadingVisualVerification {
 		set(PlaceholderWorld.class, null, "gameMode", new MultiPlayerGameMode(minecraft, listener));
 		set(PlaceholderWorld.class, null, "installed", true);
 		set(PlaceholderWorld.class, null, "synthetic", true);
+		set(PlaceholderWorld.class, null, "syntheticFloor", 80.0);
 		minecraft.level = null;
 		minecraft.player = null;
 		minecraft.gameMode = null;
@@ -199,12 +202,10 @@ final class LoadingVisualVerification {
 		invoke(PlaceholderWorld.class, null, "initializeMovement");
 		check(player.getAbilities().flying && !player.noPhysics, "Adopted flight retains collision without the override");
 		set(Gui.class, minecraft.gui, "screen", allocate(net.minecraft.client.gui.screens.ChatScreen.class));
-		NoLoadingScreenConfig.get().placeholderFreeMove = true;
 		double height = player.getY();
 		for (int i = 0; i < 20; i++) PlaceholderWorld.tick();
 		check(player.getY() == height && player.getAbilities().flying, "Flying handoff remains airborne even with chat open");
 		set(Gui.class, minecraft.gui, "screen", null);
-		NoLoadingScreenConfig.get().placeholderFreeMove = false;
 		minecraft.options.keyJump.setDown(false);
 		player.getAbilities().flying = false;
 		set(PlaceholderWorld.class, null, "synthetic", true);
@@ -247,7 +248,7 @@ final class LoadingVisualVerification {
 		set(net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl.class, player.connection, "minecraft", minecraft);
 		set(ClientLevel.class, level, "blockStatePredictionHandler", new net.minecraft.client.multiplayer.prediction.BlockStatePredictionHandler());
 		CapturingConnection connection = new CapturingConnection();
-		((io.github.bingkkni.noloadingscreen.mixin.ClientCommonPacketListenerImplAccessor) player.connection).nls$setConnection(connection);
+		((io.github.bingkkni.noloadingscreen.core.mixin.ClientCommonPacketListenerImplAccessor) player.connection).nls$setConnection(connection);
 		player.connection.handleMovePlayer(new net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket(1,
 			new net.minecraft.world.entity.PositionMoveRotation(new Vec3(100, 120, -100), Vec3.ZERO, 45, 15), java.util.Set.of()));
 		check(connection.sent.size() == 2
@@ -281,7 +282,7 @@ final class LoadingVisualVerification {
 		player.connection.handleMovePlayer(new net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket(3,
 			new net.minecraft.world.entity.PositionMoveRotation(new Vec3(1, 85, 1), Vec3.ZERO, yaw, 0), java.util.Set.of()));
 		check(connection.sent.size() == 6, "Local hold and mouse look add no teleport/ability packets");
-		((io.github.bingkkni.noloadingscreen.mixin.ClientCommonPacketListenerImplAccessor) player.connection).nls$setConnection(null);
+		((io.github.bingkkni.noloadingscreen.core.mixin.ClientCommonPacketListenerImplAccessor) player.connection).nls$setConnection(null);
 		level.chunksMissing = false;
 		NoLoadingScreen.beforePlayerAiStep(player);
 		player.setPos(2, 84, 2);
@@ -353,7 +354,11 @@ final class LoadingVisualVerification {
 		throws ReflectiveOperationException {
 		Object previousManager = get(Minecraft.class, minecraft, "skinManager");
 		try {
+			// Prior remote lookup remembered serverSkin; before PlayerInfo arrives on a transfer, continuity keeps it.
 			set(AbstractClientPlayer.class, player, "playerInfo", null);
+			check(!player.getSkin().body().equals(DefaultPlayerSkin.get(player.getUUID()).body()),
+				"Remote transfer bridges remembered server skin before PlayerInfo arrives");
+			io.github.bingkkni.noloadingscreen.core.LocalSkinContinuity.clear();
 			check(player.getSkin() == cached, "Real local player retains the account skin before PlayerInfo arrives");
 			NoLoadingScreenConfig.get().enabled = false;
 			check(player.getSkin() == DefaultPlayerSkin.get(player.getUUID()), "Disabled mod restores the missing-PlayerInfo default");
@@ -366,8 +371,6 @@ final class LoadingVisualVerification {
 			var manager = new SkinPreloadVerification.TestSkinManager(loading);
 			set(Minecraft.class, minecraft, "skinManager", manager);
 			set(AbstractClientPlayer.class, player, "playerInfo", new PlayerInfo(player.getGameProfile(), false));
-			// PlayerInfo.createSkinLookup checks the session account to determine signature policy.
-			// Supply its actual vanilla supplier directly; no authenticated User is needed headlessly.
 			PlayerInfo info = (PlayerInfo) get(AbstractClientPlayer.class, player, "playerInfo");
 			set(PlayerInfo.class, info, "skinLookup", manager.createLookup(player.getGameProfile(), false));
 			for (int i = 0; i < 20; i++) check(player.getSkin() == cached, "Pending server lookup must not flash a default skin");
@@ -382,7 +385,7 @@ final class LoadingVisualVerification {
 			info = new PlayerInfo(player.getGameProfile(), false);
 			set(PlayerInfo.class, info, "skinLookup", manager.createLookup(player.getGameProfile(), false));
 			set(AbstractClientPlayer.class, player, "playerInfo", info);
-			check(player.getSkin() == cached, "Replacement PlayerInfo starts a new readiness check");
+			check(player.getSkin().body().equals(server.body()), "Replacement PlayerInfo bridges remembered server skin while pending");
 			empty.complete(Optional.empty());
 			check(player.getSkin() == DefaultPlayerSkin.get(player.getUUID()), "Authoritative empty/failed server texture result is not overwritten forever");
 
@@ -394,12 +397,12 @@ final class LoadingVisualVerification {
 			set(PlayerInfo.class, info, "skinLookup", manager.createLookup(player.getGameProfile(), false));
 			set(AbstractClientPlayer.class, player, "playerInfo", info);
 			check(player.getSkin() == DefaultPlayerSkin.get(player.getUUID()), "Server lookup can finish before the account preload");
-			// Simulate expiration: a fresh get(profile) would return a DIFFERENT, pending Future.
 			manager.texture = new CompletableFuture<>();
 			lateAccount.complete(Optional.of(cached));
 			check(player.getSkin() == DefaultPlayerSkin.get(player.getUUID()) && manager.requests == 1,
 				"Late account readiness plus cache expiry cannot override vanilla's completed empty lookup");
 		} finally {
+			io.github.bingkkni.noloadingscreen.core.LocalSkinContinuity.clear();
 			NoLoadingScreenConfig.get().enabled = true;
 			set(Minecraft.class, minecraft, "skinManager", previousManager);
 		}
@@ -446,7 +449,7 @@ final class LoadingVisualVerification {
 		int oldAge = player.tickCount;
 		player.swinging = true;
 		player.swingTime = 1;
-		for (int i = 0; i < 8; i++) PlaceholderVisuals.tick(player, 0, 0, .2);
+		for (int i = 0; i < 8; i++) PlaceholderVisuals.tick(player, new Vec3(0, 0, .2));
 		check(player.walkAnimation.position() > oldWalk && player.walkAnimation.speed() > 0, "Moving third-person limbs advance");
 		check(player.tickCount == oldAge + 8 && !player.swinging, "Idle animation age advances and captured swing finishes");
 		check(player.yHeadRot == player.getYRot(), "Head follows current look");
@@ -454,12 +457,12 @@ final class LoadingVisualVerification {
 		check(player.avatarState().getInterpolatedWalkDistance(1) > 0 && player.avatarState().getInterpolatedBob(1) > 0,
 			"Walking updates vanilla view bob and cloak distance state");
 		float movingSpeed = player.walkAnimation.speed();
-		for (int i = 0; i < 12; i++) PlaceholderVisuals.tick(player, 0, 0, 0);
+		for (int i = 0; i < 12; i++) PlaceholderVisuals.tick(player, Vec3.ZERO);
 		check(player.walkAnimation.speed() < movingSpeed * .01, "Stopping decays limb animation instead of freezing it mid-stride");
 		player.getAbilities().flying = true;
 		player.setOnGround(false);
 		float oldBob = player.avatarState().getInterpolatedBob(1);
-		PlaceholderVisuals.tick(player, 0, .1, .2);
+		PlaceholderVisuals.tick(player, new Vec3(0, .1, .2));
 		check(player.avatarState().getInterpolatedBob(1) < oldBob, "Flight stops walking camera bob");
 	}
 
@@ -494,7 +497,6 @@ final class LoadingVisualVerification {
 
 	private static void verifyMenuPhysics(final Minecraft minecraft, final LocalPlayer player) throws ReflectiveOperationException {
 		PlaceholderMovement movement = (PlaceholderMovement) get(PlaceholderWorld.class, null, "movement");
-		NoLoadingScreenConfig.get().placeholderFreeMove = true;
 		for (Screen menu : List.of(new LoadingInventoryScreen(player), allocate(net.minecraft.client.gui.screens.ChatScreen.class))) {
 			set(Gui.class, minecraft.gui, "screen", menu);
 			movement.reset(0, 90, 0, .2, -.2, 0, false);
@@ -507,23 +509,18 @@ final class LoadingVisualVerification {
 		}
 		minecraft.options.keyJump.setDown(false);
 		set(Gui.class, minecraft.gui, "screen", null);
-		NoLoadingScreenConfig.get().placeholderFreeMove = false;
 	}
 
 	private static void verifyInteractions(final Minecraft minecraft, final LocalPlayer player, final EmptyLevel level) throws ReflectiveOperationException {
 		DataComponentMap components = DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64).build();
 		for (var item : List.of(Items.DIAMOND, Items.STONE, Items.COBBLESTONE, Items.OAK_STAIRS)) item.builtInRegistryHolder().bindComponents(components);
+		MultiPlayerGameMode mode = (MultiPlayerGameMode) get(PlaceholderWorld.class, null, "gameMode");
 		check(PlaceholderWorld.bind(), "Bind for local interactions");
 		try {
 			BlockPos target = new BlockPos(3, 80, 3);
 			BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(target).add(0, .5, 0), Direction.UP, target, false);
-			level.blocks.put(target, Blocks.BEDROCK.defaultBlockState());
-			check(!PlaceholderInteraction.breakBlock(player, hit), "Survival cannot break bedrock");
-			PlaceholderWorld.setLocalMode(net.minecraft.world.level.GameType.CREATIVE);
-			check(PlaceholderInteraction.breakBlock(player, hit) && level.getBlockState(target).isAir(), "Creative breaks bedrock immediately");
-			PlaceholderWorld.setLocalMode(net.minecraft.world.level.GameType.SURVIVAL);
-			check(!PlaceholderInteraction.breakBlock(player, hit), "Breaking air is a no-op");
 			level.blocks.put(target, Blocks.STONE.defaultBlockState());
+			mode.setLocalMode(net.minecraft.world.level.GameType.SURVIVAL);
 			player.getInventory().setItem(0, new ItemStack(Items.COBBLESTONE, 8));
 			PlaceholderInteraction.selectSlot(player, 0);
 			player.getAbilities().instabuild = true; // mode, not a stale ability flag, owns stack consumption
@@ -549,25 +546,33 @@ final class LoadingVisualVerification {
 			check(player.getInventory().getSelectedSlot() == 2, "Hotbar selection changes locally");
 			PlaceholderInteraction.selectSlot(player, 99);
 			check(player.getInventory().getSelectedSlot() == 2, "Invalid hotbar selection is ignored");
-			var missing = new BlockHitResult(new Vec3(1000, 80, 1000), Direction.UP, new BlockPos(1000, 80, 1000), false);
-			check(!PlaceholderInteraction.breakBlock(player, missing), "Unloaded chunks cannot be edited");
 			player.getAbilities().instabuild = false;
 		} finally {
 			PlaceholderWorld.unbind();
 		}
 		PlaceholderInteraction.selectSlot(player, 0);
 		check(player.getInventory().getSelectedSlot() == 2, "Unbound interactions are rejected");
-		// A real packet-backed controller is never called: listener.connection is intentionally
-		// absent, so a swing/slot/placement send would already have failed these tests.
 		KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(50));
 		PlaceholderWorld.handleSafeKeybinds();
 		check(player.getInventory().getSelectedSlot() == 1 && minecraft.player == null, "Actual hotbar key routing binds and restores the player");
 		verifyActionKeys(minecraft, player, level);
 		verifyWheel(minecraft, player);
 		verifyHandSwap(minecraft, player);
-		PlaceholderWorld.setLocalMode(net.minecraft.world.level.GameType.CREATIVE);
+		check(PlaceholderWorld.bind(), "Bind creative mode for PickBlockVerification");
+		try {
+			mode.setLocalMode(net.minecraft.world.level.GameType.CREATIVE);
+			set(PlaceholderWorld.class, null, "localMode", net.minecraft.world.level.GameType.CREATIVE);
+		} finally {
+			PlaceholderWorld.unbind();
+		}
 		PickBlockVerification.run(minecraft, player, level);
-		PlaceholderWorld.setLocalMode(net.minecraft.world.level.GameType.SURVIVAL);
+		check(PlaceholderWorld.bind(), "Restore survival mode after PickBlockVerification");
+		try {
+			mode.setLocalMode(net.minecraft.world.level.GameType.SURVIVAL);
+			set(PlaceholderWorld.class, null, "localMode", net.minecraft.world.level.GameType.SURVIVAL);
+		} finally {
+			PlaceholderWorld.unbind();
+		}
 	}
 
 	private static void verifyActionKeys(final Minecraft minecraft, final LocalPlayer player, final EmptyLevel level) throws ReflectiveOperationException {
@@ -578,53 +583,21 @@ final class LoadingVisualVerification {
 		set(Options.class, minecraft.options, "keyUse", use);
 		set(Options.class, minecraft.options, "keySwapOffhand", swap);
 		level.blocks.clear();
-		PlaceholderWorld.setLocalMode(net.minecraft.world.level.GameType.CREATIVE);
 		player.setPos(3.5, 80, .5);
+		player.setDeltaMovement(Vec3.ZERO);
+		player.setOnGround(true);
 		player.setXRot(0);
 		player.setYRot(0);
 		player.setOldPosAndRot();
+		invoke(PlaceholderWorld.class, null, "initializeMovement");
 		BlockPos target = new BlockPos(3, 81, 3);
 		level.blocks.put(target, Blocks.STONE.defaultBlockState());
 		KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(74));
 		PlaceholderWorld.handleSafeKeybinds();
-		check(level.getBlockState(target).isAir() && player.swinging, "Actual attack key performs a fresh raycast and local swing without a packet");
-		attack.setDown(true);
-		BlockPos turnedTarget = new BlockPos(1, 81, 0);
-		level.blocks.put(turnedTarget, Blocks.STONE.defaultBlockState());
-		player.setYRot(90);
-		player.setOldPosAndRot();
-		for (int frame = 0; frame < 90; frame++) PlaceholderWorld.handleSafeKeybinds();
-		check(!level.getBlockState(turnedTarget).isAir(), "Holding attack while turning cannot mine another block, including repeated save frames");
-		attack.setDown(false);
-		KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(74));
-		PlaceholderWorld.handleSafeKeybinds();
-		check(level.getBlockState(turnedTarget).isAir(), "A fresh vanilla click can break the newly targeted block");
-		// Actual loop ordering: PlaceholderWorld.tick precedes Minecraft.handleKeybinds. The
-		// first held tick used to mine once, then the queued press reset its delay and mined again.
-		player.setYRot(0); player.setOldPosAndRot();
-		Method initialize = PlaceholderWorld.class.getDeclaredMethod("initializeMovement");
-		initialize.setAccessible(true); initialize.invoke(null);
-		level.blocks.clear();
-		level.blocks.put(target, Blocks.STONE.defaultBlockState());
-		level.blocks.put(target.south(), Blocks.STONE.defaultBlockState());
-		attack.setDown(true);
-		KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(74));
-		KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(74));
-		ItemInHandRenderer hands = (ItemInHandRenderer) get(GameRenderer.class, minecraft.gameRenderer, "itemInHandRenderer");
-		tickWithVisibleHands(hands, player, 1);
-		PlaceholderWorld.handleSafeKeybinds();
-		check(level.getBlockState(target).isAir() && !level.getBlockState(target.south()).isAir(), "Queued press and held tick destroy exactly one block");
-		for (int tick = 1; tick < 5; tick++) {
-			tickWithVisibleHands(hands, player, 1); PlaceholderWorld.handleSafeKeybinds();
-			check(!level.getBlockState(target.south()).isAir(), "Creative held cadence from the very first tick: " + tick);
-		}
-		tickWithVisibleHands(hands, player, 1); PlaceholderWorld.handleSafeKeybinds();
-		check(level.getBlockState(target.south()).isAir(), "Held mining resumes as soon as vanilla's tick cooldown expires");
-		attack.setDown(false);
-		PlaceholderWorld.setLocalMode(net.minecraft.world.level.GameType.SURVIVAL);
+		check(player.swinging && level.getBlockState(target).is(Blocks.STONE), "Attack key swings locally without breaking blocks or sending packets");
 		player.setYRot(0);
 		player.setOldPosAndRot();
-		level.blocks.put(target, Blocks.STONE.defaultBlockState());
+		ItemInHandRenderer hands = (ItemInHandRenderer) get(GameRenderer.class, minecraft.gameRenderer, "itemInHandRenderer");
 		player.getInventory().setSelectedSlot(0);
 		player.getInventory().setItem(0, new ItemStack(Items.COBBLESTONE, 8));
 		KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(75));
@@ -633,7 +606,6 @@ final class LoadingVisualVerification {
 		use.setDown(true);
 		PlaceholderWorld.handleSafeKeybinds();
 		check(player.getMainHandItem().getCount() == 7, "Held use cannot place twice inside the four-tick delay");
-		// Advance the real placeholder clock, including its owned interaction cooldown.
 		for (int i = 0; i < 4; i++) tickWithVisibleHands(hands, player, 1);
 		PlaceholderWorld.handleSafeKeybinds();
 		check(player.getMainHandItem().getCount() == 6, "Held use repeats after four ticks");
@@ -765,10 +737,10 @@ final class LoadingVisualVerification {
 			minecraft.player = incomingPlayer;
 			minecraft.options.keyAttack.setDown(true);
 			minecraft.options.keyUse.setDown(true);
-				io.github.bingkkni.noloadingscreen.NoLoadingScreen.onLoginStart();
+				io.github.bingkkni.noloadingscreen.core.NoLoadingScreen.onLoginStart();
 				check(LocalSkinPreloader.get(player.getUUID()) != null, "World teardown retains the preloaded skin for the next join");
 			check(!minecraft.options.keyAttack.isDown() && !minecraft.options.keyUse.isDown(), "Held local clicks cannot continue as live-server actions");
-			check(!PlaceholderInteraction.breakBlock(player, new BlockHitResult(Vec3.ZERO, Direction.UP, BlockPos.ZERO, false)), "Discarded player's local edits are rejected after login");
+			check(!PlaceholderInteraction.placeBlock(player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.ZERO, Direction.UP, BlockPos.ZERO, false)), "Discarded player's local edits are rejected after login");
 			check(gui.current == null && !PlaceholderWorld.active(), "Login closes the snapshot automatically");
 			check(minecraft.level == incoming && minecraft.player == incomingPlayer, "Snapshot cleanup does not overwrite an incoming session");
 			minecraft.level = null;
@@ -819,7 +791,7 @@ final class LoadingVisualVerification {
 					set(PlaceholderWorld.class, null, "gameMode", mode);
 					set(PlaceholderWorld.class, null, "installed", true);
 					SavingWorldView.install();
-					check(SavingWorldView.visible() && io.github.bingkkni.noloadingscreen.LoadingWaitLoop.active(), "Saving owns an independent local input/animation clock");
+					check(SavingWorldView.visible() && io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop.active(), "Saving owns an independent local input/animation clock");
 					Method guiWrapper = java.util.Arrays.stream(Gui.class.getDeclaredMethods())
 						.filter(m -> m.getName().contains("nls$returnToPlaceholder")).findFirst().orElseThrow();
 					Method teardownGuard = java.util.Arrays.stream(Gui.class.getDeclaredMethods())
@@ -840,7 +812,7 @@ final class LoadingVisualVerification {
 					com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> originalRender = renderArgs -> {
 						check(renderArgs[0].equals(true), "Save-loop renderFrame(false) draws the world without running a game tick");
 						check(minecraft.level == level && minecraft.player == player && minecraft.gameMode == mode, "Save render binds all scene fields");
-						BlockFeedbackVerification.seedSavingFeedback(player, level);
+						BlockFeedbackVerification.seedSavingFeedback(level);
 						return null;
 					};
 					render.invoke(minecraft, false, originalRender);
@@ -860,7 +832,7 @@ final class LoadingVisualVerification {
 			} catch (java.lang.reflect.InvocationTargetException e) {
 				check(fail && e.getCause() instanceof IllegalStateException && "save failure".equals(e.getCause().getMessage()), "Save exceptions still reach vanilla's crash handling: " + e.getCause());
 			}
-			check(!SavingWorldView.visible() && !PlaceholderWorld.active() && !io.github.bingkkni.noloadingscreen.LoadingWaitLoop.active(),
+			check(!SavingWorldView.visible() && !PlaceholderWorld.active() && !io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop.active(),
 				"Disconnect finally releases the saving scene AND local clock, including exceptions");
 			check(get(SavingWorldView.class, null, "outgoing") == null,
 				"No outgoing world/player is retained after saving");
