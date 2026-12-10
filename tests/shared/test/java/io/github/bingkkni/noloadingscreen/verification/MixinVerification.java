@@ -75,6 +75,7 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 			verifyCompatFallbacks();
 			SkinPreloadVerification.run();
 			SandboxVerification.run();
+			WorldPreloadVerification.run();
 			LoadingVisualVerification.run();
 			EarlyLoadingVerification.run();
 			LoadingWorkVerification.run();
@@ -98,15 +99,18 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 			}),
 			Map.entry("net.minecraft.client.player.AbstractClientPlayer", new String[]{"nls$placeholderSkin", "nls$bridgeLocalSkin", "nls$offlineSurvivalMode"}),
 			Map.entry("net.minecraft.world.entity.Avatar", new String[]{"nls$modelCustomisation"}),
-			Map.entry("net.minecraft.client.multiplayer.ClientLevel", new String[]{"nls$retireLightQueue", "nls$discardRetiredLightTask"}),
+			Map.entry("net.minecraft.client.multiplayer.ClientLevel", new String[]{"nls$retireLightQueue", "nls$discardRetiredLightTask", "nls$promote"}),
+			Map.entry("net.minecraft.server.players.PlayerList", new String[]{"nls$syncPreloadLook"}),
 			Map.entry("net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl", new String[]{"nls$setConnection", "nls$blockLoadingMessage"}),
 			Map.entry("net.minecraft.client.multiplayer.ClientPacketListener", new String[]{
 				"nls$loginStarting", "nls$configurationStarting", "nls$configurationStarted",
 				"nls$blockChatPacket", "nls$blockCommandPacket", "nls$followServerPosition",
 				"nls$retireOutgoingLightQueue", "nls$keepLiveTransferChat",
-				"nls$applyIncomingViewDistance", "nls$ignoreJoinTitleReset"
+				"nls$applyIncomingViewDistance", "nls$reusePromotedLevel", "nls$keepPromotedRenderDistance",
+				"nls$measureLogin", "nls$markAuthoritativeChunk", "nls$clearUnloadedSeed",
+				"nls$ignoreJoinTitleReset"
 			}),
-			Map.entry("net.minecraft.client.renderer.extract.LevelExtractor", new String[]{"nls$showLocalPlayerWithoutTerrain", "nls$extractLocalDebris"}),
+			Map.entry("net.minecraft.client.renderer.extract.LevelExtractor", new String[]{"nls$showLocalPlayerWithoutTerrain", "nls$extractLocalDebris", "nls$preservePromotedLevel"}),
 			Map.entry("net.minecraft.client.gui.Gui", new String[]{
 				"nls$interceptScreen", "nls$returnToPlaceholder", "nls$keepTransferMouse",
 				"nls$keepHeldTransferKeys", "nls$tickPlaceholderHud", "nls$tickLocalInventory",

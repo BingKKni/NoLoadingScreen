@@ -8,9 +8,11 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
+import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
@@ -22,6 +24,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.LevelLoadTracker;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.ChunkPos;
 import sun.misc.Unsafe;
 
 /** Exercises policy ownership through the real host lifecycle without graphics or sockets. */
@@ -60,7 +63,8 @@ final class ConfigurationLifecycleVerification {
 		requested.immersiveMode = true;
 		requested.loadingOverlay = true;
 		NoLoadingScreen.onPreparingResources();
-		check(NoLoadingScreen.preparingResources() && ImmersiveLoading.active(), "Preparation starts the requested immersive policy");
+		check(NoLoadingScreen.preparingResources() && NoLoadingScreenConfig.effective().singleplayerImmersive() && !ImmersiveLoading.active(),
+			"Preparation starts the requested immersive policy");
 		requested.enabled = false;
 		requested.loadWorld = false;
 		requested.immersiveMode = false;
@@ -75,13 +79,20 @@ final class ConfigurationLifecycleVerification {
 		set(PlaceholderWorld.class, null, "installed", false);
 		NoLoadingScreen.onLevelTornDown();
 		NoLoadingScreen.onLoginStart();
-		check(ImmersiveLoading.active() && NoLoadingScreen.acceleratesLoading(), "Boot, teardown and login preserve the original immersive policy");
+		check(NoLoadingScreenConfig.effective().singleplayerImmersive() && NoLoadingScreen.acceleratesLoading(),
+			"Boot, teardown and login preserve the original immersive policy");
 		client.level = level;
 		client.player = player;
+		ChunkPos playerChunk = player.chunkPosition();
+		long packedChunk = ((long) playerChunk.x() & 0xFFFFFFFFL) | (((long) playerChunk.z() & 0xFFFFFFFFL) << 32);
+		@SuppressWarnings("unchecked")
+		Set<Long> seeded = (Set<Long>) get(WorldPreload.class, null, "seededRealChunks");
+		seeded.add(Long.valueOf(packedChunk));
 		NoLoadingScreen.onLoadStart(new LevelLoadTracker());
 		NoLoadingScreen.onLevelReady();
-		check(NoLoadingScreenConfig.transitionActive(), "Vanilla readiness cannot end an active immersive session");
-		ImmersiveLoading.reset();
+		check(NoLoadingScreenConfig.transitionActive(), "Unverified preloaded seed cannot end a loading transition prematurely");
+		WorldPreload.onAuthoritativeChunk(playerChunk.x(), playerChunk.z());
+		WorldPreload.reset();
 		level.chunksMissing = true;
 		NoLoadingScreen.onGateReleased();
 		NoLoadingScreen.beforePlayerAiStep(player);
@@ -107,7 +118,9 @@ final class ConfigurationLifecycleVerification {
 		set(Minecraft.class, client, "isLocalServer", true);
 		NoLoadingScreen.onSingleplayerLoadStart(null, boot);
 		NoLoadingScreen.onLoginStart();
-		check(!NoLoadingScreen.acceleratesLoading() && !ImmersiveLoading.active(), "Enabling settings during vanilla boot cannot activate acceleration or staging");
+		check(!NoLoadingScreen.acceleratesLoading() && !NoLoadingScreenConfig.effective().singleplayerImmersive()
+			&& !WorldPreload.active() && !ImmersiveLoading.active(),
+			"Enabling settings during vanilla boot cannot activate acceleration or staging");
 		client.level = level;
 		client.player = player;
 		NoLoadingScreen.onLoadStart(new LevelLoadTracker());

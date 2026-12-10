@@ -50,7 +50,14 @@ public final class SandboxVerification {
 		config.loadWorld = false;
 		check(!config.singleplayerLoadWorld() && !config.singleplayerImmersive(),
 			"Immersive mode is inactive whenever singleplayer loadWorld is off");
-		config.loadWorld = true;
+		config.setLoadWorld(false);
+		check(!config.immersiveMode, "Turning off loadWorld forces immersiveMode off");
+		config.setImmersiveMode(true);
+		check(!config.immersiveMode, "Enabling immersiveMode is ignored while loadWorld is off");
+		config.setLoadWorld(true);
+		config.setImmersiveMode(true);
+		check(config.immersiveMode, "Enabling immersiveMode succeeds once loadWorld is on");
+		config.immersiveMode = false;
 		config.enabled = false;
 		check(!config.singleplayerLoadWorld() && !config.singleplayerImmersive()
 			&& !config.singleplayerDimension() && !config.singleplayerSave()
@@ -66,6 +73,8 @@ public final class SandboxVerification {
 				{
 				  "enabled": true,
 				  "loadingOverlay": true,
+				  "loadWorld": false,
+				  "immersiveMode": true,
 				  "placeholderFreeMove": true,
 				  "allowFlightAndNoclip": true,
 				  "retainWorldOnKick": true,
@@ -75,10 +84,12 @@ public final class SandboxVerification {
 			);
 			NoLoadingScreenConfig loaded = NoLoadingScreenConfig.loadFrom(tempConfig);
 			check(loaded.enabled && loaded.loadingOverlay
-				&& loaded.loadWorld && !loaded.immersiveMode
+				&& !loaded.loadWorld && !loaded.immersiveMode
 				&& loaded.loadNewDimension && loaded.saveWorld
 				&& !loaded.joinServer && loaded.loadNewWorld,
-				"Legacy two-field config migrates cleanly with safe 1.3 defaults");
+				"Config load normalizes immersiveMode off when loadWorld is false");
+			loaded.setLoadWorld(true);
+			check(loaded.loadWorld && !loaded.immersiveMode, "Re-enabling loadWorld keeps immersiveMode off until toggled");
 			loaded.saveTo(tempConfig);
 			String saved = Files.readString(tempConfig);
 			check(
@@ -190,6 +201,8 @@ public final class SandboxVerification {
 		check("信息浮层".equals(zh.get("noloadingscreen.option.loadingOverlay").getAsString()), "ZH loadingOverlay renamed to 信息浮层");
 		String zhImmersive = zh.get("noloadingscreen.option.immersiveMode.tooltip").getAsString();
 		String enImmersive = en.get("noloadingscreen.option.immersiveMode.tooltip").getAsString();
+		check(zhImmersive.equals("启用预加载模式机制，让区块提前在眼前触达。\n这会改变世界载入机制，可能会出现意外状况（如提前移动导致出生点位置错误），请谨慎启用！"),
+			"ZH immersiveMode tooltip matches preload description");
 		check(zhImmersive.split("\n", -1).length == 2 && enImmersive.split("\n", -1).length == 2,
 			"Immersive mode tooltips preserve real two-line newline split in ZH and EN");
 	}
