@@ -24,7 +24,7 @@ jobs:
       GRADLE_OPTS: '-Dorg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64'
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 4
       matrix:
         include:
           - target: fabric-1.21.11
@@ -137,7 +137,18 @@ jobs:
         run: |
           args=()
           if [ -n "$BUILD_VERSION" ]; then args+=("-Pversion=$BUILD_VERSION"); fi
-          ./gradlew -p ${{ matrix.project }} build check --stacktrace "${args[@]}"
+          for attempt in 1 2 3; do
+            set +e
+            ./gradlew -p ${{ matrix.project }} build check --stacktrace "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            if [ "$attempt" -lt 3 ] && grep -qE "status code 429|Too Many Requests|Connection reset|Read timed out" "$RUNNER_TEMP/gradle.log"; then
+              sleep $((attempt * 20))
+              continue
+            fi
+            exit "$status"
+          done
 
       - name: verify unchanged family jar on every game version
         if: matrix.family
