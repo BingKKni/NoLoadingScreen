@@ -20,10 +20,44 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64'
     strategy:
       fail-fast: false
       matrix:
         include:
+          - target: fabric-1.21.11
+            java: '21'
+            project: 'platforms/fabric-1.21.11'
+            artifacts: 'platforms/fabric-1.21.11/build/libs/'
+          - target: fabric-1.21.1
+            java: '21'
+            project: 'platforms/fabric-1.21.1'
+            artifacts: 'platforms/fabric-1.21.1/build/libs/'
+          - target: fabric-1.20.1
+            java: '17'
+            project: 'platforms/fabric-1.20.1'
+            artifacts: 'platforms/fabric-1.20.1/build/libs/'
+          - target: neoforge-1.21.1
+            java: '21'
+            project: 'platforms/neoforge-1.21.1'
+            artifacts: 'platforms/neoforge-1.21.1/build/libs/'
+          - target: forge-1.20.1
+            java: '17'
+            project: 'platforms/forge-1.20.1'
+            artifacts: 'platforms/forge-1.20.1/build/libs/'
+          - target: forge-1.19.2
+            java: '17'
+            project: 'platforms/forge-1.19.2'
+            artifacts: 'platforms/forge-1.19.2/build/libs/'
+          - target: forge-1.18.2
+            java: '17'
+            project: 'platforms/forge-1.18.2'
+            artifacts: 'platforms/forge-1.18.2/build/libs/'
+          - target: forge-1.16.5
+            java: '8'
+            project: 'platforms/forge-1.16.5'
+            artifacts: 'platforms/forge-1.16.5/build/libs/'
           - target: fabric-26.2
             java: '25'
             project: '.'
@@ -76,11 +110,17 @@ jobs:
       - name: validate gradle wrapper
         uses: gradle/actions/wrapper-validation@v6
 
-      - name: setup jdk
+      - name: setup minimum runtime jdk
         uses: actions/setup-java@v5
         with:
           java-version: ${{ matrix.java }}
-          distribution: 'microsoft'
+          distribution: 'temurin'
+
+      - name: setup gradle jdk
+        uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'temurin'
 
       # Caches the Gradle dependency cache, which matters here because Loom pulls
       # down the ~39 MB Minecraft client jar plus its libraries on a cold run.
