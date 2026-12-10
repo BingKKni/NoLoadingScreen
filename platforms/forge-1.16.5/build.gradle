@@ -129,6 +129,7 @@ minecraft {
             }
             args '--mixin.config=noloadingscreen.forge.verification.mixins.json'
             systemProperty 'java.awt.headless', 'true'
+            systemProperty 'fml.earlyprogresswindow', 'false'
             systemProperty 'nls.verify.artifact', layout.buildDirectory.file("libs/NoLoadingScreen-${project.version}-${loaderName}-${minecraftVersion}.jar").get().asFile.absolutePath
         }
         register('gpuSmoke') {
