@@ -8,6 +8,7 @@ import io.github.bingkkni.noloadingscreen.core.SettingsCommand;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
 import io.github.bingkkni.noloadingscreen.core.platform.SceneRenderer;
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.OptionalLong;
 import net.minecraft.client.Minecraft;
@@ -57,6 +58,7 @@ public final class ForgeGpuSmokeVerification {
 	private static boolean sawPreloadSession;
 	private static boolean sawPromotedSession;
 	private static boolean appliedPreloadInput;
+	private static boolean testedPreloadMouse;
 	private static boolean sawPreloadMove;
 	private static boolean sawPreloadChunk;
 	private static boolean savedFlying;
@@ -100,6 +102,12 @@ public final class ForgeGpuSmokeVerification {
 		if (WorldPreload.isPromotedSession()) {
 			sawPromotedSession = true;
 		}
+		if (phase == Phase.WAIT_REOPEN_WORLD && PlaceholderWorld.isPromotable()
+			&& mc.level == null && mc.player == null && mc.screen == null && mc.getOverlay() == null
+			&& !testedPreloadMouse) {
+			verifyUnboundMouseCallbacks(mc);
+			testedPreloadMouse = true;
+		}
 		if (phase == Phase.WAIT_REOPEN_WORLD && PlaceholderWorld.isPromotable() && PlaceholderWorld.bind()) {
 			try {
 				if (mc.player != null) {
@@ -129,6 +137,30 @@ public final class ForgeGpuSmokeVerification {
 				throw new AssertionError("Suppressed loading screen leaked onto mc.screen: " + mc.screen);
 			}
 		}
+	}
+
+	private static void verifyUnboundMouseCallbacks(final Minecraft mc) {
+		Object savedGameMode = mc.gameMode;
+		try {
+			long window = mc.getWindow().getWindow();
+			Method press = mc.mouseHandler.getClass().getDeclaredMethod("onPress", long.class, int.class, int.class, int.class);
+			press.setAccessible(true);
+			for (int button = 0; button < 3; button++) {
+				press.invoke(mc.mouseHandler, window, button, 1, 0);
+				press.invoke(mc.mouseHandler, window, button, 0, 0);
+			}
+			for (String name : new String[] {"onScroll", "onMove"}) {
+				Method callback = mc.mouseHandler.getClass().getDeclaredMethod(name, long.class, double.class, double.class);
+				callback.setAccessible(true);
+				callback.invoke(mc.mouseHandler, window, 0.0, 0.0);
+			}
+		} catch (ReflectiveOperationException failure) {
+			throw new AssertionError("Unbound preload mouse callback failed", failure);
+		}
+		if (mc.level != null || mc.player != null || mc.gameMode != savedGameMode) {
+			throw new AssertionError("Mouse callback leaked placeholder ownership");
+		}
+		NoLoadingScreen.LOGGER.info("[gpu-smoke] Unbound preload mouse callbacks passed");
 	}
 
 	private static void releaseMovementKeys(final Minecraft mc) {
@@ -278,6 +310,7 @@ public final class ForgeGpuSmokeVerification {
 					appliedPreloadInput = false;
 					sawPreloadMove = false;
 					sawPreloadChunk = false;
+					testedPreloadMouse = false;
 					preloadPulseTick = 0;
 					phase = Phase.WAIT_REOPEN_WORLD;
 					phaseFrames = 0;
@@ -297,6 +330,9 @@ public final class ForgeGpuSmokeVerification {
 							"Preload reopen did not trigger preload/promotion: preloaded="
 								+ sawPreloadSession + " promoted=" + sawPromotedSession
 						);
+					}
+					if (!testedPreloadMouse) {
+						throw new AssertionError("Unbound preload mouse callbacks were not exercised");
 					}
 					if (!sawPreloadChunk || !sawPreloadMove || !appliedPreloadInput) {
 						throw new AssertionError("Preload must mount saved terrain and allow movement before promotion: terrain="
