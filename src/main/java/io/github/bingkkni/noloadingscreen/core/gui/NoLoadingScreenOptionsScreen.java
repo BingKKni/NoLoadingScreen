@@ -7,6 +7,8 @@ import net.minecraft.client.OptionInstance;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractStringWidget;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.network.chat.Component;
@@ -17,6 +19,7 @@ public class NoLoadingScreenOptionsScreen extends OptionsSubScreen {
 	private static final int HEADER_HEIGHT = 20;
 
 	private final NoLoadingScreenConfig config = NoLoadingScreenConfig.get();
+	private OptionInstance<Boolean> immersiveOption;
 
 	public NoLoadingScreenOptionsScreen(final Screen lastScreen) {
 		super(lastScreen, Minecraft.getInstance().options, Component.translatable("noloadingscreen.options.title"));
@@ -24,6 +27,8 @@ public class NoLoadingScreenOptionsScreen extends OptionsSubScreen {
 
 	@Override
 	protected void addOptions() {
+		config.normalize();
+
 		addCategoryHeader("master");
 		this.list.addSmall(
 			toggle("enabled", config.enabled, value -> config.enabled = value),
@@ -31,10 +36,17 @@ public class NoLoadingScreenOptionsScreen extends OptionsSubScreen {
 		);
 
 		addCategoryHeader("singleplayer");
-		this.list.addSmall(
-			toggle("loadWorld", config.loadWorld, value -> config.loadWorld = value),
-			toggle("immersiveMode", config.immersiveMode, value -> config.immersiveMode = value)
+		OptionInstance<Boolean> loadWorldOption = toggle("loadWorld", config.loadWorld, value -> {
+			config.setLoadWorld(value);
+			syncImmersiveOption();
+		});
+		this.immersiveOption = toggle(
+			"immersiveMode",
+			config.loadWorld && config.immersiveMode,
+			value -> config.setImmersiveMode(value)
 		);
+		this.list.addSmall(loadWorldOption, this.immersiveOption);
+		syncImmersiveOption();
 		this.list.addSmall(
 			toggle("loadNewDimension", config.loadNewDimension, value -> config.loadNewDimension = value),
 			toggle("saveWorld", config.saveWorld, value -> config.saveWorld = value)
@@ -45,6 +57,23 @@ public class NoLoadingScreenOptionsScreen extends OptionsSubScreen {
 			toggle("joinServer", config.joinServer, value -> config.joinServer = value),
 			toggle("loadNewWorld", config.loadNewWorld, value -> config.loadNewWorld = value)
 		);
+	}
+
+	@SuppressWarnings("unchecked")
+	private void syncImmersiveOption() {
+		if (this.immersiveOption == null) return;
+		if (!config.loadWorld) {
+			config.immersiveMode = false;
+			this.immersiveOption.set(Boolean.FALSE);
+		}
+		if (this.list == null) return;
+		AbstractWidget widget = this.list.findOption(this.immersiveOption);
+		if (widget != null) {
+			if (!config.loadWorld && widget instanceof CycleButton<?> cycleButton) {
+				((CycleButton<Boolean>) cycleButton).setValue(Boolean.FALSE);
+			}
+			widget.active = config.loadWorld;
+		}
 	}
 
 	private void addCategoryHeader(final String categoryKey) {

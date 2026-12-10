@@ -10,7 +10,7 @@
 	"noloadingscreen.option.loadWorld": "Load World",
 	"noloadingscreen.option.loadWorld.tooltip": "Whether to remove the loading screen when loading a singleplayer world.",
 	"noloadingscreen.option.immersiveMode": "Immersive Mode",
-	"noloadingscreen.option.immersiveMode.tooltip": "Change how singleplayer world chunks load, letting the sky and chunks appear gradually before your eyes.\nThis changes how worlds load and may be incompatible with other utility mods. Enable with caution!",
+	"noloadingscreen.option.immersiveMode.tooltip": "Enable world preloading so chunks around you appear before the local server finishes starting.\nThis changes how worlds load and may cause unexpected issues (such as spawn position shifts from early movement). Enable with caution!",
 	"noloadingscreen.option.loadNewDimension": "Load New Dimension",
 	"noloadingscreen.option.loadNewDimension.tooltip": "Whether to remove the loading screen when loading a new dimension, such as the Nether or the End.",
 	"noloadingscreen.option.saveWorld": "Save World",

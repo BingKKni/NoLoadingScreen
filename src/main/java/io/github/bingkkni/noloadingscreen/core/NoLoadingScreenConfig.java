@@ -27,7 +27,7 @@ public final class NoLoadingScreenConfig {
 	/** Remove the loading screen when loading a singleplayer world. */
 	public boolean loadWorld = true;
 
-	/** Staged sky and chunk arrival for singleplayer world loads; requires {@link #loadWorld}. */
+	/** Preload nearby singleplayer world chunks before the integrated server finishes booting; requires {@link #loadWorld}. */
 	public boolean immersiveMode = false;
 
 	/** Remove the loading screen when entering a new singleplayer dimension. */
@@ -105,6 +105,23 @@ public final class NoLoadingScreenConfig {
 		saving = null;
 	}
 
+	public void normalize() {
+		if (!this.loadWorld) {
+			this.immersiveMode = false;
+		}
+	}
+
+	public void setLoadWorld(final boolean value) {
+		this.loadWorld = value;
+		if (!value) {
+			this.immersiveMode = false;
+		}
+	}
+
+	public void setImmersiveMode(final boolean value) {
+		this.immersiveMode = this.loadWorld && value;
+	}
+
 	private NoLoadingScreenConfig snapshot() {
 		NoLoadingScreenConfig copy = new NoLoadingScreenConfig();
 		copy.enabled = this.enabled;
@@ -138,6 +155,7 @@ public final class NoLoadingScreenConfig {
 			try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
 				NoLoadingScreenConfig loaded = GSON.fromJson(reader, NoLoadingScreenConfig.class);
 				if (loaded != null) {
+					loaded.normalize();
 					return loaded;
 				}
 			} catch (IOException | RuntimeException e) {
@@ -155,6 +173,7 @@ public final class NoLoadingScreenConfig {
 	}
 
 	public void saveTo(final Path path) {
+		normalize();
 		try {
 			Path parent = path.getParent();
 			if (parent != null) Files.createDirectories(parent);

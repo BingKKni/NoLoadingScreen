@@ -10,7 +10,7 @@
 	"noloadingscreen.option.loadWorld": "加载世界",
 	"noloadingscreen.option.loadWorld.tooltip": "加载单人世界时，是否移除加载界面。",
 	"noloadingscreen.option.immersiveMode": "沉浸模式",
-	"noloadingscreen.option.immersiveMode.tooltip": "将单人世界的区块加载机制更改，让天空和区块在眼前逐步抵达。\n这会改变世界加载机制，可能会与其他辅助 Mod 不兼容，谨慎启用！",
+	"noloadingscreen.option.immersiveMode.tooltip": "启用预加载模式机制，让区块提前在眼前触达。\n这会改变世界载入机制，可能会出现意外状况（如提前移动导致出生点位置错误），请谨慎启用！",
 	"noloadingscreen.option.loadNewDimension": "加载新维度",
 	"noloadingscreen.option.loadNewDimension.tooltip": "加载新维度（如下界、末地）时，是否移除加载界面。",
 	"noloadingscreen.option.saveWorld": "保存世界",
