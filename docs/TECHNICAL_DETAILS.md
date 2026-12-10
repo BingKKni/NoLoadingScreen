@@ -2,108 +2,133 @@
 
 **English** | [简体中文](TECHNICAL_DETAILS.zh-CN.md)
 
-## 1. Support & Build Verification Matrix
+## 1. Targets and toolchains
 
-NoLoadingScreen v1.2 defines **10 build targets** covering **16 runtime combinations** (20 build artifacts including `-sources.jar`).
+Version 1.3 defines **18 build targets** covering **24 game/loader combinations**. Each target produces a playable JAR and a sources JAR. The `26.1.x` artifact covers `26.1`, `26.1.1`, and `26.1.2` without rebuilding. Legacy Fabric artifacts declare their exact Minecraft version; a tilde range would also admit incompatible later patch releases.
 
-| Minecraft | Loader | Java | Project Path | Release Artifact |
-|---|---|---|---|---|
-| 26.1 / 26.1.1 / 26.1.2 | Fabric (>=0.19.3) | 25 | `platforms/fabric-26.1` | `NoLoadingScreen-1.2-Fabric-26.1.x.jar` |
-| 26.1 / 26.1.1 / 26.1.2 | NeoForge | 25 | `platforms/neoforge-26.1` | `NoLoadingScreen-1.2-NeoForge-26.1.x.jar` |
-| 26.1 / 26.1.1 / 26.1.2 | Forge | 25 | `platforms/forge-26.1` | `NoLoadingScreen-1.2-Forge-26.1.x.jar` |
-| 26.2 | Fabric (>=0.19.3) | 25 | `.` (root) | `NoLoadingScreen-1.2-Fabric-26.2.jar` |
-| 26.2 | NeoForge | 25 | `platforms/neoforge-26.2` | `NoLoadingScreen-1.2-NeoForge-26.2.jar` |
-| 26.2 | Forge | 25 | `platforms/forge-26.2` | `NoLoadingScreen-1.2-Forge-26.2.jar` |
-| 26.3 | Fabric (>=0.19.5) | 25 | `platforms/fabric-26.3` | `NoLoadingScreen-1.2-Fabric-26.3.jar` |
-| 26.3 | NeoForge (>=26.3.0.76) | 25 | `platforms/neoforge-26.3` | `NoLoadingScreen-1.2-NeoForge-26.3.jar` |
-| 26.3 | Forge (>=66.0.0) | 25 | `platforms/forge-26.3` | `NoLoadingScreen-1.2-Forge-26.3.jar` |
-| 1.21.11 | NeoForge 21.11.45 | 21 | `platforms/neoforge-1.21.11` | `NoLoadingScreen-1.2-NeoForge-1.21.11.jar` |
+| Minecraft | Loader | Minimum runtime Java | Gradle project | Release filename suffix |
+|---|---|---:|---|---|
+| 26.1.x | Fabric | 25 | `platforms/fabric-26.1` | `Fabric-26.1.x.jar` |
+| 26.1.x | NeoForge | 25 | `platforms/neoforge-26.1` | `NeoForge-26.1.x.jar` |
+| 26.1.x | Forge | 25 | `platforms/forge-26.1` | `Forge-26.1.x.jar` |
+| 26.2 | Fabric | 25 | `.` | `Fabric-26.2.jar` |
+| 26.2 | NeoForge | 25 | `platforms/neoforge-26.2` | `NeoForge-26.2.jar` |
+| 26.2 | Forge | 25 | `platforms/forge-26.2` | `Forge-26.2.jar` |
+| 26.3 | Fabric | 25 | `platforms/fabric-26.3` | `Fabric-26.3.jar` |
+| 26.3 | NeoForge | 25 | `platforms/neoforge-26.3` | `NeoForge-26.3.jar` |
+| 26.3 | Forge | 25 | `platforms/forge-26.3` | `Forge-26.3.jar` |
+| 1.21.11 | Fabric | 21 | `platforms/fabric-1.21.11` | `Fabric-1.21.11.jar` |
+| 1.21.11 | NeoForge | 21 | `platforms/neoforge-1.21.11` | `NeoForge-1.21.11.jar` |
+| 1.21.1 | Fabric | 21 | `platforms/fabric-1.21.1` | `Fabric-1.21.1.jar` |
+| 1.21.1 | NeoForge | 21 | `platforms/neoforge-1.21.1` | `NeoForge-1.21.1.jar` |
+| 1.20.1 | Fabric | 17 | `platforms/fabric-1.20.1` | `Fabric-1.20.1.jar` |
+| 1.20.1 | Forge | 17 | `platforms/forge-1.20.1` | `Forge-1.20.1.jar` |
+| 1.19.2 | Forge | 17 | `platforms/forge-1.19.2` | `Forge-1.19.2.jar` |
+| 1.18.2 | Forge | 17 | `platforms/forge-1.18.2` | `Forge-1.18.2.jar` |
+| 1.16.5 | Forge | 8 | `platforms/forge-1.16.5` | `Forge-1.16.5.jar` |
 
-### Build & Headless Verification Commands
+Prefix release filenames with `NoLoadingScreen-1.3-`. Minecraft 1.21.11 and earlier require mappings; Minecraft 26.1 onward ships unobfuscated. Fabric legacy artifacts use Intermediary; Forge legacy artifacts use SRG and Mixin refmaps. The Forge 1.16.5 compiler and client run on native Java 8, with classfile version 52. Java 17/21/25 targets have maximum classfile versions 61/65/69.
 
-- Root (Fabric 26.2): `./gradlew build check`
-- Standalone targets: `./gradlew -p platforms/<target> build check`
-- `26.1.x` cross-runtime verification (unchanged JAR + SHA-256 check across `26.1`, `26.1.1`, `26.1.2`):
-  ```bash
-  ./gradlew -p platforms/fabric-26.1 check -PtestMinecraftVersion=26.1.1 -PverificationJar=platforms/fabric-26.1/build/libs/NoLoadingScreen-1.2-Fabric-26.1.x.jar
-  ```
-- Optional third-party compatibility verification:
-  - Fabric 26.2: `./gradlew verifyOptimizationCompatibility -PoptimizationModJars=/path/to/mods`
-  - Fabric 26.1 / 26.3 & NeoForge targets: `./gradlew -p platforms/<target> verifyCompatibility -PcompatibilityJars=/path/to/mods`
+Launch Gradle with **JDK 25** and install each target's minimum JDK for toolchain discovery. CI installs the runtime JDK separately from the Gradle JDK. A higher Java version running Gradle is not evidence of minimum-runtime acceptance.
 
-### Minecraft 26.3 Baselines and Validation
+```bash
+./gradlew build check
+./gradlew -p platforms/fabric-1.20.1 build check
+./gradlew -p platforms/forge-1.16.5 build check
+```
 
-- Forge compiles against **66.0.0**, the [first 26.3 release](https://files.minecraftforge.net/net/minecraftforge/forge/index_26.3.html), not the newer recommended build. Its dependency range is `[66.0.0,67)`.
-- NeoForge compiles against **26.3.0.76**, the first non-beta release. The [official changelog](https://maven.neoforged.net/releases/net/neoforged/neoforge/26.3.0.76/neoforge-26.3.0.76-changelog.txt) records breaking changes during beta (including `.65-beta`); the dependency range is `[26.3.0.76,26.4)`.
-- CI checks the **unchanged baseline JAR**, including its SHA-256 and runtime code source, on Forge `66.1.9` and NeoForge `26.3.0.118`. Locally use `check -PtestForgeVersion=66.1.9` or `check -PtestNeoForgeVersion=26.3.0.118` together with `-PverificationJar=/absolute/path/to/baseline.jar`.
-- NeoForge 26.3 reuses its 26.2 section-geometry and block-entity extraction adapters. The 26.3 offline listener has a reserved `.invalid` server identity so newer loader session attachments cannot resolve to the real world's storage; no connection to that address is made.
-- GPU regression: `./gradlew -p platforms/<target> verifyRepairGpu -PassetsDir=/path/to/assets -PassetIndex=<matching-index>` (optional `-PsmokeJvmArgs="..."` appends extra JVM flags without altering default launch behavior). Fixtures and logs stay under the target's `build/` directory, outside user saves. Forge headless fixtures are additionally isolated by mod version to prevent loading stale verification JARs.
+`check` runs loader-specific client transformation/behavior checks and release metadata/isolation validation. Modern Java 25 targets use `verifyModernArtifact`; legacy targets use `verifyReleaseArtifact`. These checks do not replace GPU or real-server scenarios.
 
-**Local acceptance status (2026-12-01): passed.** All 10 build targets and 16 game/loader headless combinations passed. NeoForge 26.3 (`26.3.0.76` and unchanged baseline JAR on `26.3.0.118`) and Forge 26.3 (`66.0.0` and unchanged baseline JAR on `66.1.9`) each completed 3/3 interactive GPU (`verifyRepairGpu`) and 3/3 real singleplayer create/save/reopen round-trip runs (24/24 clean exits), alongside Fabric 26.3 (`verifyRepairGpu` 2/2), using `-PsmokeJvmArgs=-XX:-TieredCompilation`. Earlier intermittent Windows native exits (`0xC0000005`, `0xC0000374`, `0xC0000409`) under default HotSpot TieredCompilation reproduced across Fabric 26.3, NeoForge 26.3, and control runs without NoLoadingScreen (Win32 debugger captures showed C1 stack-bang / runtime-resolution access violations interacting with Minecraft 26.3's SDL3 native runtime on Windows); disabling C1 (`-XX:-TieredCompilation`) eliminated the crashes across 42/42 consecutive GPU and world runs.
+For an unchanged family artifact, pass an absolute `-PverificationJar` path and verify its SHA-256 before and after each runtime:
 
-### Source Layering
+```bash
+./gradlew -p platforms/fabric-26.1 check -PtestMinecraftVersion=26.1.1 -PverificationJar=/absolute/path/NoLoadingScreen-1.3-Fabric-26.1.x.jar
+```
 
-Shared engine logic lives under `src/main/java/io/github/bingkkni/noloadingscreen/core` and `compat`. Game-version differences (`26.1` vs `26.2` vs `26.3` vs `1.21.11`) and loader differences (`Fabric`, `NeoForge`, `Forge`) are isolated in `core/platform/` adapters and version-specific Mixin overlays selected at compile time (`platforms/modern-common.gradle` for unobfuscated Java 25 builds and `platforms/neoforge-common.gradle` for mapped Java 21 builds).
+Forge 26.3 compiles against `66.0.0`; NeoForge 26.3 against `26.3.0.76`. CI also runs the unchanged baseline artifacts on Forge `66.1.9` and NeoForge `26.3.0.118`, using `-PtestForgeVersion` or `-PtestNeoForgeVersion` respectively.
 
----
+## 2. Layout and loading behavior
 
-## 2. Core Architecture & Engine Mechanisms
+Production sources remain in `src/main` and layered `platforms/` overlays. Game/loader adaptation belongs in `core/platform/` and the corresponding Mixin hosts. `minecraft-1.21.1` shares vanilla adapters between Fabric and NeoForge; `minecraft-1.20.1` serves Fabric/Forge and the Forge 1.19.2/1.18.2 overlays. Forge 1.16.5 retains Java 8-compatible hosts without lowering modern source syntax globally.
 
-### 2.1 Singleplayer Full Lifecycle & Multiplayer Server Transfers
+All tracked test sources, fixtures, Mixins, resources, launchers, and verification scripts belong under `tests/`, preserving shared and version/loader layers. Gradle verification scripts live in `tests/gradle`; dedicated-server fixtures live in `tests/serverAcceptance`. Generated classes, downloaded third-party JARs, logs, and isolated saves belong under `build/` or dependency caches. They must not enter release artifacts.
 
-- **Singleplayer**:
-  - *Preparing resources*: `PlaceholderRegistries` asynchronously builds private vanilla registries so `WorldOpenFlows` can install a lightweight synthetic void placeholder (`PlaceholderWorld.synthesise`) without mutating global registries.
-  - *World entry & dimension change*: Suppresses `LevelLoadingScreen`, releases client readiness early while holding local physics until the player's chunk arrives, and skips forced blank frames.
-  - *Saving & quitting*: `SavingWorldView` and `LoadingWaitLoop` retain the outgoing world and safe local input while the integrated server flushes chunks.
-- **Multiplayer**:
-  - *First remote join*: Preserves vanilla's `ConnectScreen` and initial terrain readiness checks (`initialRemoteJoin = true`). Once the player finishes loading (`remoteWorldJoined = true`), subsequent transitions are accelerated until a real disconnect resets state.
-  - *Server reconfiguration & dimension changes*: `OutgoingWorld` captures the departing level, player, and permissions before vanilla clears client fields; `PlaceholderWorld.adopt` keeps built render sections intact, replaces the outgoing listener's network channel with a no-op `PlaceholderConnection`, and strictly inherits server game mode and flight abilities (`PlaceholderPermissions`).
+### Scene selection
 
-### 2.2 Frame-Rate-Aware Loading Scheduler (`LoadingWork`)
+The configuration contains eight booleans:
 
-- Manages two budgeted main-thread drains during loading and a 5-second post-entry settle window:
-  - `PACKETS` (`PacketProcessor`): 8 ms base budget, dynamically expanded using idle headroom from `FramerateLimitTracker.getFramerateLimit()` minus measured `restOfFrame` (so VSync waits never over-allocate).
-  - `CLIENT_TASKS` (`Minecraft.runAllTasks`): 4 ms per-frame budget while leaving synchronous `managedBlock` waits unaffected.
-- Per-frame packet and task drain totals reset at each frame boundary so idle drains never bleed across frames.
-- Logs a single concise `[loading-work]` summary line after each loading burst, with at most 12 slow-stage warnings (>100 ms).
+| Field | Default | Scope |
+|---|---|---|
+| `enabled` | `true` | Master switch |
+| `loadingOverlay` | `false` | Loading status only |
+| `loadWorld` | `true` | Singleplayer entry |
+| `immersiveMode` | `false` | Singleplayer staged arrival; also requires `loadWorld` |
+| `loadNewDimension` | `true` | Singleplayer dimension changes |
+| `saveWorld` | `true` | Singleplayer save retention |
+| `joinServer` | `false` | Initial multiplayer connection |
+| `loadNewWorld` | `true` | Multiplayer dimensions and backend transfers |
 
-### 2.3 Transfer HUD, Text Animation, Visual & Input Continuity
+Missing fields in 1.2 configurations retain these defaults. `/nls`, `/noloadingscreen`, and `/noloadscreens` open the same two-column settings page as Mod Menu or the loader's Mods screen. Overlay state cannot enable a disabled scenario.
 
-- **`TransferHud` & `TitleAnimation`**: Preserves chat history/scroll position (skipping `ChatComponent.restoreState` rewind on new `ClientPacketListener`), boss bars, tab list, action bar, title, and subtitle across reconfiguration. When the new world arrives, old-server boss bars and tab list reset while retained title/subtitle timelines clamp smoothly to vanilla maxima (`10 / 70 / 20` ticks) with fractional-tick precision to avoid opacity jumps, action bar caps at `60` ticks, and a single boilerplate `resetTitles` packet sent during `RECEIVING_CHUNKS` is ignored.
-- **View Distance, Skin, Cape & Orientation**: Applies incoming `serverChunkRadius` before `Minecraft.setLevel`; bridges the local player's remembered skin while pending (`LocalSkinContinuity`, guarded by `player != minecraft.player` fast-path) while preserving current cape/elytra; hands over cape momentum (`CapeContinuity`) and syncs head/body orientation before first render.
-- **Input & Resource Safety**: `ScreenTransitions.keepsTransferInput()` preserves mouse grab and held movement keys when a transient `ServerReconfigScreen` flashes past; `MatrixStackSnapshot` uses a zero-allocation reentrant pool on render-frame recovery; `CleanupTasks` isolates and aggregates teardown exceptions.
-- **Minimal Settings & Local Command**: `.minecraft/config/noloadingscreen.json` stores only `enabled` (`true`) and `loadingOverlay` (`false`), ignoring legacy fields on load. `/nls` (`/noloadingscreen`, `/noloadscreens`) opens the single-column vanilla `OptionsSubScreen` without mutating the server command tree.
+Loading entry captures all eight settings, including disabled entries. Boot, login, and placeholder fallback retain that snapshot; readiness, cancellation, and terminal failures release it. Cancelling or disconnecting during singleplayer resource preparation aborts the world-open continuation before server startup and closes the loaded `WorldStem` and world storage lock cleanly; confirmation dialogs release the placeholder without cancelling continuation. Saving captures a separate policy. Forge 1.16.5 uses exception-safe teardown with a privately relocated Java 8 MixinExtras runtime, so a failed save cannot leave stale policy or retained references.
 
----
+`JoinClassTypes` supplies remappable class literals for common warmup definitions; version-specific types belong in `EnvironmentWarmup`. This keeps legacy Fabric names valid after remapping and avoids requesting newer classes on older games.
 
-## 3. Non-Intrusive Third-Party Mod Compatibility
+`PlaceholderRegistries` prepares private vanilla registries for a synthetic initial view. `OutgoingWorld` and `PlaceholderWorld.adopt` preserve the departing world's renderer, permissions, skin/cape, and safe local input during transfers. `SavingWorldView` retains that view during the integrated server's synchronous save wait. Renderer preparation runs while the placeholder is bound, so vanilla render hooks and cooperating mods see a valid world.
 
-### Compatibility Principles
+Initial multiplayer hiding is opt-in. The placeholder is fresh, while the real connection keeps authentication, configuration, resource-pack prompts, cancellation, and failure handling. Retired placeholder listeners are offline; no Fabric API private networking slot is restored by reflection.
 
-1. **Strict yielding**: Never modify third-party mod internals, private fields, private schedulers, or alter their return values.
-2. **Version-agnostic probing**: All compatibility Mixins (`noloadingscreen.compat.mixins.json`) target vanilla Minecraft classes only and activate dynamically via `CompatibilityMixinPlugin` + `LoaderServices.modVersion(modId)`. Public third-party APIs are resolved dynamically and bound to `MethodHandle`s; if an upstream API changes, NoLoadingScreen logs a single warning and safely falls back to upstream behavior.
+### Immersive loading contract
 
-### Coordinated Integrations
+The intended preparation order is black placeholder → clouds → celestial sky → spawn-biome sky color → far chunks → near terrain → decorations/entities/particles. Static sky geometry may already exist from client startup; stage 3 binds the sky without rebuilding those buffers or inserting a timed animation.
 
-- **Sodium**: `RendererWorldHandoffMixin` wraps `LevelExtractor#setLevel` (26.2/26.3) or `LevelRenderer#setLevel` (26.1/1.21.11) to detach (`null`) before binding a different non-null world, avoiding a redundant old-world rebuild. `SodiumCompatibility.prepareClasses()` softly warms common Sodium classes on startup.
-- **EntityCulling**: `RetainedEntityVisibilityMixin` and `RetainedBlockEntityVisibilityMixin` (priority `900`, targeting exact single-call extraction entry points per loader/version) invoke `Cullable#setTimeout()` via a cached `MethodHandle` (probing `dev.tr7zw.entityculling.access.Cullable` then `versionless.access.Cullable`) only when the camera moves away from the adopted viewpoint (`PlaceholderWorld.viewMoved()`).
-- **WaveyCapes**: `WaveyCapesCompatibility` dynamically binds `CapeHolder#getSimulation()` / `setSimulation()` to `MethodHandle`s and transfers the existing simulation once during player handoff.
+Chunk payload admission, near air shells retaining real biomes, pre-compilation decoration extraction, and ordered packet replay implement the stages. Restoring decorations dirties only affected local sections. Late authoritative positions reclassify pending chunks; already-admitted real terrain is retained instead of being discarded and rebuilt. Movement remains gated until the actual spawn and terrain are ready; protocol control acknowledgements keep vanilla semantics.
 
-### Verified Mod Ecosystem
+Stage labels, frame counts, dirty-section counts, or a successful final screenshot alone do **not** prove ordering or absence of duplicate mesh work. Acceptance must observe preparation/upload events, attachment timing, and outgoing packets throughout the connection lifetime.
 
-Tested across supported targets (Fabric / NeoForge / Forge as available): Sodium, Iris, ImmediatelyFast, Sodium Extra, Reese's Sodium Options, MoreCulling, EntityCulling, Particle Core, WaveyCapes, Lithium, FerriteCore, ModernFix (NeoForge), BadOptimizations, Dynamic FPS, RRLS, ViaFabricPlus (Fabric), ViaForge (NeoForge 1.21.11), Mod Menu (Fabric), and Cloth Config.
+The test-only JVMTI observer in `tests/meshMeasurement` counts actual compiler entry/return and reviewed upload/installation points without rewriting renderer classfiles or changing third-party fields. Four Minecraft 1.21.1 / Java 21.0.10 runs used the same saved world, view distance 2, settings, and final camera:
 
----
+| Renderer | Normal compiles | Immersive compiles | Normal uploads/installations | Immersive uploads/installations |
+|---|---:|---:|---:|---:|
+| Vanilla | 127 | 146 | 120 | 131 |
+| Sodium 0.6.13 | 19 | 20 | 36 | 38 |
 
-### 26.3 Compatibility Checks
+All measured compiles completed; cancellation and exception counts were zero. Each run passed a separate block-edit positive control. This sample shows **increased** local work, not an optimization or a stable overhead percentage. It did not show an approximately doubled aggregate workload, but lacks per-section identities and cannot categorically rule out duplicate work for individual sections. Vanilla counts completed section-layer uploads; Sodium counts post-upload nonempty section/pass vertex installations. Neither counts GPU-fence completion. JVMTI perturbs scheduling, and the normal mode's provisional activation camera differed from immersive mode; all preactivation work remained counted. No FPS or broader-matrix conclusion follows.
 
-NeoForge `26.3.0.118` completed a combined headless/GPU run with Sodium `0.9.3`, EntityCulling `1.12.2`, WaveyCapes `1.11.3`, Lithium `0.26.4`, FerriteCore `9.0.0`, ImmediatelyFast `1.17.1`, MoreCulling `1.9.2`, BadOptimizations `3.0.1`, Dynamic FPS `3.11.10`, RRLS `5.3.0` and Cloth Config `26.3.161`. These are test inputs, not runtime version allowlists.
+### Scheduling and continuity
 
-Iris `1.11.7` requires the older Sodium `0.9.2` build, whose NeoForge extraction hook fails even without NoLoadingScreen; Sodium `0.9.3` instead rejects that Iris version. That combination is **not verified compatible**. Forge Cubes Without Borders `5.0.0+26.3` is also rejected by Forge `66.1.9` for an unsupported `@OnlyIn` mod entrypoint. Neither upstream check is bypassed and no third-party feature is disabled.
+`LoadingWork` applies frame-aware budgets to packet and client-task drains and retains vanilla synchronous waits. `TransferHud`/`TitleAnimation` preserve chat and title continuity; skin/cape adapters carry local appearance across handoff. Retained-world input and cleanup use scoped bindings and exception-safe teardown.
 
-## 4. In-Game Test Checklist
+## 3. Compatibility and verification
 
-1. **Singleplayer**: Create/enter a world, enter the Nether/End, and save & quit — confirm smooth transitions, local movement, and proper return to title screen.
-2. **Multiplayer**: Join a remote server (vanilla initial connect), then switch sub-servers and dimensions repeatedly — confirm retained world, uninterrupted sprint/jump keys, preserved chat scroll, smooth title/action bar decay, and full reset on disconnect.
-3. **Settings & Overlay**: Run `/nls` (and open via Mod Menu / Mod list), verify the 2 toggles, confirm `loadingOverlay` shows status text + progress bar in singleplayer, centered status text on multiplayer transfers, and saving text on save & quit; verify disabling `enabled` restores vanilla behavior completely.
-4. **Compatibility**: Launch with Sodium + EntityCulling + WaveyCapes (and additional optimization mods for your loader) and verify zero Mixin errors, clean camera look-around in retained worlds, and smooth cape continuity.
+Compatibility uses `CompatibilityProbe`, `CompatibilityMixinPlugin`, and public `MethodHandle` bindings. No exact-version runtime allowlists, private scheduler changes, private-field mutation, return-value replacement, or feature disabling are permitted. Safe fallback is a failure of that compatibility scenario, not a successful acceptance result.
+
+Survey and test supported releases in Fabric → NeoForge → Forge order. Samples include the latest supported version and the most-downloaded version for each target, with required dependencies. Modrinth per-version download counts are the primary measure; conflicting CurseForge pairings are separate samples. Forge community ports (Embeddium/Rubidium, Oculus, Radium/RoadRunner) remain distinct from upstream Sodium/Iris/Lithium identities. Closed-source obfuscated mods are excluded from compatibility implementation.
+
+Keep sample source, query date, version, release date, target, per-version/file downloads, dependencies, SHA-256, JVM, release-artifact identity, command, and assertions with each result. Do not combine incompatible upstream dependency generations.
+
+GPU entry points:
+
+- Modern targets: `verifyRepairGpu -PassetsDir=/assets -PassetIndex=<index>`.
+- Fabric 1.21.11 / 1.21.1 and NeoForge 1.21.1: `verifyWorldGpu`.
+- Fabric 1.20.1 and Forge 1.16.5–1.20.1: `verifyGpuSmoke`.
+- Root Fabric cold entry: `verifyFirstJoinGpu -PassetsDir=/assets -PassetIndex=<index>`.
+- Every Fabric target: `verifyResourceGpu -PassetsDir=/assets -PassetIndex=<index>` renders both settings languages without the full Fabric API bundle. Release JARs embed the target's official resource-loader module and its API-base dependency where needed.
+- Batched Fabric 1.21.1 edge lifecycle: `tests/run_edge_gpu.py` (void world, slow incoming data, authoritative spawn shift, active-immersive cancel + reopen, server failure + reopen, and resource-preparation cancel + reopen).
+- Real dual-backend proxy transfer lifecycle: `tests/serverAcceptance` (Velocity `3.4.0-SNAPSHOT` + two dedicated Fabric Minecraft servers for `A -> B -> A` toggles, kick, cancel, and reconnect).
+
+Use the target's existing assets arguments where required. GPU checks use isolated saves. The retained Forge production runner is `tests/platforms/forge-legacy/production/run_prod_matrix.py`; it currently requires local launch manifests and dependencies in `build/prod-forge-compat`. Its captured-packet TCP fixture is not a dedicated Minecraft server or a full backend proxy, so its results must be described as scoped protocol tests.
+
+### 1.3 acceptance summary
+
+- **Full 18-target build & headless matrix**: all 18 Gradle targets pass `build check` on their respective minimum runtimes (Java 8 for Forge 1.16.5, Java 17 for 1.18.2–1.20.1, Java 21 for 1.21.1–1.21.11, Java 25 for 26.1–26.3), including Mixin transformation, behavior checks, and release metadata/bytecode/isolation verification.
+- **Immersive staging & edge lifecycles**: the shared Java 8 queue passes 149 regression assertions; Fabric 1.21.1 batched GPU edge acceptance passes all 6 scenarios (`void`, `slow`, `spawn-shift`, `cancel-active`, `failure-reentry`, and `cancel-preparing`) on Java 21 with 16/16 channel closures and zero NLS fallbacks; Forge 1.16.5 passes native Java 8 GPU smoke (2-column 8-toggle settings, 7-stage immersive arrival, retained saving, and reentry) plus exceptional save-cleanup fault injection in development and SRG production artifacts.
+- **Multiplayer & proxy transfers**: NeoForge 1.21.1 and 1.21.11 pass dedicated-server and real Velocity dual-backend `A -> B -> A` transfer suites (with `loadNewWorld` on/off, kick, cancellation, reconnect, and zero placeholder-phase movement packets); Fabric 1.20.1, 1.21.1, and 1.21.11 pass dedicated-server mandatory lifecycles; all three 26.3 loaders pass integrated-server single-movement-per-tick regression.
+- **Compatibility & resources**: all 32 legacy third-party compatibility cohorts across Fabric, NeoForge, and Forge pass on their minimum JVMs without NLS fallback (including BadOptimizations retained saving on a 21-mod Fabric 1.20.1 stack and deterministic cursor-callback verification on Forge 1.20.1); all six Fabric targets pass standalone English/Chinese settings GPU rendering without an external Fabric API bundle.
+- **Recorded scope boundaries**: shaderpack rendering correctness was not exercised (no shaderpack selected), Dynamic FPS compatibility runs kept the mod enabled with an isolated background FPS override, and Forge legacy multiplayer checks use a captured-packet TCP fixture rather than a full proxy.
+
+### Historical 26.3 environment findings
+
+The 1.2 baseline completed 26.3 GPU and create/save/reopen checks with `-PsmokeJvmArgs=-XX:-TieredCompilation`. On the tested Windows/AMD RX 580 system, default HotSpot tiered compilation intermittently produced native exits (`0xC0000005`, `0xC0000374`, `0xC0000409`) in both modded and control runs. Debugger captures implicated C1/runtime resolution interacting with Minecraft's SDL3 runtime; disabling C1 removed those exits in 42 consecutive runs. This opt-in test flag is not a default game requirement or proof that new 1.3 scenarios passed.
+
+Earlier NeoForge 26.3 checks found Iris `1.11.7`/Sodium `0.9.2` extraction failure even without NLS, while Sodium `0.9.3` rejected that Iris version. Forge Cubes Without Borders `5.0.0+26.3` was rejected by Forge `66.1.9` for its `@OnlyIn` entrypoint. Upstream checks were preserved; those combinations were not accepted as compatible.
