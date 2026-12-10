@@ -238,9 +238,18 @@ apply from: '../../tests/gradle/verify-forge-saving.gradle'
 
 tasks.matching { it.name == 'runVerifyClient' }.configureEach {
     dependsOn tasks.named('jar'), tasks.named('testClasses')
+    systemProperty 'net.minecraftforge.launcher.skip.assets', 'true'
+    jvmArgs '-Dnet.minecraftforge.launcher.skip.assets=true'
     doFirst {
         def verifyDir = layout.buildDirectory.dir("client-verification/${project.version}").get().asFile
         verifyDir.mkdirs()
+        def osName = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+        def defaultMcDir = osName.contains('win')
+            ? new File(System.getenv('APPDATA') ?: System.getProperty('user.home'), '.minecraft')
+            : (osName.contains('mac')
+                ? new File(System.getProperty('user.home'), 'Library/Application Support/minecraft')
+                : new File(System.getProperty('user.home'), '.minecraft'))
+        new File(defaultMcDir, 'assets').mkdirs()
     }
 }
 

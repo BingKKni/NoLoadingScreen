@@ -302,6 +302,13 @@ tasks.matching { it.name == 'runTestClient' }.configureEach {
     doFirst {
         def dir = verifyWorkDir.get().asFile
         dir.mkdirs()
+        def osName = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+        def defaultMcDir = osName.contains('win')
+            ? new File(System.getenv('APPDATA') ?: System.getProperty('user.home'), '.minecraft')
+            : (osName.contains('mac')
+                ? new File(System.getProperty('user.home'), 'Library/Application Support/minecraft')
+                : new File(System.getProperty('user.home'), '.minecraft'))
+        new File(defaultMcDir, 'assets').mkdirs()
         def fmlConfig = new File(dir, 'config/fml.toml')
         fmlConfig.parentFile.mkdirs()
         fmlConfig.setText('earlyWindowControl = false\n', 'UTF-8')

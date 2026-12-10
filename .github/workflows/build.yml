@@ -24,6 +24,7 @@ jobs:
       GRADLE_OPTS: '-Dorg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64'
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         include:
           - target: fabric-1.21.11

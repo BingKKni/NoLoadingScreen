@@ -195,8 +195,9 @@ def parseModDevArgs = { File file, boolean skipMainClass ->
 }
 
 def modDevLegacyClasspath = {
-	layout.buildDirectory.file('moddev/clientLegacyClasspath.txt').get().asFile
-		.readLines('UTF-8')
+	def legacyFile = layout.buildDirectory.file('moddev/clientLegacyClasspath.txt').get().asFile
+	if (!legacyFile.isFile()) return []
+	legacyFile.readLines('UTF-8')
 		.findAll { !it.isBlank() }
 		.collect { file(it.trim()) }
 }
@@ -207,12 +208,13 @@ tasks.register('verifyClient', JavaExec) {
 	dependsOn testClasses, 'prepareClientRun'
 	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 	def clientRunTask = tasks.named('runClient', JavaExec)
-	classpath = sourceSets.main.runtimeClasspath + files(modDevLegacyClasspath)
+	classpath = sourceSets.main.runtimeClasspath
 	mainClass = 'cpw.mods.bootstraplauncher.BootstrapLauncher'
 	workingDir layout.buildDirectory.dir('client-verification')
 	systemProperty 'java.awt.headless', 'true'
 	systemProperty 'nls.mixinConfig', 'noloadingscreen.neoforge.mixins.json'
 	doFirst {
+		classpath(modDevLegacyClasspath())
 		workingDir.mkdirs()
 		def configDir = new File(workingDir, 'config')
 		configDir.mkdirs()
@@ -250,7 +252,7 @@ tasks.register('verifyWorldGpu', JavaExec) {
 	dependsOn worldSmokeClasses, 'prepareClientRun'
 	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 	def clientRunTask = tasks.named('runClient', JavaExec)
-	classpath = sourceSets.main.runtimeClasspath + files(modDevLegacyClasspath)
+	classpath = sourceSets.main.runtimeClasspath
 	mainClass = 'cpw.mods.bootstraplauncher.BootstrapLauncher'
 	maxHeapSize = '3G'
 	timeout = java.time.Duration.ofMinutes(5)
@@ -258,6 +260,7 @@ tasks.register('verifyWorldGpu', JavaExec) {
 	systemProperty 'java.awt.headless', 'false'
 	systemProperty 'nls.verify.worldGpu', 'true'
 	doFirst {
+		classpath(modDevLegacyClasspath())
 		workingDir.mkdirs()
 		def configDir = new File(workingDir, 'config')
 		configDir.mkdirs()
