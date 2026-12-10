@@ -4,7 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
 import io.github.bingkkni.noloadingscreen.core.ScreenTransitions;
@@ -100,7 +100,7 @@ public abstract class GuiMixin {
 	private void nls$stripMountedScreen(
 		final Screen screen, final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTick
 	) {
-		if (NoLoadingScreenConfig.get().enabled
+		if (NoLoadingScreen.acceleratesLoading()
 			&& screen instanceof LevelLoadingScreen loadingScreen
 			&& Minecraft.getInstance().level == null) {
 			LevelLoadTracker tracker = LoadingHud.trackerOf(loadingScreen);

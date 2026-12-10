@@ -2,6 +2,7 @@ package io.github.bingkkni.noloadingscreen.core.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.PacketListener;
@@ -23,10 +24,14 @@ public abstract class PacketDispatchMixin {
 		final Packet<?> packet, final PacketListener listener, final Operation<Void> original
 	) {
 		Minecraft minecraft = Minecraft.getInstance();
-		long start = listener.flow() == PacketFlow.CLIENTBOUND && minecraft != null && minecraft.isSameThread()
-			? LoadingWork.startTiming()
-			: 0L;
+		boolean clientboundOnMain = listener.flow() == PacketFlow.CLIENTBOUND
+			&& minecraft != null
+			&& minecraft.isSameThread();
+		long start = clientboundOnMain ? LoadingWork.startTiming() : 0L;
 		try {
+			if (clientboundOnMain && ImmersiveLoading.interceptClientboundPacket(packet, listener)) {
+				return;
+			}
 			original.call(packet, listener);
 		} finally {
 			LoadingWork.endTiming(LoadingWork.Stage.PACKET, start, packet.getClass());

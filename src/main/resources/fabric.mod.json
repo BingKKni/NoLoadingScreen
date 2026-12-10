@@ -41,7 +41,7 @@
 	"depends": {
 		"fabricloader": ">=${fabricLoaderVersion}",
 		"minecraft": "${minecraftVersion}",
-		"java": ">=25"
+		"java": ">=${javaVersion}"
 	},
 	"suggests": {
 		"modmenu": "*"

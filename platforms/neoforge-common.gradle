@@ -33,10 +33,9 @@ def sharedJava = fileTree('../../src/main/java') {
 	exclude '**/platform/ClientRuntime.java', '**/platform/SceneFactory.java', '**/platform/EnvironmentWarmup.java'
 	exclude '**/platform/SceneRenderer.java', '**/platform/PlayerEnvironment.java', '**/platform/WaitFrame.java'
 	exclude '**/platform/LevelAccess.java', '**/platform/InventoryAccess.java', '**/platform/RegistryLoader.java'
-	exclude '**/platform/FrameSurface.java', '**/platform/ClientReadiness.java'
+	exclude '**/platform/FrameSurface.java', '**/platform/ClientReadiness.java', '**/platform/ImmersivePlatform.java'
 	exclude '**/gui/LoadingCanvas.java', '**/gui/InventoryScreenAdapter.java'
-	exclude '**/mixin/EntityAccessor.java', '**/mixin/ParticleEngineMixin.java'
-	exclude '**/PlayAddonGuard.java'
+	exclude '**/mixin/EntityAccessor.java', '**/mixin/ParticleEngineMixin.java', '**/mixin/ImmersiveSkyMixin.java'
 	exclude '**/mixin/MinecraftMixin.java', '**/mixin/GuiMixin.java', '**/mixin/HudMixin.java'
 	exclude '**/mixin/LevelRendererMixin.java', '**/mixin/LevelExtractorMixin.java', '**/mixin/LevelRendererAccessor.java'
 	exclude '**/mixin/LevelLoadTrackerMixin.java', '**/mixin/GameRendererMixin.java', '**/mixin/GameRendererAccessor.java', '**/mixin/LivingEntityAccessor.java'
@@ -46,8 +45,10 @@ sourceSets.main.java.setSrcDirs(['../neoforge-common/src/main/java', 'src/main/j
 tasks.named('compileJava', JavaCompile) { source sharedJava }
 tasks.named('sourcesJar', Jar) { from sharedJava }
 sourceSets.main.resources.srcDirs '../../src/main/resources', '../neoforge-common/src/main/resources'
-sourceSets.test.java.srcDir '../neoforge-common/src/test/java'
-def sharedTests = fileTree('../../src/test/java') {
+def targetTestDir = file("../../tests/platforms/${projectDir.name}/test/java")
+sourceSets.test.java.setSrcDirs(['../../tests/platforms/neoforge-common/test/java'] + (targetTestDir.directory ? [targetTestDir] : []))
+sourceSets.test.resources.setSrcDirs([])
+def sharedTests = fileTree('../../tests/shared/test/java') {
 	include '**/PlaceholderMovementTest.java', '**/verification/LoadingWorkVerification.java'
 	include '**/verification/SkinPreloadVerification.java', '**/verification/JoinClassWarmupVerification.java'
 	include '**/verification/RetainedLightQueueVerification.java', '**/verification/SandboxVerification.java'
@@ -57,7 +58,8 @@ sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
 processResources {
 	def metadata = [version: project.version, minecraftVersionRange: "[${minecraftVersion}]",
-		neoForgeVersionRange: "[${neoForgeVersion},${upperNeoForgeVersion})"]
+		neoForgeVersionRange: "[${neoForgeVersion},${upperNeoForgeVersion})",
+		neoForgeLoaderRange: project.findProperty('neoForgeLoaderRange') ?: '[10,)']
 	inputs.properties metadata
 	filesMatching('META-INF/neoforge.mods.toml') { expand metadata }
 }
@@ -70,14 +72,15 @@ test {
 	failOnNoDiscoveredTests = false
 	systemProperty 'java.awt.headless', 'true'
 }
+def targetSmokeDir = file("../../tests/platforms/${projectDir.name}/smoke/java")
 sourceSets {
 	smoke {
-		java.srcDir '../neoforge-common/src/smoke/java'
-		resources.srcDir '../neoforge-common/src/smoke/resources'
+		java.setSrcDirs(['../../tests/platforms/neoforge-common/smoke/java'] + (targetSmokeDir.directory ? [targetSmokeDir] : []))
+		resources.setSrcDirs(['../../tests/platforms/neoforge-common/smoke/resources'])
 		compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
 	}
 	launcher {
-		java.srcDir '../neoforge-common/src/launcher/java'
+		java.setSrcDirs(['../../tests/platforms/neoforge-common/launcher/java'])
 		compileClasspath += sourceSets.main.compileClasspath
 		runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.test.runtimeClasspath
 	}
@@ -200,5 +203,7 @@ dependencies { compileOnly 'org.jspecify:jspecify:1.0.0' }
 ext.repositoryRoot = file('../..')
 ext.loaderName = 'NeoForge'
 ext.artifactMixins = 'noloadingscreen.neoforge.mixins.json'
-ext.repairSmokeLayers = [file('../neoforge-common/src/repairSmoke/java'), file('../../src/repairSmoke/java')]
-apply from: '../../gradle/repair-gpu.gradle'
+ext.repairSmokeLayers = [file('../../tests/platforms/neoforge-common/repairSmoke/java'), file('../../tests/shared/repairSmoke/java')]
+apply from: '../../tests/gradle/repair-gpu.gradle'
+
+apply from: '../../tests/gradle/world-gpu.gradle'

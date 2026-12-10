@@ -1,24 +1,40 @@
 // Forge reads pack.mcmeta from each mod JAR; it does not synthesize missing metadata.
-// Read the format from the resolved game artifact, rather than maintaining a version table.
+// Read the format from the resolved game artifact, supporting both 26.x [major, minor] and legacy integer pack_format.
 def packDirectory = layout.buildDirectory.dir('generated/forgePack')
 def generateForgePack = tasks.register('generateForgePack') {
     inputs.files(configurations.compileClasspath)
     outputs.dir packDirectory
     doLast {
-        def formats = configurations.compileClasspath.files.findAll { it.name.endsWith('.jar') }.collectMany { artifact ->
+        def modernFormats = []
+        def legacyFormats = []
+        configurations.compileClasspath.files.findAll { it.name.endsWith('.jar') }.each { artifact ->
             new java.util.zip.ZipFile(artifact).withCloseable { zip ->
                 def entry = zip.getEntry('version.json')
-                if (entry == null) return []
+                if (entry == null) return
                 def version = zip.getInputStream(entry).withCloseable { new groovy.json.JsonSlurper().parse(it) }
                 def pack = version.pack_version
-                pack?.resource_major != null ? [[pack.resource_major, pack.resource_minor]] : []
+                if (pack instanceof Number) {
+                    legacyFormats << pack.intValue()
+                } else if (pack?.resource_major != null) {
+                    modernFormats << [pack.resource_major, pack.resource_minor]
+                } else if (pack?.resource instanceof Number) {
+                    legacyFormats << pack.resource.intValue()
+                }
             }
-        }.unique()
-        if (formats.size() != 1) throw new GradleException("Expected one game resource-pack format, found ${formats}")
-        def metadata = [pack: [description: 'NoLoadingScreen resources', min_format: formats.first(), max_format: formats.first()]]
+        }
+        modernFormats = modernFormats.unique()
+        legacyFormats = legacyFormats.unique()
+        def packBlock
+        if (modernFormats.size() == 1) {
+            packBlock = [description: 'NoLoadingScreen resources', min_format: modernFormats.first(), max_format: modernFormats.first()]
+        } else if (legacyFormats.size() == 1) {
+            packBlock = [description: 'NoLoadingScreen resources', pack_format: legacyFormats.first()]
+        } else {
+            throw new GradleException("Expected one game resource-pack format, found modern=${modernFormats}, legacy=${legacyFormats}")
+        }
         def output = packDirectory.get().file('pack.mcmeta').asFile
         output.parentFile.mkdirs()
-        output.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata)) + '\n', 'UTF-8')
+        output.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([pack: packBlock])) + '\n', 'UTF-8')
     }
 }
 processResources { from(generateForgePack) }

@@ -12,6 +12,6 @@ public final class LevelAccess {
 	public static void release(LevelLoadTracker tracker) {
 		// WaitingForPlayerChunkMixin owns the decision inside vanilla's immediately following tick.
 	}
-	public static boolean hasChunk(ClientLevel level, ChunkPos pos) { return level.hasChunk(pos.x, pos.z); }
+	public static boolean hasChunk(ClientLevel level, ChunkPos pos) { return level.getChunkSource().hasChunk(pos.x, pos.z); }
 	public static boolean hasChunk(ClientLevel level, Vec3 pos) { return hasChunk(level, new ChunkPos(BlockPos.containing(pos))); }
 }

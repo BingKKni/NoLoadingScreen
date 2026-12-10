@@ -154,7 +154,7 @@ public abstract class MinecraftMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/server/IntegratedServer;isReady()Z")
 	)
 	private boolean nls$dontFreezeWhileServerBoots(final IntegratedServer server) {
-		return (NoLoadingScreenConfig.get().enabled && LoaderServices.allowsEarlyLocalConnection()) || server.isReady();
+		return (NoLoadingScreenConfig.effective().singleplayerLoadWorld() && LoaderServices.allowsEarlyLocalConnection()) || server.isReady();
 	}
 
 	@WrapMethod(method = "doWorldLoad")
@@ -162,7 +162,7 @@ public abstract class MinecraftMixin {
 		final LevelStorageAccess access, final PackRepository packs, final WorldStem stem,
 		final Optional<GameRules> rules, final boolean newWorld, final Operation<Void> original
 	) {
-		if (!NoLoadingScreenConfig.get().enabled) {
+		if (!NoLoadingScreenConfig.effective().singleplayerLoadWorld()) {
 			original.call(access, packs, stem, rules, newWorld);
 			return;
 		}
@@ -185,8 +185,7 @@ public abstract class MinecraftMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;disconnectWithProgressScreen()V")
 	)
 	private void nls$keepPreparedScene(final Minecraft minecraft, final Operation<Void> original) {
-		if (!(NoLoadingScreen.preparingResources()
-			&& PlaceholderWorld.active()
+		if (!(NoLoadingScreen.preparingWorld()
 			&& minecraft.level == null
 			&& minecraft.player == null
 			&& minecraft.getSingleplayerServer() == null

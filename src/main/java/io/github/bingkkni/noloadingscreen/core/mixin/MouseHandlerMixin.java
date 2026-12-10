@@ -19,10 +19,10 @@ public abstract class MouseHandlerMixin {
 		LoadingWaitLoop.dispatchInput(minecraft, input, original);
 	}
 
-	@WrapMethod(method = "onScroll")
-	private void nls$scrollPlaceholder(final long handle, final double x, final double y, final Operation<Void> original) {
-		// Vanilla handles wheel sensitivity, fractional deltas and GUI scrolling correctly, but
-		// ignores hotbar scrolling when player is null. The scroll path itself sends no packets.
+	@WrapMethod(method = {"onScroll", "onMove"})
+	private void nls$bindPlaceholderMouse(final long handle, final double x, final double y, final Operation<Void> original) {
+		// Some input paths turn the player immediately, including callbacks polled outside a wait frame.
+		// Bind at execution so deferred input keeps its original scheduling and sees the current owner.
 		boolean bound = PlaceholderWorld.bind();
 		try {
 			original.call(handle, x, y);

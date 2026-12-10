@@ -38,7 +38,7 @@ public final class EntityCullingCompatibility {
 		if (resolved) return !failed;
 		resolved = true;
 		Optional<String> version = CompatibilityProbe.modVersion(MOD_ID);
-		if (version.isEmpty()) {
+		if (!version.isPresent()) {
 			failed = true;
 			return false;
 		}

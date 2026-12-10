@@ -46,7 +46,13 @@
 		"LoadingScreenRenderMixin",
 		"RenderFrameMixin",
 		"GameRendererRecoveryMixin",
-		"GuiRendererRecoveryMixin"
+		"GuiRendererRecoveryMixin",
+		"ConnectionAccessor",
+		"ConnectScreenAccessor",
+		"PendingConnectionAccessor",
+		"LevelChunkMixin",
+		"ImmersiveSkyMixin",
+		"ImmersiveMovementMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

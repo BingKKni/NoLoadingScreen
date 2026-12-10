@@ -9,14 +9,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
 public abstract class LocalPlayerMixin {
-	/**
-	 * Vanilla skips the whole tick until {@code ServerboundPlayerLoadedPacket} has been sent. With
-	 * the loading screen gone that window is on screen, so the visible head/body have to follow
-	 * the view in it.
-	 */
-	@Inject(method = "tick", at = @At("HEAD"))
+	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
 	private void nls$followViewBeforeLoaded(final CallbackInfo ci) {
-		NoLoadingScreen.beforePlayerTick((LocalPlayer) (Object) this);
+		if (NoLoadingScreen.beforePlayerTick((LocalPlayer) (Object) this)) {
+			ci.cancel();
+		}
 	}
 
 	@Inject(method = "aiStep", at = @At("HEAD"))
@@ -24,10 +21,6 @@ public abstract class LocalPlayerMixin {
 		NoLoadingScreen.beforePlayerAiStep((LocalPlayer) (Object) this);
 	}
 
-	/**
-	 * Runs after {@code travel()} has already applied gravity, so this is the last chance to undo a
-	 * fall through terrain that has not arrived yet.
-	 */
 	@Inject(method = "aiStep", at = @At("TAIL"))
 	private void nls$holdPosition(final CallbackInfo ci) {
 		NoLoadingScreen.onPlayerAiStep((LocalPlayer) (Object) this);

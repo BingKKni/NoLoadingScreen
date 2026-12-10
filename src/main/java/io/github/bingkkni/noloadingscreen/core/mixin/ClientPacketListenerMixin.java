@@ -3,6 +3,7 @@ package io.github.bingkkni.noloadingscreen.core.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.JoinPhase;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
@@ -16,9 +17,12 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.PacketListener;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -145,6 +149,37 @@ public abstract class ClientPacketListenerMixin {
 	)
 	private void nls$loginStarting(final ClientboundLoginPacket packet, final CallbackInfo ci) {
 		NoLoadingScreen.onLoginStart();
+	}
+
+	@Inject(
+		method = "handleRespawn",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/network/PacketProcessor;)V",
+			shift = At.Shift.AFTER
+		)
+	)
+	private void nls$respawnStarting(final ClientboundRespawnPacket packet, final CallbackInfo ci) {
+		LocalPlayer currentPlayer = Minecraft.getInstance().player;
+		boolean dimensionChanged = currentPlayer == null
+			|| packet.commonPlayerSpawnInfo().dimension() != currentPlayer.level().dimension();
+		NoLoadingScreen.onRespawnStarting(dimensionChanged);
+	}
+
+	@WrapOperation(
+		method = "handleBundlePacket",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/network/protocol/Packet;handle(Lnet/minecraft/network/PacketListener;)V"
+		)
+	)
+	private void nls$interceptBundledSubPacket(
+		final Packet<?> subPacket, final PacketListener listener, final Operation<Void> original
+	) {
+		if (ImmersiveLoading.interceptClientboundPacket(subPacket, listener)) {
+			return;
+		}
+		original.call(subPacket, listener);
 	}
 
 	@Inject(method = "handleMovePlayer", at = @At("RETURN"))

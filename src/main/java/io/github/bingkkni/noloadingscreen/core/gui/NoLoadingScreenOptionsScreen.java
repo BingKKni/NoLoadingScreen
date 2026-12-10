@@ -4,12 +4,18 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
+import net.minecraft.client.gui.ActiveTextCollector;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.AbstractStringWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.network.chat.Component;
 
-/** Minimal single-column vanilla options screen exposing the two core toggles. */
+/** Two-column vanilla options screen with centered scenario group headers. */
 public class NoLoadingScreenOptionsScreen extends OptionsSubScreen {
+	private static final int ROW_WIDTH = 310;
+	private static final int HEADER_HEIGHT = 20;
+
 	private final NoLoadingScreenConfig config = NoLoadingScreenConfig.get();
 
 	public NoLoadingScreenOptionsScreen(final Screen lastScreen) {
@@ -18,8 +24,32 @@ public class NoLoadingScreenOptionsScreen extends OptionsSubScreen {
 
 	@Override
 	protected void addOptions() {
-		this.list.addBig(toggle("enabled", config.enabled, value -> config.enabled = value));
-		this.list.addBig(toggle("loadingOverlay", config.loadingOverlay, value -> config.loadingOverlay = value));
+		addCategoryHeader("master");
+		this.list.addSmall(
+			toggle("enabled", config.enabled, value -> config.enabled = value),
+			toggle("loadingOverlay", config.loadingOverlay, value -> config.loadingOverlay = value)
+		);
+
+		addCategoryHeader("singleplayer");
+		this.list.addSmall(
+			toggle("loadWorld", config.loadWorld, value -> config.loadWorld = value),
+			toggle("immersiveMode", config.immersiveMode, value -> config.immersiveMode = value)
+		);
+		this.list.addSmall(
+			toggle("loadNewDimension", config.loadNewDimension, value -> config.loadNewDimension = value),
+			toggle("saveWorld", config.saveWorld, value -> config.saveWorld = value)
+		);
+
+		addCategoryHeader("multiplayer");
+		this.list.addSmall(
+			toggle("joinServer", config.joinServer, value -> config.joinServer = value),
+			toggle("loadNewWorld", config.loadNewWorld, value -> config.loadNewWorld = value)
+		);
+	}
+
+	private void addCategoryHeader(final String categoryKey) {
+		Component label = Component.translatable("noloadingscreen.options.category." + categoryKey);
+		this.list.addSmall(new CenteredHeaderWidget(label, this.font), null);
 	}
 
 	private OptionInstance<Boolean> toggle(final String key, final boolean value, final Consumer<Boolean> change) {
@@ -35,5 +65,21 @@ public class NoLoadingScreenOptionsScreen extends OptionsSubScreen {
 	public void onClose() {
 		config.save();
 		super.onClose();
+	}
+
+	private static final class CenteredHeaderWidget extends AbstractStringWidget {
+		private CenteredHeaderWidget(final Component message, final Font font) {
+			super(0, 0, ROW_WIDTH, HEADER_HEIGHT, message, font);
+			this.active = false;
+		}
+
+		@Override
+		public void visitLines(final ActiveTextCollector collector) {
+			Font font = this.getFont();
+			Component message = this.getMessage();
+			int textX = this.getX() + (this.getWidth() - font.width(message)) / 2;
+			int textY = this.getY() + (this.getHeight() - 9) / 2 + 2;
+			collector.accept(textX, textY, message.getVisualOrderText());
+		}
 	}
 }

@@ -15,18 +15,21 @@ repositories {
 dependencies {
     minecraft "com.mojang:minecraft:${minecraftVersion}"
     implementation "net.fabricmc:fabric-loader:${fabricLoaderVersion}"
+    fabricResourceModules.each { module ->
+        include implementation("net.fabricmc.fabric-api:${module}")
+    }
     compileOnly "com.terraformersmc:modmenu:${modMenuVersion}"
 }
 processResources {
     def supportedMinecraft = project.findProperty('fabricMinecraftRange') ?: "=${minecraftVersion}"
-    inputs.properties([version: project.version, minecraftVersion: supportedMinecraft, fabricLoaderVersion: fabricLoaderVersion])
+    inputs.properties([version: project.version, minecraftVersion: supportedMinecraft, fabricLoaderVersion: fabricLoaderVersion, javaVersion: '25'])
     from('../../src/main/resources/fabric.mod.json') {
-        expand version: project.version, minecraftVersion: supportedMinecraft, fabricLoaderVersion: fabricLoaderVersion
+        expand version: project.version, minecraftVersion: supportedMinecraft, fabricLoaderVersion: fabricLoaderVersion, javaVersion: '25'
     }
     from(apiSourceRoot + '/main/resources/noloadingscreen.mixins.json')
 }
-sourceSets.test.java.srcDir '../fabric-modern/src/test/java'
-sourceSets.test.resources.srcDir '../fabric-modern/src/test/resources'
+sourceSets.test.java.srcDir '../../tests/platforms/fabric-modern/test/java'
+sourceSets.test.resources.srcDir '../../tests/platforms/fabric-modern/test/resources'
 def registerClientVerification(String name, String directory) {
     tasks.register(name, JavaExec) {
         group = 'verification'
@@ -71,3 +74,4 @@ tasks.named('verifyCompatibility', JavaExec) {
     }
 }
 check.dependsOn verifyClient
+apply from: '../../tests/gradle/resource-gpu.gradle'

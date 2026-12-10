@@ -1,3 +1,7 @@
 plugins { id 'net.fabricmc.fabric-loom' version '1.17.20' }
 apply from: '../minecraft-26.1.gradle'
+ext.fabricResourceModules = [
+    'fabric-api-base:2.0.3+ece0632359',
+    'fabric-resource-loader-v1:2.0.9+d871b99e59'
+]
 apply from: '../fabric-modern.gradle'

@@ -222,13 +222,10 @@ public final class PlaceholderWorld {
 		if (!allowed()) return false;
 
 		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft.level != null) return false;
-
-		PlayAddonGuard guard = PlayAddonGuard.acquire();
-		if (guard == null) return false;
+		if (minecraft.level != null || NoLoadingScreen.hasActiveConfigOrPlayProtocol(minecraft)) return false;
 
 		building = true;
-		try (guard) {
+		try {
 			build(minecraft, registries, features, dimensionType, dimension, pos, yRot, xRot);
 		} catch (Throwable t) {
 			NoLoadingScreen.LOGGER.warn("Could not build the placeholder world, keeping the vanilla loading screen", t);
@@ -272,11 +269,13 @@ public final class PlaceholderWorld {
 			? dimensionType
 			: registries.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(BuiltinDimensionTypes.OVERWORLD);
 
+		PlaceholderConnection placeholderConnection = new PlaceholderConnection();
 		SceneFactory.Scene scene = SceneFactory.createLevel(
-			minecraft, new PlaceholderConnection(), registries, enabledFeatures, type, dimension, CHUNK_RADIUS, SEA_LEVEL
+			minecraft, placeholderConnection, registries, enabledFeatures, type, dimension, CHUNK_RADIUS, SEA_LEVEL
 		);
 		level = scene.level();
 		ClientPacketListener listener = scene.listener();
+		placeholderConnection.retire(listener);
 		gameMode = new MultiPlayerGameMode(minecraft, listener);
 
 		LocalPlayer localPlayer = SceneFactory.createPlayer(gameMode, level);
@@ -294,12 +293,16 @@ public final class PlaceholderWorld {
 
 	/** Restores camera attachment after teardown or repeated reconfiguration without re-meshing. */
 	public static void restoreView(final boolean dismissScreen) {
-		if (!installed) return;
-		Minecraft minecraft = Minecraft.getInstance();
-		minecraft.gameRenderer.setLevel(level);
-		SceneRenderer.prepareView(minecraft);
-		minecraft.setCameraEntity(player);
-		if (dismissScreen) dropScreen(minecraft);
+		if (!installed || !bind()) return;
+		try {
+			Minecraft minecraft = Minecraft.getInstance();
+			minecraft.gameRenderer.setLevel(level);
+			SceneRenderer.prepareView(minecraft);
+			minecraft.setCameraEntity(player);
+			if (dismissScreen) dropScreen(minecraft);
+		} finally {
+			unbind();
+		}
 	}
 
 	private static void dropScreen(final Minecraft minecraft) {
@@ -633,7 +636,7 @@ public final class PlaceholderWorld {
 	}
 
 	private static double modifiedFriction(final double friction, final double modifier) {
-		return Math.clamp(1.0 - (1.0 - friction) * modifier, 0.0, 1.0);
+		return Math.max(0.0, Math.min(1.0, 1.0 - (1.0 - friction) * modifier));
 	}
 
 	private static void updatePose(final LocalPlayer localPlayer) {

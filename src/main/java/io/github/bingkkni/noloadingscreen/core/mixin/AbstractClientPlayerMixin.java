@@ -30,7 +30,7 @@ public abstract class AbstractClientPlayerMixin {
 		AbstractClientPlayer player = (AbstractClientPlayer) (Object) this;
 		// Reject remote players first on this hot rendering path.
 		if (player != minecraft.player
-			|| !NoLoadingScreenConfig.get().enabled
+			|| !NoLoadingScreenConfig.effective().enabled
 			|| PlaceholderWorld.active()) {
 			return original;
 		}

@@ -17,6 +17,6 @@ public final class LevelAccess {
 			NoLoadingScreen.onGateReleased();
 		}
 	}
-	public static boolean hasChunk(ClientLevel level, ChunkPos pos) { return level.hasChunk(pos.x(), pos.z()); }
+	public static boolean hasChunk(ClientLevel level, ChunkPos pos) { return level.getChunkSource().hasChunk(pos.x(), pos.z()); }
 	public static boolean hasChunk(ClientLevel level, Vec3 pos) { return hasChunk(level, ChunkPos.containing(BlockPos.containing(pos))); }
 }

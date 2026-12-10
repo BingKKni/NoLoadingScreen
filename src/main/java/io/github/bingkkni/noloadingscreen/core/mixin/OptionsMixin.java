@@ -13,6 +13,6 @@ public abstract class OptionsMixin {
 	private int nls$smallSyntheticView(final int original) {
 		// An empty private world needs no full-distance section graph or Sodium buffer set.
 		// Do not write options or shrink adopted worlds; their already-built terrain is visible.
-		return NoLoadingScreenConfig.get().enabled && PlaceholderWorld.syntheticActive() ? Math.min(original, 2) : original;
+		return NoLoadingScreenConfig.effective().enabled && PlaceholderWorld.syntheticActive() ? Math.min(original, 2) : original;
 	}
 }

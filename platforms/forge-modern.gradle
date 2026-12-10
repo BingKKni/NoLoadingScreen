@@ -71,8 +71,8 @@ jar {
     manifest.attributes('MixinConfigs': 'noloadingscreen.forge.mixins.json,noloadingscreen.compat.mixins.json')
 }
 
-sourceSets.test.java.srcDir '../forge-modern/src/test/java'
-sourceSets.test.resources.srcDir '../forge-modern/src/test/resources'
+sourceSets.test.java.srcDir '../../tests/platforms/forge-modern/test/java'
+sourceSets.test.resources.srcDir '../../tests/platforms/forge-modern/test/resources'
 // Use the real Forge CLIENT launch target. A test-only Main injection runs the verifier
 // before window initialization, after normal discovery and transformer setup.
 tasks.register('clientVerificationJar', Jar) {

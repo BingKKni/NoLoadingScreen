@@ -14,7 +14,7 @@ public final class DisconnectHandoff {
 	 * client binding. Vanilla retains its own final assignments, engine cleanup and registry call.
 	 */
 	public static void releaseLiveFields(Minecraft client) {
-		if (!NoLoadingScreenConfig.get().enabled) return;
+		if (!NoLoadingScreenConfig.effective().singleplayerSave()) return;
 		client.level = null;
 		client.player = null;
 	}

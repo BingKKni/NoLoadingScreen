@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core.mixin;
 
+import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.LevelLoadTracker;
@@ -27,8 +28,12 @@ public abstract class LevelLoadTrackerMixin {
 		NoLoadingScreen.onTrackerTick((LevelLoadTracker) (Object) this);
 	}
 
-	@Inject(method = "isLevelReady", at = @At("RETURN"))
+	@Inject(method = "isLevelReady", at = @At("RETURN"), cancellable = true)
 	private void nls$onLevelReady(final CallbackInfoReturnable<Boolean> cir) {
+		if (ImmersiveLoading.active()) {
+			cir.setReturnValue(false);
+			return;
+		}
 		if (cir.getReturnValueZ()) {
 			NoLoadingScreen.onLevelReady();
 		}

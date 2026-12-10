@@ -21,8 +21,15 @@ public final class SavingWorldView {
 	/** Captures the outgoing singleplayer scene before disconnect tears down the world. */
 	public static void capture() {
 		Minecraft minecraft = Minecraft.getInstance();
-		outgoing = NoLoadingScreenConfig.get().enabled && minecraft.getSingleplayerServer() != null
-			? OutgoingWorld.capture() : null;
+		NoLoadingScreenConfig config = NoLoadingScreenConfig.beginSaving();
+		try {
+			outgoing = config.singleplayerSave() && minecraft.getSingleplayerServer() != null
+				? OutgoingWorld.capture() : null;
+		} catch (RuntimeException | Error failure) {
+			outgoing = null;
+			NoLoadingScreenConfig.endSaving();
+			throw failure;
+		}
 	}
 
 	public static boolean pending() {
@@ -55,6 +62,7 @@ public final class SavingWorldView {
 		try {
 			if (ownsPlaceholder) PlaceholderWorld.uninstall();
 		} finally {
+			NoLoadingScreenConfig.endSaving();
 			if (ownsPlaceholder) LoadingWaitLoop.end();
 			ownsPlaceholder = false;
 		}

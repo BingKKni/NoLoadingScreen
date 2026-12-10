@@ -10,12 +10,28 @@ import net.minecraft.client.player.LocalPlayer;
 public final class WaveyCapesCompatibility {
 	public static final String MOD_ID = "waveycapes";
 
-	private record CapeApi(String holder, String simulation) {}
+	private static final class CapeApi {
+		private final String holder;
+		private final String simulation;
+
+		private CapeApi(final String holder, final String simulation) {
+			this.holder = holder;
+			this.simulation = simulation;
+		}
+	}
 
 	private static final CapeApi[] API_CANDIDATES = {
 		new CapeApi(
 			"dev.tr7zw.waveycapes.versionless.CapeHolder",
 			"dev.tr7zw.waveycapes.versionless.sim.BasicSimulation"
+		),
+		new CapeApi(
+			"dev.tr7zw.waveycapes.CapeHolder",
+			"dev.tr7zw.waveycapes.sim.BasicSimulation"
+		),
+		new CapeApi(
+			"dev.tr7zw.waveycapes.CapeHolder",
+			"dev.tr7zw.waveycapes.util.StickSimulation"
 		)
 	};
 
@@ -35,19 +51,19 @@ public final class WaveyCapesCompatibility {
 		if (resolved) return !failed;
 		resolved = true;
 		Optional<String> version = CompatibilityProbe.modVersion(MOD_ID);
-		if (version.isEmpty()) {
+		if (!version.isPresent()) {
 			failed = true;
 			return false;
 		}
 		Throwable lastError = null;
 		for (CapeApi api : API_CANDIDATES) {
 			try {
-				Class<?> holderType = Class.forName(api.holder());
-				Class<?> simulationType = Class.forName(api.simulation());
+				Class<?> holderType = Class.forName(api.holder);
+				Class<?> simulationType = Class.forName(api.simulation);
 				Method getMethod = CompatibilityProbe.requireMethod(holderType, "getSimulation", simulationType);
 				Method setMethod = CompatibilityProbe.requireVoidMethod(holderType, "setSimulation", simulationType);
 				if (!holderType.isAssignableFrom(LocalPlayer.class)) {
-					throw new IllegalStateException(api.holder() + " is not implemented by LocalPlayer");
+					throw new IllegalStateException(api.holder + " is not implemented by LocalPlayer");
 				}
 				MethodHandle getHandle = CompatibilityProbe.unreflectPublic(getMethod)
 					.asType(MethodType.methodType(Object.class, Object.class));
@@ -59,7 +75,7 @@ public final class WaveyCapesCompatibility {
 				CompatibilityProbe.LOGGER.info(
 					"Enabled WaveyCapes ({}) compatibility via {}#getSimulation/setSimulation",
 					version.get(),
-					api.holder()
+					api.holder
 				);
 				return true;
 			} catch (ReflectiveOperationException | LinkageError | IllegalStateException error) {

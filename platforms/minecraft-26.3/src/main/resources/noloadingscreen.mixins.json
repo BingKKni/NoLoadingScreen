@@ -32,6 +32,7 @@
 		"LevelRendererAccessor",
 		"LevelRendererMixin",
 		"LocalPlayerMixin",
+		"PlayerPositionSyncMixin",
 		"MinecraftEventsAccessor",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
@@ -43,7 +44,13 @@
 		"SkinManagerMixin",
 		"SwingStateAccessor",
 		"WaitInputMixin",
-		"ServerReconfigScreenAccessor"
+		"ServerReconfigScreenAccessor",
+		"ConnectionAccessor",
+		"ConnectScreenAccessor",
+		"PendingConnectionAccessor",
+		"LevelChunkMixin",
+		"ImmersiveSkyMixin",
+		"ImmersiveMovementMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

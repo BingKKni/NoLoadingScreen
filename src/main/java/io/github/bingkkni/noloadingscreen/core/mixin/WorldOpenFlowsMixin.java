@@ -7,13 +7,20 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
+import net.minecraft.server.WorldStem;
+import net.minecraft.server.packs.repository.PackRepository;
+import net.minecraft.world.level.storage.LevelStorageSource;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(WorldOpenFlows.class)
 public abstract class WorldOpenFlowsMixin {
+	@Shadow @Final private Minecraft minecraft;
+
 	@Inject(method = "openWorldLoadLevelStem", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/Minecraft;setScreenAndShow(Lnet/minecraft/client/gui/screens/Screen;)V", shift = At.Shift.AFTER))
 	private void nls$preparingResources(final CallbackInfo ci) {
@@ -32,11 +39,51 @@ public abstract class WorldOpenFlowsMixin {
 			// Preserve managedBlock's completion-executor pumping, exceptions and task ordering.
 			original.call(minecraft, (BooleanSupplier) () -> {
 				if (done.getAsBoolean()) return true;
-				LoadingWaitLoop.frameIfDue(minecraft);
+				if (!NoLoadingScreen.preparationCancelled()) {
+					LoadingWaitLoop.frameIfDue(minecraft);
+				}
 				return done.getAsBoolean();
 			});
 		} finally {
 			LoadingWaitLoop.end();
+		}
+	}
+
+	@WrapOperation(
+		method = "openWorldLoadLevelStem",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/screens/worldselection/WorldOpenFlows;openWorldCheckWorldStemCompatibility(Lnet/minecraft/world/level/storage/LevelStorageSource$LevelStorageAccess;Lnet/minecraft/server/WorldStem;Lnet/minecraft/server/packs/repository/PackRepository;Ljava/lang/Runnable;)V"
+		)
+	)
+	private void nls$abortCancelledPreparation(
+		final WorldOpenFlows flows,
+		final LevelStorageSource.LevelStorageAccess access,
+		final WorldStem stem,
+		final PackRepository packs,
+		final Runnable onCancel,
+		final Operation<Void> original
+	) {
+		if (NoLoadingScreen.consumeCancelledPreparation()) {
+			stem.close();
+			access.safeClose();
+			return;
+		}
+		original.call(flows, access, stem, packs, onCancel);
+	}
+
+	@Inject(method = "openWorldDoLoad", at = @At("HEAD"), cancellable = true)
+	private void nls$abortCancelledDoLoad(
+		final LevelStorageSource.LevelStorageAccess access,
+		final WorldStem stem,
+		final PackRepository packs,
+		final CallbackInfo ci
+	) {
+		if (NoLoadingScreen.consumeCancelledPreparation()) {
+			this.minecraft.getDownloadedPackSource().popAll();
+			stem.close();
+			access.safeClose();
+			ci.cancel();
 		}
 	}
 }

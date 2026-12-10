@@ -15,6 +15,8 @@ public final class NoLoadingScreenConfig {
 	private static final Path PATH = LoaderServices.configDirectory().resolve("noloadingscreen.json");
 
 	private static NoLoadingScreenConfig instance;
+	private static NoLoadingScreenConfig transition;
+	private static NoLoadingScreenConfig saving;
 
 	/** Master switch; when false the mod restores vanilla behavior. */
 	public boolean enabled = true;
@@ -22,11 +24,109 @@ public final class NoLoadingScreenConfig {
 	/** Keep vanilla loading status text (and singleplayer progress bar) while loading screens are hidden. */
 	public boolean loadingOverlay = false;
 
+	/** Remove the loading screen when loading a singleplayer world. */
+	public boolean loadWorld = true;
+
+	/** Staged sky and chunk arrival for singleplayer world loads; requires {@link #loadWorld}. */
+	public boolean immersiveMode = false;
+
+	/** Remove the loading screen when entering a new singleplayer dimension. */
+	public boolean loadNewDimension = true;
+
+	/** Keep the current singleplayer world visible until saving completes. */
+	public boolean saveWorld = true;
+
+	/** Remove the loading screen when initially joining a multiplayer server. */
+	public boolean joinServer = false;
+
+	/** Keep the current world visible across multiplayer dimension or backend server switches. */
+	public boolean loadNewWorld = true;
+
+	public boolean singleplayerLoadWorld() {
+		return this.enabled && this.loadWorld;
+	}
+
+	public boolean singleplayerImmersive() {
+		return this.enabled && this.loadWorld && this.immersiveMode;
+	}
+
+	public boolean singleplayerDimension() {
+		return this.enabled && this.loadNewDimension;
+	}
+
+	public boolean singleplayerSave() {
+		return this.enabled && this.saveWorld;
+	}
+
+	public boolean multiplayerJoin() {
+		return this.enabled && this.joinServer;
+	}
+
+	public boolean multiplayerTransfer() {
+		return this.enabled && this.loadNewWorld;
+	}
+
 	public static NoLoadingScreenConfig get() {
 		if (instance == null) {
 			instance = load();
 		}
 		return instance;
+	}
+
+	/** Runtime policy is read-only; settings screens and persistence always use {@link #get()}. */
+	public static NoLoadingScreenConfig effective() {
+		return transition != null ? transition : saving != null ? saving : get();
+	}
+
+	public static boolean transitionActive() {
+		return transition != null;
+	}
+
+	/** Capture even disabled entries so enabling a setting cannot start work halfway through. */
+	public static void beginTransition() {
+		transition = get().snapshot();
+	}
+
+	public static void continueTransition() {
+		if (transition == null) beginTransition();
+	}
+
+	public static void endTransition() {
+		transition = null;
+	}
+
+	/** Saving has its own boundary and must not replace an unfinished loading policy. */
+	public static NoLoadingScreenConfig beginSaving() {
+		saving = get().snapshot();
+		return saving;
+	}
+
+	public static void endSaving() {
+		saving = null;
+	}
+
+	private NoLoadingScreenConfig snapshot() {
+		NoLoadingScreenConfig copy = new NoLoadingScreenConfig();
+		copy.enabled = this.enabled;
+		copy.loadingOverlay = this.loadingOverlay;
+		copy.loadWorld = this.loadWorld;
+		copy.immersiveMode = this.immersiveMode;
+		copy.loadNewDimension = this.loadNewDimension;
+		copy.saveWorld = this.saveWorld;
+		copy.joinServer = this.joinServer;
+		copy.loadNewWorld = this.loadNewWorld;
+		return copy;
+	}
+
+	public boolean accelerates(final LoadingScenario scenario) {
+		switch (scenario) {
+			case SINGLEPLAYER_LOAD_WORLD: return singleplayerLoadWorld();
+			case SINGLEPLAYER_NEW_DIMENSION: return singleplayerDimension();
+			case SINGLEPLAYER_SAVE_WORLD: return singleplayerSave();
+			case MULTIPLAYER_JOIN_SERVER: return multiplayerJoin();
+			case MULTIPLAYER_LOAD_NEW_WORLD: return multiplayerTransfer();
+			default: return false;
+		}
 	}
 
 	private static NoLoadingScreenConfig load() {

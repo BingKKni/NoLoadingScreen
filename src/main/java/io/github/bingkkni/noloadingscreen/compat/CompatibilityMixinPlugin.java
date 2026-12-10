@@ -41,14 +41,21 @@ public final class CompatibilityMixinPlugin implements IMixinConfigPlugin {
 			return enableForMod(EntityCullingCompatibility.MOD_ID, mixinClassName);
 		}
 		if (mixinClassName.endsWith(".RendererWorldHandoffMixin")) {
-			return enableForMod(SodiumCompatibility.MOD_ID, mixinClassName);
+			return enableForRenderer(mixinClassName);
+		}
+		return false;
+	}
+
+	private static boolean enableForRenderer(final String mixinClassName) {
+		for (String modId : SodiumCompatibility.RENDERER_MOD_IDS) {
+			if (enableForMod(modId, mixinClassName)) return true;
 		}
 		return false;
 	}
 
 	private static boolean enableForMod(final String modId, final String mixinClassName) {
-		var version = CompatibilityProbe.modVersion(modId);
-		if (version.isEmpty()) return false;
+		java.util.Optional<String> version = CompatibilityProbe.modVersion(modId);
+		if (!version.isPresent()) return false;
 		String simpleName = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
 		CompatibilityProbe.LOGGER.info(
 			"Applying compatibility mixin {} for {} ({})", simpleName, modId, version.get()

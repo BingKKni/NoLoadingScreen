@@ -33,6 +33,16 @@ public final class SceneRenderer {
 		camera.attributeProbe().tick(level, camera.position());
 	}
 
+	public static void resetEnvironmentProbe(final Minecraft client, final ClientLevel level) {
+		var camera = client.gameRenderer.getMainCamera();
+		camera.attributeProbe().reset();
+		camera.attributeProbe().tick(level, camera.position());
+	}
+
+	public static int countRenderedSections(final Minecraft client) {
+		return client.levelRenderer.countRenderedSections();
+	}
+
 	public static void prepareView(final Minecraft client) {
 		client.gameRenderer.lightTexture().tick();
 	}

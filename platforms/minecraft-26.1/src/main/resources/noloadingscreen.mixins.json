@@ -47,7 +47,13 @@
 		"PacketProcessorMixin",
 		"ParticleEngineMixin",
 		"SkinManagerMixin",
-		"ServerReconfigScreenAccessor"
+		"ServerReconfigScreenAccessor",
+		"ConnectionAccessor",
+		"ConnectScreenAccessor",
+		"PendingConnectionAccessor",
+		"LevelChunkMixin",
+		"ImmersiveSkyMixin",
+		"ImmersiveMovementMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

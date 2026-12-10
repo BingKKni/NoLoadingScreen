@@ -1,9 +1,8 @@
 ext.loaderName = 'NeoForge'
 if (!project.ext.has('sharedExcludes')) ext.sharedExcludes = []
 ext.sourceLayers = [fileTree('src/main/java')] + (project.findProperty('loaderSourceLayers') ?: []) + [
-    fileTree('../neoforge-modern/src/main/java'),
     fileTree('../neoforge-common/src/main/java') {
-        include '**/platform/NeoForgeBootstrap.java', '**/platform/LoaderServices.java', '**/PlayAddonGuard.java'
+        include '**/platform/NeoForgeBootstrap.java', '**/platform/LoaderServices.java'
     },
     fileTree(apiSourceRoot + '/main/java') {
         exclude '**/platform/FabricBootstrap.java', '**/compat/ModMenuIntegration.java'
@@ -24,7 +23,8 @@ sourceSets.main.resources.exclude 'noloadingscreen.neoforge.mixins.json'
 processResources {
     def metadata = [version: project.version,
         minecraftVersionRange: project.findProperty('minecraftVersionRange') ?: "[${minecraftVersion}]",
-        neoForgeVersionRange: project.findProperty('neoForgeVersionRange') ?: "[${neoForgeVersion},${upperNeoForgeVersion})"]
+        neoForgeVersionRange: project.findProperty('neoForgeVersionRange') ?: "[${neoForgeVersion},${upperNeoForgeVersion})",
+        neoForgeLoaderRange: project.findProperty('neoForgeLoaderRange') ?: '[10,)']
     inputs.properties metadata
     filesMatching('META-INF/neoforge.mods.toml') { expand metadata }
     from(apiSourceRoot + '/main/resources/noloadingscreen.mixins.json') {
@@ -33,7 +33,7 @@ processResources {
 }
 sourceSets {
     launcher {
-        java.srcDir '../neoforge-common/src/launcher/java'
+        java.setSrcDirs(['../../tests/platforms/neoforge-common/launcher/java'])
         compileClasspath += sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.test.runtimeClasspath
     }

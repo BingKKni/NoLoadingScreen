@@ -8,6 +8,7 @@ import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen;
@@ -31,16 +32,21 @@ public final class ScreenTransitions {
 	}
 
 	public static void setScreen(final Screen screen, final Operation<Void> original) {
+		if (screen instanceof ConnectScreen && !NoLoadingScreen.hidesConnectScreen(screen)) {
+			NoLoadingScreen.onScreenChanging(screen);
+		}
 		boolean hideSaving = SavingWorldView.visible() && SavingWorldView.isSavingScreen(screen);
 		boolean hideLoading = NoLoadingScreen.acceleratesLoading()
 			&& screen instanceof LevelLoadingScreen
 			&& PlaceholderWorld.active();
-		if (hideLoading && isLocalScreen(ClientUi.screen(Minecraft.getInstance()))) {
+		boolean hideConnect = NoLoadingScreen.hidesConnectScreen(screen) && PlaceholderWorld.active();
+		if ((hideLoading || hideConnect) && isLocalScreen(ClientUi.screen(Minecraft.getInstance()))) {
 			return;
 		}
-		boolean bound = (screen == null || hideSaving || hideLoading || isLocalScreen(screen)) && PlaceholderWorld.bind();
+		boolean suppressTarget = hideSaving || hideLoading || hideConnect;
+		boolean bound = (screen == null || suppressTarget || isLocalScreen(screen)) && PlaceholderWorld.bind();
 		try {
-			Screen next = (hideSaving || hideLoading) && bound ? null : screen;
+			Screen next = suppressTarget && bound ? null : screen;
 			if (next == null && !bound && Minecraft.getInstance().level == null) {
 				next = NoLoadingScreen.waitingScreen();
 			}
@@ -51,7 +57,9 @@ public final class ScreenTransitions {
 	}
 
 	public static Screen intercept(final Screen screen) {
-		NoLoadingScreen.onScreenChanging(screen);
+		if (!(screen instanceof ConnectScreen && NoLoadingScreen.hidesConnectScreen(screen))) {
+			NoLoadingScreen.onScreenChanging(screen);
+		}
 		if (screen instanceof LevelLoadingScreen) {
 			NoLoadingScreen.markTimeline("Terrain screen requested");
 		} else if (screen == null && NoLoadingScreen.timelineActive()) {

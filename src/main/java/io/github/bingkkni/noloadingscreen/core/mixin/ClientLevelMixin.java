@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core.mixin;
 
+import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.RetainedLightQueue;
 import java.util.Deque;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -18,8 +19,6 @@ public abstract class ClientLevelMixin implements RetainedLightQueue {
 
 	@Override
 	public void nls$retireLightQueue() {
-		// These deferred packet tasks capture the retired play listener, whose level is cleared.
-		// Keep existing light-engine data and meshes; only discard work for the departed session.
 		this.nls$retiredLightQueue = true;
 		this.lightUpdateQueue.clear();
 	}
@@ -27,5 +26,12 @@ public abstract class ClientLevelMixin implements RetainedLightQueue {
 	@Inject(method = "queueLightUpdate", at = @At("HEAD"), cancellable = true)
 	private void nls$discardRetiredLightTask(final Runnable task, final CallbackInfo ci) {
 		if (this.nls$retiredLightQueue) ci.cancel();
+	}
+
+	@Inject(method = "animateTick", at = @At("HEAD"), cancellable = true)
+	private void nls$suppressEarlyImmersiveParticles(
+		final int posX, final int posY, final int posZ, final CallbackInfo ci
+	) {
+		if (ImmersiveLoading.suppressesAmbientParticles()) ci.cancel();
 	}
 }
