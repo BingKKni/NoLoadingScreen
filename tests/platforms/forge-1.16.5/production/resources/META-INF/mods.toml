@@ -1,0 +1,8 @@
+modLoader="javafml"
+loaderVersion="[36,)"
+license="MIT"
+
+[[mods]]
+modId="nls_save_verification"
+version="1.0"
+displayName="NoLoadingScreen Saving Verification"

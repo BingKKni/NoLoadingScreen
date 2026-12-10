@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "nls_resource_verification",
+  "version": "1.0.0",
+  "name": "NLS Resource Verification",
+  "environment": "client",
+  "mixins": ["noloadingscreen.resource-verification.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "noloadingscreen": "*"
+  }
+}

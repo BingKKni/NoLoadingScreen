@@ -1,0 +1,9 @@
+{
+	"schemaVersion": 1,
+	"id": "noloadingscreen_gpusmoke",
+	"version": "1.0.0",
+	"environment": "client",
+	"mixins": [
+		"noloadingscreen.gpusmoke.mixins.json"
+	]
+}

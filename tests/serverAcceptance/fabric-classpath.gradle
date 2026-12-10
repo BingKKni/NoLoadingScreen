@@ -1,0 +1,16 @@
+// Resolve server fixture inputs without compiling or loading the Fabric NLS sources.
+// gradlew -p platforms/fabric-<version> -I ../../tests/serverAcceptance/fabric-classpath.gradle exportServerAcceptanceClasspath
+allprojects { project ->
+    afterEvaluate {
+        tasks.register('exportServerAcceptanceClasspath') {
+            doLast {
+                def target = project.projectDir.name.replace('fabric-', '')
+                def output = new File(project.projectDir, "../../build/server-acceptance/${target}")
+                output.mkdirs()
+                ['compile': sourceSets.main.compileClasspath, 'runtime': sourceSets.main.runtimeClasspath].each { name, cp ->
+                    new File(output, "fabric-${name}-classpath.txt").text = cp.files.collect { it.absolutePath }.join('\n') + '\n'
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "io.github.bingkkni.noloadingscreen.acceptance.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "FrameMixin",
+    "ConnectionObserverMixin",
+    "ViewObserverMixin",
+    "HudObserverMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

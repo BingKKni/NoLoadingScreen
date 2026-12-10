@@ -1,0 +1,141 @@
+// Opt-in genuine world acceptance. Production classes are always supplied as a release JAR.
+// -PworldVerificationJar=/path/release.jar -PassetsDir=... -PassetIndex=... verifyWorldGpu
+// prepareWorldGpu compiles/exports a launch without taking a GPU slot.
+def supplied = providers.gradleProperty('worldVerificationJar').orNull
+if (supplied == null) return
+def release = file(supplied).canonicalFile
+if (!release.isFile()) throw new GradleException("Missing world verification release: ${release}")
+def game = project.findProperty('minecraftVersion') ?: project.minecraft_version
+def minimumJava = game.startsWith('1.21.') ? 21 : 25
+def fixtureRoot = new File(repositoryRoot, 'tests/shared/worldSmoke')
+def fixtureId = loaderName == 'Forge' ? 'nls_verification' : 'nls_world_smoke'
+sourceSets {
+    worldAcceptance {
+        java.setSrcDirs([new File(fixtureRoot, 'java')])
+        resources.setSrcDirs([new File(fixtureRoot, 'resources')])
+        compileClasspath = sourceSets.main.compileClasspath + files(release)
+        runtimeClasspath = output + configurations.runtimeClasspath + files(release)
+    }
+}
+tasks.named('compileWorldAcceptanceJava', JavaCompile) {
+    options.release = minimumJava
+    options.compilerArgs += ['-proc:none']
+    source new File(repositoryRoot, 'tests/platforms/modern-common/test/java/io/github/bingkkni/noloadingscreen/verification/ReleaseArtifactVerification.java')
+    if (loaderName == 'Forge') source new File(repositoryRoot, 'tests/platforms/forge-modern/verification/java')
+    if (loaderName == 'NeoForge') source new File(repositoryRoot, 'tests/platforms/neoforge-common/worldSmoke/java')
+}
+def metadataDir = layout.buildDirectory.dir('generated/worldAcceptanceMetadata')
+def metadata = tasks.register('generateWorldAcceptanceMetadata') {
+    inputs.file release
+    inputs.property 'loader', loaderName
+    outputs.dir metadataDir
+    doLast {
+        def directory = metadataDir.get().asFile
+        directory.mkdirs()
+        if (loaderName != 'Fabric') {
+            def path = new File(directory, loaderName == 'Forge' ? 'META-INF/mods.toml' : 'META-INF/neoforge.mods.toml')
+            path.parentFile.mkdirs()
+            path.text = "modLoader=\"javafml\"\nloaderVersion=\"[${loaderName == 'Forge' ? '62' : '4'},)\"\nlicense=\"MIT\"\n[[mods]]\nmodId=\"${fixtureId}\"\nversion=\"1.0.0\"\n"
+            new java.util.zip.ZipFile(release).withCloseable { zip ->
+                def entry = zip.getEntry('pack.mcmeta')
+                if (entry != null) new File(directory, 'pack.mcmeta').bytes = zip.getInputStream(entry).readAllBytes()
+            }
+        }
+    }
+}
+tasks.named('processWorldAcceptanceResources') {
+    dependsOn metadata
+    if (loaderName != 'Fabric') exclude 'fabric.mod.json'
+    from metadataDir
+}
+if (loaderName == 'NeoForge') {
+    sourceSets {
+        worldAcceptanceLauncher {
+            java.setSrcDirs([new File(repositoryRoot, 'tests/platforms/neoforge-common/launcher/java')])
+            compileClasspath = sourceSets.main.compileClasspath
+        }
+    }
+}
+def fixtureJar = tasks.register('worldAcceptanceJar', Jar) {
+    dependsOn worldAcceptanceClasses
+    archiveFileName = 'nls-world-acceptance.jar'
+    destinationDirectory = layout.buildDirectory.dir('world-acceptance-fixture')
+    from sourceSets.worldAcceptance.output
+    manifest.attributes('MixinConfigs': 'noloadingscreen.world-smoke.mixins.json')
+}
+def launchDirectory = layout.buildDirectory.dir('world-acceptance-launch')
+def configureWorldLaunch = { JavaExec task ->
+    task.javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(minimumJava) }
+    task.maxHeapSize = '3G'
+    task.systemProperty 'java.awt.headless', 'false'
+    task.systemProperty 'file.encoding', 'UTF-8'
+    task.systemProperty 'nls.verify.worldGpu', 'true'
+    task.systemProperty 'nls.verify.minimumJava', minimumJava
+    task.systemProperty 'nls.verify.artifact', release.absolutePath
+    task.systemProperty 'nls.verify.minecraft', game
+    if (loaderName == 'NeoForge') {
+        task.dependsOn 'worldAcceptanceLauncherClasses'
+        task.classpath = configurations.runtimeClasspath + sourceSets.worldAcceptanceLauncher.output
+        task.mainClass = 'io.github.bingkkni.noloadingscreen.launch.ClientVerificationLauncher'
+        task.systemProperty 'nls.verify.gpu', 'true'
+        task.systemProperty 'nls.verify.smokeConfig', 'noloadingscreen.world-smoke.mixins.json'
+    } else if (loaderName == 'Forge') {
+        task.classpath = configurations.runtimeClasspath
+        task.mainClass = 'net.minecraftforge.bootstrap.ForgeBootstrap'
+        task.args '--launchTarget', 'forge_userdev_client', '--mixin.config=' + artifactMixins,
+            '--mixin.config=noloadingscreen.world-smoke.mixins.json'
+    } else {
+        task.classpath = sourceSets.worldAcceptance.runtimeClasspath
+        task.mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotClient'
+        task.systemProperty 'fabric.development', 'true'
+        task.systemProperty 'fabric.classPathGroups', [files(release), sourceSets.worldAcceptance.output]
+            .collect { it.files.collect { f -> f.absolutePath }.join(File.pathSeparator) }.join(File.pathSeparator + File.pathSeparator)
+    }
+    if (loaderName != 'Fabric') task.jvmArgs '--add-opens=java.base/java.lang.invoke=ALL-UNNAMED', '--add-exports=jdk.naming.dns/com.sun.jndi.dns=java.naming'
+}
+def runner = tasks.register('verifyWorldGpu', JavaExec) {
+    group = 'verification'
+    description = 'Generate a real world, persist player/decorations/entities, observe save ownership, and reopen through seven immersive stages.'
+    dependsOn worldAcceptanceClasses, fixtureJar
+    configureWorldLaunch(delegate)
+    timeout = java.time.Duration.ofMinutes(6)
+    workingDir layout.buildDirectory.dir('world-gpu')
+    doFirst {
+        def assets = providers.gradleProperty('assetsDir').orNull
+        def index = providers.gradleProperty('assetIndex').orNull
+        if (assets == null || index == null || !file("${assets}/indexes/${index}.json").isFile()) throw new GradleException('Supply -PassetsDir and -PassetIndex')
+        workingDir.mkdirs()
+        def config = new File(workingDir, 'config'); config.mkdirs()
+        new File(config, 'fml.toml').text = 'earlyWindowControl=false\n'
+        new File(config, 'neoforge-client.toml').text = 'enableB3DValidationLayer=false\n'
+        new File(workingDir, 'options.txt').text = 'pauseOnLostFocus:false\nmaxFps:120\nenableVsync:false\nonboardAccessibility:false\nrenderDistance:6\nsimulationDistance:5\n'
+        if (loaderName == 'NeoForge') environment 'MOD_CLASSES', (['noloadingscreen%%' + release.absolutePath] + sourceSets.worldAcceptance.output.files.collect { fixtureId + '%%' + it.absolutePath }).join(File.pathSeparator)
+        if (loaderName == 'Forge') project.sync { from release, fixtureJar.get().archiveFile; into new File(workingDir, 'mods') }
+        def extra = providers.gradleProperty('worldJvmArgs').orNull
+        if (extra != null) jvmArgs extra.trim().split(/\s+/).toList()
+        args '--version', game, '--gameDir', workingDir.absolutePath, '--assetsDir', file(assets).absolutePath,
+            '--assetIndex', index, '--accessToken', '0', '--username', 'NlsWorldSmoke', '--width', '854', '--height', '480'
+        new File(workingDir, 'logs/latest.log').delete()
+        logger.lifecycle("World release input: ${release} SHA256=${java.security.MessageDigest.getInstance('SHA-256').digest(release.bytes).encodeHex()}")
+    }
+    doLast {
+        def log = new File(workingDir, 'logs/latest.log')
+        def text = log.isFile() ? log.getText('UTF-8') : ''
+        if (!text.contains('WorldImmersiveGpuSmoke PASSED') || !text.contains('[world-gpu] transitions=[1, 2, 3, 4, 5, 6, 7]'))
+            throw new GradleException('Real world/save/immersive lifecycle did not complete')
+    }
+}
+tasks.register('prepareWorldGpu') {
+    group = 'verification'
+    dependsOn worldAcceptanceClasses, fixtureJar
+    if (loaderName == 'NeoForge') dependsOn 'worldAcceptanceLauncherClasses'
+    doLast {
+        def task = runner.get()
+        def directory = launchDirectory.get().asFile; directory.mkdirs()
+        def data = [java: task.javaLauncher.get().executablePath.asFile.absolutePath, classpath: task.classpath.files.collect { it.absolutePath },
+            mainClass: task.mainClass.get(), jvmArgs: task.allJvmArgs, args: task.args, loader: loaderName, minecraft: game,
+            artifact: release.absolutePath, fixtureJar: fixtureJar.get().archiveFile.get().asFile.absolutePath,
+            modClasses: (['noloadingscreen%%' + release.absolutePath] + sourceSets.worldAcceptance.output.files.collect { fixtureId + '%%' + it.absolutePath }).join(File.pathSeparator)]
+        new File(directory, 'launch.json').text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+    }
+}

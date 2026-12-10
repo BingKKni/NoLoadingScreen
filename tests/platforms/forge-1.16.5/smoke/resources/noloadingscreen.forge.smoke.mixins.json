@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8.4",
+  "package": "io.github.bingkkni.noloadingscreen.smoke.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "client": [
+    "GpuSmokeFrameMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

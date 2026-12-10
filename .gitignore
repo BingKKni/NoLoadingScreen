@@ -45,3 +45,8 @@ hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
+
+# python verification tools
+
+__pycache__/
+*.py[cod]

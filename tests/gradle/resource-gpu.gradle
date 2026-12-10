@@ -1,0 +1,52 @@
+// Verifies resource mounting without a separately installed Fabric API bundle.
+sourceSets {
+    resourceSmoke {
+        java.setSrcDirs([new File(repositoryRoot, 'tests/shared/resourceSmoke/java')])
+        resources.setSrcDirs([new File(repositoryRoot, 'tests/shared/resourceSmoke/resources')])
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
+tasks.register('verifyResourceGpu', JavaExec) {
+    group = 'verification'
+    description = 'Render English and Chinese settings using only the bundled Fabric resource modules.'
+    dependsOn classes, resourceSmokeClasses
+    classpath = sourceSets.resourceSmoke.runtimeClasspath
+    mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotClient'
+    int runtimeJava = project.ext.has('targetJavaVersion') ? targetJavaVersion as int : 25
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(runtimeJava) }
+    maxHeapSize = '2G'
+    timeout = java.time.Duration.ofMinutes(3)
+    workingDir layout.buildDirectory.dir('resource-smoke')
+    systemProperty 'fabric.development', 'true'
+    systemProperty 'java.awt.headless', 'false'
+    systemProperty 'file.encoding', 'UTF-8'
+    systemProperty 'fabric.classPathGroups', [sourceSets.main.output, sourceSets.resourceSmoke.output]
+        .collect { it.files.collect { path -> path.absolutePath }.join(File.pathSeparator) }
+        .join(File.pathSeparator + File.pathSeparator)
+    doFirst {
+        def assets = providers.gradleProperty('assetsDir').orNull
+        def index = providers.gradleProperty('assetIndex').orNull
+        if (assets == null || index == null || !file("${assets}/indexes/${index}.json").isFile()) {
+            throw new GradleException('Supply existing -PassetsDir=... -PassetIndex=...')
+        }
+        workingDir.mkdirs()
+        new File(workingDir, 'options.txt').setText(
+            'pauseOnLostFocus:false\nmaxFps:120\nenableVsync:false\nonboardAccessibility:false\nlang:en_us\n', 'UTF-8')
+        def log = new File(workingDir, 'logs/latest.log')
+        if (log.exists()) log.delete()
+        def extraJvmArgs = providers.gradleProperty('smokeJvmArgs').orNull
+        if (extraJvmArgs != null) jvmArgs extraJvmArgs.trim().split(/\s+/).toList()
+        def game = project.ext.has('minecraftVersion') ? minecraftVersion : project.minecraft_version
+        args '--version', game, '--gameDir', workingDir.absolutePath,
+            '--assetsDir', file(assets).absolutePath, '--assetIndex', index,
+            '--accessToken', '0', '--username', 'NlsResourceSmoke', '--width', '854', '--height', '480'
+    }
+    doLast {
+        def log = new File(workingDir, 'logs/latest.log')
+        if (!log.isFile() || !log.getText('UTF-8').contains('ResourceGpuVerification PASSED')) {
+            throw new GradleException('Bare Fabric resource verification did not complete')
+        }
+    }
+}

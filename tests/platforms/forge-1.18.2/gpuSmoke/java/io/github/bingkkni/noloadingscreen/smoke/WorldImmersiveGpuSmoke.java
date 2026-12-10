@@ -1,0 +1,258 @@
+package io.github.bingkkni.noloadingscreen.smoke;
+
+import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
+import io.github.bingkkni.noloadingscreen.core.ImmersiveStage;
+import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
+import io.github.bingkkni.noloadingscreen.core.platform.ClientReadiness;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumSet;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.GenericDirtMessageScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.ReceivingLevelScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.worldselection.WorldPreset;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.chat.TextComponent;
+import net.minecraft.network.chat.TranslatableComponent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.DataPackConfig;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.WorldGenSettings;
+
+/** Isolated real-GPU client smoke test on JDK 17 (Forge 1.18.2): 2-column settings UI, world create/save, and 7-stage immersive reopen. */
+public final class WorldImmersiveGpuSmoke {
+	private enum Stage {
+		BOOT,
+		OPTIONS_RENDER,
+		JOIN,
+		SETTLE,
+		SYNC,
+		REOPEN_IMMERSIVE,
+		VERIFY_IMMERSIVE,
+		DONE
+	}
+
+	private static Stage stage = Stage.BOOT;
+	private static long startNs;
+	private static int optionFrames;
+	private static boolean nested;
+	private static boolean sawPlaceholderDuringCreate;
+	private static String folder;
+	private static final AtomicBoolean markerApplied = new AtomicBoolean();
+	private static BlockPos anvilPos;
+	private static BlockPos grassPos;
+	private static BlockPos flowerPos;
+	private static int highestImmersiveOrder;
+	private static final Set<ImmersiveStage> seenImmersiveStages = EnumSet.noneOf(ImmersiveStage.class);
+
+	private WorldImmersiveGpuSmoke() {}
+
+	public static void afterFrame(final Minecraft client) throws Exception {
+		if (PlaceholderWorld.active()) {
+			sawPlaceholderDuringCreate = true;
+		}
+		if (stage == Stage.VERIFY_IMMERSIVE || ImmersiveLoading.active()) {
+			observeImmersiveStage(client);
+		}
+		if (stage == Stage.JOIN || stage == Stage.VERIFY_IMMERSIVE) {
+			if (client.screen instanceof LevelLoadingScreen || client.screen instanceof ReceivingLevelScreen) {
+				throw new AssertionError("Suppressed loading screen leaked onto client.screen: " + client.screen);
+			}
+		}
+		if (nested || stage == Stage.DONE || LoadingWaitLoop.active() || client.getOverlay() != null) return;
+		long now = System.nanoTime();
+		nested = true;
+		try {
+			switch (stage) {
+				case BOOT -> {
+					if (Runtime.version().feature() != 17) {
+						throw new AssertionError("Real-GPU smoke test must run on Java 17, got Java " + Runtime.version().feature());
+					}
+					if (!(client.screen instanceof TitleScreen)) return;
+					if (startNs == 0L) {
+						startNs = now;
+						return;
+					}
+					if (now - startNs < 1_000_000_000L) return;
+					if (client.level != null) throw new AssertionError("Smoke test must not start inside a world");
+					client.setScreen(new NoLoadingScreenOptionsScreen(client.screen));
+					optionFrames = 0;
+					stage = Stage.OPTIONS_RENDER;
+				}
+				case OPTIONS_RENDER -> {
+					if (!(client.screen instanceof NoLoadingScreenOptionsScreen optionsScreen)) {
+						throw new AssertionError("Expected NoLoadingScreenOptionsScreen to be mounted");
+					}
+					optionFrames++;
+					if (optionFrames < 6) return;
+					optionsScreen.onClose();
+					if (!Files.isRegularFile(Path.of("config", "noloadingscreen.json"))) {
+						throw new AssertionError("Closing NoLoadingScreenOptionsScreen did not persist config/noloadingscreen.json");
+					}
+					NoLoadingScreen.LOGGER.info(
+						"WorldImmersiveGpuSmoke: 1.18.2 NoLoadingScreenOptionsScreen rendered {} frames cleanly",
+						Integer.valueOf(optionFrames)
+					);
+					NoLoadingScreenConfig.get().enabled = true;
+					NoLoadingScreenConfig.get().loadWorld = true;
+					NoLoadingScreenConfig.get().saveWorld = true;
+					NoLoadingScreenConfig.get().immersiveMode = false;
+
+					folder = "nls_1182_gpu_smoke_" + System.currentTimeMillis();
+					RegistryAccess.Frozen registries = RegistryAccess.BUILTIN.get();
+					LevelSettings settings = new LevelSettings(
+						folder,
+						GameType.CREATIVE,
+						false,
+						Difficulty.PEACEFUL,
+						true,
+						new GameRules(),
+						DataPackConfig.DEFAULT
+					);
+					WorldGenSettings genSettings = WorldPreset.NORMAL.create(registries, 314159265L, false, false);
+					sawPlaceholderDuringCreate = false;
+					stage = Stage.JOIN;
+					client.createLevel(folder, settings, registries, genSettings);
+				}
+				case JOIN -> {
+					if (client.level == null || client.player == null || PlaceholderWorld.active()) return;
+					if (!sawPlaceholderDuringCreate) {
+						throw new AssertionError("PlaceholderWorld did not activate during singleplayer world creation");
+					}
+					startNs = now;
+					stage = Stage.SETTLE;
+				}
+				case SETTLE -> {
+					if (now - startNs < 1_500_000_000L) return;
+					IntegratedServer server = client.getSingleplayerServer();
+					UUID id = client.player.getUUID();
+					server.execute(() -> {
+						ServerPlayer player = server.getPlayerList().getPlayer(id);
+						ServerLevel serverLevel = player.getLevel();
+						BlockPos base = player.blockPosition();
+						serverLevel.setBlockAndUpdate(base.east(2).below(), Blocks.STONE.defaultBlockState());
+						serverLevel.setBlockAndUpdate(base.east(3).below(), Blocks.GRASS_BLOCK.defaultBlockState());
+						serverLevel.setBlockAndUpdate(base.east(4).below(), Blocks.GRASS_BLOCK.defaultBlockState());
+						anvilPos = base.east(2);
+						grassPos = base.east(3);
+						flowerPos = base.east(4);
+						serverLevel.setBlockAndUpdate(anvilPos, Blocks.ANVIL.defaultBlockState());
+						serverLevel.setBlockAndUpdate(grassPos, Blocks.GRASS.defaultBlockState());
+						serverLevel.setBlockAndUpdate(flowerPos, Blocks.POPPY.defaultBlockState());
+						ArmorStand marker = new ArmorStand(serverLevel, base.getX() + 2.5, base.getY(), base.getZ() + 2.5);
+						marker.setNoGravity(true);
+						marker.setCustomName(new TextComponent("NlsImmersiveMarker"));
+						serverLevel.addFreshEntity(marker);
+						player.getInventory().selected = 0;
+						player.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 7));
+						player.setHealth(13.0F);
+						markerApplied.set(true);
+					});
+					stage = Stage.SYNC;
+				}
+				case SYNC -> {
+					if (!markerApplied.get()
+						|| client.player.getHealth() != 13.0F
+						|| client.player.getInventory().getItem(0).getCount() != 7) {
+						return;
+					}
+					client.level.disconnect();
+					client.clearLevel(new GenericDirtMessageScreen(new TranslatableComponent("menu.savingLevel")));
+					client.setScreen(new TitleScreen());
+					if (!Files.isRegularFile(Path.of("saves", folder, "level.dat"))) {
+						throw new AssertionError("World was not saved to isolated saves directory");
+					}
+					stage = Stage.REOPEN_IMMERSIVE;
+				}
+				case REOPEN_IMMERSIVE -> {
+					if (client.level != null || !(client.screen instanceof TitleScreen)) return;
+					NoLoadingScreenConfig.get().immersiveMode = true;
+					highestImmersiveOrder = 0;
+					seenImmersiveStages.clear();
+					stage = Stage.VERIFY_IMMERSIVE;
+					client.loadLevel(folder);
+					observeImmersiveStage(client);
+				}
+				case VERIFY_IMMERSIVE -> {
+					if (client.player == null
+						|| client.level == null
+						|| PlaceholderWorld.active()
+						|| ImmersiveLoading.active()
+						|| !ClientReadiness.loaded(client.player)
+						|| client.player.tickCount < 25) {
+						return;
+					}
+					if (highestImmersiveOrder < ImmersiveStage.STAGE_7_DECORATIONS_AND_ENTITIES.order()) {
+						throw new AssertionError("Immersive reopen did not traverse Stage 7: seen=" + seenImmersiveStages);
+					}
+					if (!client.level.getBlockState(anvilPos).is(Blocks.ANVIL)) {
+						throw new AssertionError("Deferred Anvil missing after Stage 7");
+					}
+					if (!client.level.getBlockState(grassPos).is(Blocks.GRASS)) {
+						throw new AssertionError("Deferred Grass missing after Stage 7");
+					}
+					if (!client.level.getBlockState(flowerPos).is(Blocks.POPPY)) {
+						throw new AssertionError("Deferred Poppy missing after Stage 7");
+					}
+					boolean sawNamedEntity = false;
+					for (Entity entity : client.level.entitiesForRendering()) {
+						if (entity.getCustomName() != null && "NlsImmersiveMarker".equals(entity.getCustomName().getString())) {
+							sawNamedEntity = true;
+							break;
+						}
+					}
+					if (!sawNamedEntity) {
+						throw new AssertionError("Deferred entity custom-name metadata lost during Stage 1-6 buffering");
+					}
+					finish(client);
+				}
+				default -> throw new AssertionError(stage);
+			}
+		} finally {
+			nested = false;
+		}
+	}
+
+	private static void observeImmersiveStage(final Minecraft client) {
+		ImmersiveStage current = ImmersiveLoading.stage();
+		if (current != ImmersiveStage.INACTIVE) {
+			if (current.order() < highestImmersiveOrder) {
+				throw new AssertionError("Immersive stage regressed from " + highestImmersiveOrder + " to " + current);
+			}
+			highestImmersiveOrder = current.order();
+			seenImmersiveStages.add(current);
+			if (client.player != null && ClientReadiness.loaded(client.player)) {
+				throw new AssertionError("Client reported loaded prematurely during " + current);
+			}
+		}
+	}
+
+	private static void finish(final Minecraft client) {
+		stage = Stage.DONE;
+		NoLoadingScreenConfig.get().immersiveMode = false;
+		client.level.disconnect();
+		client.clearLevel(new TitleScreen());
+		NoLoadingScreen.LOGGER.info("NlsGpuSmokeVerification PASSED; seenStages={}", seenImmersiveStages);
+		client.stop();
+	}
+}

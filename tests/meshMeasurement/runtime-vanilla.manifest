@@ -1,0 +1,5 @@
+# Reviewed JVMTI runtime CP and bytecodes: vanilla-normal-20261210-135540.
+# Fabric Indigo adds compiler hooks; single successful areturn is 489.
+# Upload invoke remains 18; 21 follows successful upload, skip return remains 11.
+Lnet/minecraft/class_846; method_43610 (Lnet/minecraft/class_291;Lnet/minecraft/class_9801;)V 9f6db9ff80752e5a7103e10716fb15338ccb32b3fb306ab4ff3fcd3002e9da42 4:21
+Lnet/minecraft/class_9810; method_60904 (Lnet/minecraft/class_4076;Lnet/minecraft/class_853;Lnet/minecraft/class_8251;Lnet/minecraft/class_750;)Lnet/minecraft/class_9810$class_9811; 1d802b5c756a1eddc76263577c6b30a61a4173a46d619cba3676c6ffc0b7ec6b 0:0 1:489

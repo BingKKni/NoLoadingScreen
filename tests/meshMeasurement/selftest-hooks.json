@@ -1,0 +1,4 @@
+[
+  {"owner":"mesh/AgentSelfTest","name":"execute","descriptor":"(I)Ljava/lang/String;","sites":[[0,0],[1,24],[2,6]]},
+  {"owner":"mesh/AgentSelfTest","name":"upload","descriptor":"(Z)V","sites":[[4,8]]}
+]

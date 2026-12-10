@@ -1,0 +1,41 @@
+// ASM belongs to this verification script, not the Forge plugin classloader.
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath 'org.ow2.asm:asm-tree:9.9.1' }
+}
+
+tasks.named('verifyReleaseArtifact') {
+    doLast {
+        def artifact = tasks.named('releaseJar').get().archiveFile.get().asFile
+        new java.util.zip.ZipFile(artifact).withCloseable { zip ->
+            if (zip.getEntry('META-INF/jarjar/metadata.json') == null) {
+                throw new GradleException("Missing JarJar metadata in ${artifact.name}")
+            }
+            def meEntry = zip.entries().find { it.name.startsWith('META-INF/jarjar/mixinextras-forge-') && it.name.endsWith('.jar') }
+            if (meEntry == null) {
+                throw new GradleException("Missing JarJar-embedded mixinextras-forge in ${artifact.name}")
+            }
+            def refmapText = zip.getInputStream(zip.getEntry('noloadingscreen.refmap.json')).withCloseable { it.getText('UTF-8') }
+            def refmap = new groovy.json.JsonSlurper().parseText(refmapText)
+            if (!refmap.mappings || refmap.mappings.isEmpty() || !refmap.data?.searge) {
+                throw new GradleException("Empty or non-SRG refmap in ${artifact.name}")
+            }
+            def manifestEntry = zip.getEntry('META-INF/MANIFEST.MF')
+            def manifestText = manifestEntry == null ? '' : zip.getInputStream(manifestEntry).withCloseable { it.getText('UTF-8') }
+            if (!manifestText.contains('noloadingscreen.forge.mixins.json')) {
+                throw new GradleException("Missing MixinConfigs manifest entry in ${artifact.name}")
+            }
+            def capeMixinEntry = zip.getEntry('io/github/bingkkni/noloadingscreen/core/mixin/PlayerCapeStateMixin.class')
+            if (capeMixinEntry == null) {
+                throw new GradleException("Missing PlayerCapeStateMixin.class in ${artifact.name}")
+            }
+            def capeNode = new org.objectweb.asm.tree.ClassNode()
+            zip.getInputStream(capeMixinEntry).withCloseable {
+                new org.objectweb.asm.ClassReader(it).accept(capeNode, org.objectweb.asm.ClassReader.SKIP_CODE)
+            }
+            if (!capeNode.fields.any { it.name.startsWith('f_') } || capeNode.fields.any { it.name == 'xCloak' }) {
+                throw new GradleException("Unremapped @Shadow fields in PlayerCapeStateMixin of ${artifact.name}: ${capeNode.fields*.name}")
+            }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8.4",
+  "package": "io.github.bingkkni.noloadingscreen.verification.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "client": [
+    "VerificationMainMixin",
+    "SavingFailureMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

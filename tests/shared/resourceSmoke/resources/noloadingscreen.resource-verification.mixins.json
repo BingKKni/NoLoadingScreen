@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "io.github.bingkkni.noloadingscreen.verification.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": ["ResourceFrameMixin"],
+  "injectors": {"defaultRequire": 1}
+}

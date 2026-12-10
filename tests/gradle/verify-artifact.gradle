@@ -1,0 +1,66 @@
+// Verifies distributable artifacts across Java 8 (52), Java 17 (61), Java 21 (65), and Java 25 (69) builds.
+tasks.register('verifyReleaseArtifact') {
+    group = 'verification'
+    description = 'Check release metadata, shared icon, exact target Java classfile version, refmap, and test/loader isolation.'
+    def artifactTaskName = project.ext.has('releaseJarTaskName') ? project.ext.releaseJarTaskName : 'jar'
+    dependsOn tasks.named(artifactTaskName)
+    doLast {
+        def artifact = project.findProperty('verificationArtifact') ?: tasks.named(artifactTaskName).get().archiveFile.get().asFile
+        def iconPath = 'assets/noloadingscreen/icon.png'
+        def sourceIcon = new File(repositoryRoot, 'src/main/resources/' + iconPath)
+        int expectedMajor = [8: 52, 17: 61, 21: 65, 25: 69][targetJavaVersion as int]
+        if (expectedMajor == 0) throw new GradleException("Unsupported targetJavaVersion: ${targetJavaVersion}")
+
+        new java.util.zip.ZipFile(artifact).withCloseable { zip ->
+            [artifactMetadata, artifactMixins, 'noloadingscreen.compat.mixins.json', iconPath,
+             'io/github/bingkkni/noloadingscreen/core/NoLoadingScreen.class'].each { path ->
+                if (zip.getEntry(path) == null) throw new GradleException("Missing ${path} in ${artifact.name}")
+            }
+            if (project.ext.has('expectedRefmap') && project.ext.expectedRefmap != null) {
+                if (zip.getEntry(project.ext.expectedRefmap) == null) {
+                    throw new GradleException("Missing obfuscation refmap ${project.ext.expectedRefmap} in ${artifact.name}")
+                }
+            }
+            def readBytes = { String path -> zip.getInputStream(zip.getEntry(path)).withCloseable { it.bytes } }
+            if (!Arrays.equals(readBytes(iconPath), sourceIcon.bytes)) throw new GradleException('Release icon differs from shared artwork')
+            def image = javax.imageio.ImageIO.read(new ByteArrayInputStream(readBytes(iconPath)))
+            if (image == null || image.width < 1 || image.height < 1) throw new GradleException('Invalid PNG icon')
+            def metadata = new String(readBytes(artifactMetadata), java.nio.charset.StandardCharsets.UTF_8)
+            if (!metadata.contains(iconPath) || !metadata.contains(project.version.toString()) || metadata.contains('${')) {
+                throw new GradleException('Metadata has a missing icon/version or unexpanded placeholder')
+            }
+            if (artifactMetadata == 'fabric.mod.json') {
+                def fabric = new groovy.json.JsonSlurper().parseText(metadata)
+                if (fabric.version != project.version.toString() || fabric.icon != iconPath || fabric.environment != 'client') {
+                    throw new GradleException('Invalid Fabric client metadata')
+                }
+                if (fabric.depends.java != ">=${targetJavaVersion}") {
+                    throw new GradleException("Fabric java dependency mismatch: expected >=${targetJavaVersion}, got ${fabric.depends.java}")
+                }
+            }
+            if (artifactMetadata == 'META-INF/mods.toml') {
+                if (zip.getEntry('pack.mcmeta') == null) throw new GradleException('Forge resource-pack metadata missing')
+            }
+            def forbidden = zip.entries().findAll { entry ->
+                entry.name.contains('/verification/') || entry.name.contains('/smoke/') || entry.name.contains('/launch/') ||
+                entry.name.endsWith('Verification.class') || entry.name.contains('.verification.') || entry.name.endsWith('Test.class') ||
+                (entry.name in ['fabric.mod.json', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml'] && entry.name != artifactMetadata) ||
+                (artifactMetadata != 'fabric.mod.json' && (entry.name.contains('FabricBootstrap') || entry.name.contains('ModMenuIntegration')))
+            }
+            if (!forbidden.isEmpty()) throw new GradleException("Wrong-loader or test files in ${artifact.name}: ${forbidden}")
+
+            zip.entries().findAll { !it.directory && it.name.endsWith('.class') && !it.name.startsWith('META-INF/versions/') }.each { cls ->
+                new DataInputStream(new ByteArrayInputStream(readBytes(cls.name))).withCloseable { data ->
+                    if (data.readInt() != (int) 0xCAFEBABE) throw new GradleException("Invalid class magic in ${cls.name}")
+                    data.readUnsignedShort()
+                    int major = data.readUnsignedShort()
+                    if (major > expectedMajor) {
+                        throw new GradleException("Class ${cls.name} in ${artifact.name} has bytecode major ${major}, exceeding Java ${targetJavaVersion} (${expectedMajor})")
+                    }
+                }
+            }
+        }
+        logger.lifecycle("Verified release artifact ${artifact.name} (max bytecode major <= ${expectedMajor} for Java ${targetJavaVersion})")
+    }
+}
+check.dependsOn verifyReleaseArtifact

@@ -1,0 +1,10 @@
+{
+  "vanilla": [
+    {"owner":"net/minecraft/class_9810","name":"method_60904","descriptor":"(Lnet/minecraft/class_4076;Lnet/minecraft/class_853;Lnet/minecraft/class_8251;Lnet/minecraft/class_750;)Lnet/minecraft/class_9810$class_9811;","sites":[[0,0],[1,434]],"scope":"SectionCompiler actual entry and successful result return; no cancellation branch"},
+    {"owner":"net/minecraft/class_846","name":"method_43610","descriptor":"(Lnet/minecraft/class_291;Lnet/minecraft/class_9801;)V","sites":[[4,21]],"scope":"After terrain VertexBuffer.upload returns; invalid-buffer branch at 11 excluded"}
+  ],
+  "sodium": [
+    {"owner":"net/caffeinemc/mods/sodium/client/render/chunk/compile/tasks/ChunkBuilderMeshingTask","name":"execute","descriptor":"(Lnet/caffeinemc/mods/sodium/client/render/chunk/compile/ChunkBuildContext;Lnet/caffeinemc/mods/sodium/client/util/task/CancellationToken;)Lnet/caffeinemc/mods/sodium/client/render/chunk/compile/ChunkBuildOutput;","sites":[[0,0],[1,835],[2,206],[2,687]],"scope":"Typed execute only; bridge overload excluded; null cancellations distinguished by return site"},
+    {"owner":"net/caffeinemc/mods/sodium/client/render/chunk/data/SectionRenderDataStorage","name":"setVertexData","descriptor":"(ILnet/caffeinemc/mods/sodium/client/gl/arena/GlBufferSegment;[I)V","sites":[[4,127]],"scope":"Successful post-arena-upload nonempty section/pass vertex installation; not unique sections or GPU fences"}
+  ]
+}

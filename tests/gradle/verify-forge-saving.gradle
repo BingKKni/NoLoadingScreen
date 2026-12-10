@@ -1,0 +1,23 @@
+// Produce a test-only SRG probe for the ordinary Forge production launcher.
+def savingProbe = tasks.register('savingVerificationJar', Jar) {
+    dependsOn testClasses
+    archiveClassifier = 'saving-verification-dev'
+    destinationDirectory = layout.buildDirectory.dir('tmp/saving-verification')
+    from(sourceSets.test.output.classesDirs) {
+        include '**/SavingLifecycleVerification.class', '**/SavingProductionVerification.class',
+            '**/SavingFailureMixin.class', '**/SavingProductionMainMixin.class'
+    }
+    from('../../tests/platforms/forge-1.16.5/production/resources')
+    manifest.attributes('MixinConfigs': 'noloadingscreen.saving-production.mixins.json')
+}
+
+def savingProbeSrg = renamer.classes(savingProbe) {
+    mappings(renamer.mixin.generatedMappings)
+    output = layout.buildDirectory.file('saving-verification/nls-saving-verification-srg.jar')
+}
+
+tasks.register('prepareSavingProductionVerification') {
+    group = 'verification'
+    description = 'Build the SRG saving-failure probe and release jar for headless production verification.'
+    dependsOn jar, savingProbeSrg
+}

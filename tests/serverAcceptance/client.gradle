@@ -1,0 +1,62 @@
+// Opt-in init script: -I tests/serverAcceptance/client.gradle -PacceptanceJar=... prepareServerAcceptance
+allprojects { project ->
+    afterEvaluate {
+        if (!project.hasProperty('acceptanceJar')) return
+        def root = project.file('../..')
+        def fixture = new File(root, 'tests/serverAcceptance')
+        def release = project.file(project.property('acceptanceJar')).canonicalFile
+        if (!release.isFile()) throw new GradleException("Missing release: ${release}")
+        def oldFml = project.minecraftVersion == '1.21.1'
+        def output = new File(root, "build/server-acceptance/${project.minecraftVersion}")
+        sourceSets {
+            serverAcceptance {
+                java.srcDirs = [new File(fixture, 'client/common'), new File(fixture, "client/${project.minecraftVersion}")]
+                resources.srcDirs = [new File(fixture, 'client/resources')]
+                compileClasspath = sourceSets.main.compileClasspath + files(release)
+            }
+        }
+        if (!oldFml) {
+            sourceSets {
+                serverAcceptanceLauncher {
+                    java.srcDirs = [new File(root, 'tests/platforms/neoforge-common/launcher/java')]
+                    compileClasspath = sourceSets.main.compileClasspath
+                }
+            }
+        }
+        tasks.named('compileServerAcceptanceJava', JavaCompile) {
+            options.release = 21
+            options.compilerArgs += ['-proc:none']
+        }
+        tasks.register('prepareServerAcceptance') {
+            dependsOn serverAcceptanceClasses
+            if (oldFml) dependsOn 'prepareClientRun'
+            else dependsOn 'downloadAssets', 'serverAcceptanceLauncherClasses'
+            doLast {
+                output.mkdirs()
+                def cp = configurations.runtimeClasspath.files.collect { it.absolutePath }
+                def vm = []
+                def args = []
+                def main
+                if (oldFml) {
+                    def moddev = layout.buildDirectory.dir('moddev').get().asFile
+                    def parse = { File input -> input.readLines('UTF-8').collect { it.trim() }.findAll { it && !it.startsWith('#') }.collect { it.replace('\\\\', '\\') } }
+                    cp.addAll(new File(moddev, 'clientLegacyClasspath.txt').readLines().findAll { !it.isBlank() })
+                    vm = parse(new File(moddev, 'clientRunVmArgs.txt')).findAll { !it.startsWith('-Djava.awt.headless=') }
+                    args = parse(new File(moddev, 'clientRunProgramArgs.txt'))
+                    main = args.remove(0)
+                    args += ['--mixin.config=nls.server-acceptance.mixins.json']
+                } else {
+                    cp.addAll(sourceSets.serverAcceptanceLauncher.output.files.collect { it.absolutePath })
+                    main = 'io.github.bingkkni.noloadingscreen.launch.ClientVerificationLauncher'
+                    vm = ['--add-opens=java.base/java.lang.invoke=ALL-UNNAMED', '--add-exports=jdk.naming.dns/com.sun.jndi.dns=java.naming', '-Dnls.verify.gpu=true', '-Dnls.verify.smokeConfig=nls.server-acceptance.mixins.json']
+                    def assets = new Properties()
+                    tasks.named('downloadAssets').get().assetPropertiesFile.get().asFile.withInputStream { assets.load(it) }
+                    args = ['--version', project.minecraftVersion, '--assetsDir', assets.getProperty('assets_root'), '--assetIndex', assets.getProperty('asset_index')]
+                }
+                def mods = ['noloadingscreen%%' + release.absolutePath] + sourceSets.serverAcceptance.output.files.collect { 'nls_server_acceptance%%' + it.absolutePath }
+                def data = [classpath: cp.unique(), jvmArgs: vm, mainClass: main, args: args, modClasses: mods.join(File.pathSeparator), artifact: release.absolutePath]
+                new File(output, 'client-launch.json').text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+            }
+        }
+    }
+}

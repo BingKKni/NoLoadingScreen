@@ -1,0 +1,9 @@
+{
+	"schemaVersion": 1,
+	"id": "noloadingscreen_world_smoke",
+	"version": "1.0.0",
+	"environment": "client",
+	"mixins": [
+		"noloadingscreen.world-smoke.mixins.json"
+	]
+}

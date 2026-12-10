@@ -1,0 +1,13 @@
+{
+	"required": true,
+	"minVersion": "0.8.5",
+	"package": "io.github.bingkkni.noloadingscreen.smoke.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": [
+		"WorldSmokeFrameMixin",
+		"ImmersivePacketInputMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
