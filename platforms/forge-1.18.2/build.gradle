@@ -1,0 +1,57 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '7.0.40'
+    id 'net.minecraftforge.renamer' version '1.2.0'
+    id 'net.minecraftforge.jarjar' version '0.2.3'
+}
+
+ext.minecraftVersion = '1.18.2'
+ext.targetJavaVersion = 17
+ext.forgeVersion = providers.gradleProperty('testForgeVersion').getOrElse('40.3.0')
+ext.forgeVersionRange = '[40.2.0,41)'
+ext.forgeLoaderRange = '[40,)'
+ext.mixinConfigSource = 'src/main/resources/noloadingscreen.mixins.json'
+ext.sharedExcludes = [
+    '**/core/SkinLookup.java',
+    '**/platform/FrameSurface.java',
+    '**/platform/ProfileLookup.java',
+    '**/mixin/AvatarAccessor.java',
+    '**/mixin/ClientAvatarStateMixin.java',
+    '**/mixin/ClientCommonPacketListenerImplAccessor.java',
+    '**/mixin/ClientCommonPacketListenerImplMixin.java',
+    '**/mixin/LevelExtractorMixin.java',
+    '**/mixin/LevelLoadTrackerMixin.java',
+    '**/mixin/LevelRendererAccessor.java',
+    '**/mixin/PacketDispatchMixin.java',
+    '**/mixin/PacketProcessorMixin.java',
+    '**/mixin/PlayerInfoAccessor.java',
+    '**/mixin/ServerReconfigScreenAccessor.java',
+    '**/mixin/SkinManagerMixin.java',
+    '**/mixin/WorldOpenFlowsMixin.java'
+]
+ext.eraLayers = [
+    fileTree('src/main/java'),
+    fileTree('../forge-1.19.2/src/main/java') {
+        exclude '**/mixin/WorldOpenFlowsMixin.java'
+    },
+    fileTree('../forge-1.20.1/src/main/java'),
+    fileTree('../minecraft-1.20.1/src/main/java') {
+        exclude '**/platform/FabricBootstrap.java', '**/compat/ModMenuIntegration.java',
+            '**/mixin/WorldOpenFlowsMixin.java', '**/mixin/BundlePacketMixin.java'
+    }
+]
+ext.testLayerRoots = [
+    file('../../tests/platforms/forge-1.18.2/test/java'),
+    file('../../tests/platforms/forge-1.19.2/test/java'),
+    file('../../tests/platforms/forge-1.20.1/test/java')
+]
+ext.gpuSmokeLayerRoots = [
+    file('../../tests/platforms/forge-1.18.2/gpuSmoke/java'),
+    file('../../tests/platforms/forge-1.19.2/gpuSmoke/java'),
+    file('../../tests/platforms/forge-1.20.1/gpuSmoke/java')
+]
+
+apply from: '../forge-legacy.gradle'
+
+dependencies {
+    compileOnly 'org.lwjgl:lwjgl-glfw:3.2.2'
+}

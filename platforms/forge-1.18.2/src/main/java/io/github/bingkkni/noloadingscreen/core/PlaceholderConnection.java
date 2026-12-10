@@ -1,0 +1,53 @@
+package io.github.bingkkni.noloadingscreen.core;
+
+import io.github.bingkkni.noloadingscreen.core.mixin.ConnectionAccessor;
+import io.netty.channel.ChannelFuture;
+import io.netty.channel.DefaultChannelPromise;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.util.concurrent.Future;
+import io.netty.util.concurrent.GenericFutureListener;
+import io.netty.util.concurrent.ImmediateEventExecutor;
+import java.nio.channels.ClosedChannelException;
+import net.minecraft.network.Connection;
+import net.minecraft.network.PacketListener;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
+import org.jspecify.annotations.Nullable;
+
+/** Offline connection backing placeholder worlds so outgoing packets are dropped immediately (1.18.2). */
+public final class PlaceholderConnection extends Connection {
+	private static final ChannelFuture CLOSED = closedFuture();
+
+	public PlaceholderConnection() {
+		super(PacketFlow.CLIENTBOUND);
+	}
+
+	private static ChannelFuture closedFuture() {
+		EmbeddedChannel channel = new EmbeddedChannel();
+		channel.close();
+		return new DefaultChannelPromise(channel, ImmediateEventExecutor.INSTANCE)
+			.setFailure(new ClosedChannelException());
+	}
+
+	/** Runs vanilla disconnect callbacks on a closed channel so loader networking hooks clean up naturally. */
+	public void retire(final PacketListener listener) {
+		ConnectionAccessor accessor = (ConnectionAccessor) (Object) this;
+		accessor.nls$setChannel(CLOSED.channel());
+		accessor.nls$setPacketListener(listener);
+		try {
+			this.handleDisconnection();
+		} finally {
+			accessor.nls$setPacketListener(null);
+			accessor.nls$setChannel(null);
+		}
+	}
+
+	@Override
+	public void send(final Packet<?> packet) {}
+
+	@Override
+	public void send(
+		final Packet<?> packet,
+		final @Nullable GenericFutureListener<? extends Future<? super Void>> listener
+	) {}
+}

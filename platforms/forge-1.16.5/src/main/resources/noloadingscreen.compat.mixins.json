@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8.4",
+  "package": "io.github.bingkkni.noloadingscreen.compat.mixin",
+  "plugin": "io.github.bingkkni.noloadingscreen.compat.CompatibilityMixinPlugin",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "noloadingscreen.refmap.json",
+  "client": [
+    "RendererWorldHandoffMixin",
+    "RetainedEntityVisibilityMixin",
+    "RetainedBlockEntityVisibilityMixin",
+    "VanillaWorldRendererDistanceMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

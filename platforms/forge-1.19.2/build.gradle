@@ -1,0 +1,29 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '7.0.40'
+    id 'net.minecraftforge.renamer' version '1.2.0'
+    id 'net.minecraftforge.jarjar' version '0.2.3'
+}
+
+ext.minecraftVersion = '1.19.2'
+ext.targetJavaVersion = 17
+ext.forgeVersion = providers.gradleProperty('testForgeVersion').getOrElse('43.4.0')
+ext.forgeVersionRange = '[43.0.0,44)'
+ext.forgeLoaderRange = '[43,)'
+ext.mixinConfigSource = 'src/main/resources/noloadingscreen.mixins.json'
+ext.eraLayers = [
+    fileTree('src/main/java'),
+    fileTree('../forge-1.20.1/src/main/java'),
+    fileTree('../minecraft-1.20.1/src/main/java') {
+        exclude '**/platform/FabricBootstrap.java', '**/compat/ModMenuIntegration.java', '**/mixin/BundlePacketMixin.java'
+    }
+]
+ext.testLayerRoots = [
+    file('../../tests/platforms/forge-1.19.2/test/java'),
+    file('../../tests/platforms/forge-1.20.1/test/java')
+]
+ext.gpuSmokeLayerRoots = [
+    file('../../tests/platforms/forge-1.19.2/gpuSmoke/java'),
+    file('../../tests/platforms/forge-1.20.1/gpuSmoke/java')
+]
+
+apply from: '../forge-legacy.gradle'

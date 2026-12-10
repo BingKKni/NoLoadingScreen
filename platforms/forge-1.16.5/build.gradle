@@ -1,0 +1,281 @@
+plugins {
+    id 'java-library'
+    id 'com.gradleup.shadow' version '9.6.1'
+    id 'net.minecraftforge.gradle' version '7.0.40'
+    id 'net.minecraftforge.renamer' version '1.2.0'
+}
+
+// Only the dependency-limited devJar is shaded before SRG remapping.
+tasks.named('shadowJar') { enabled = false }
+
+ext.minecraftVersion = '1.16.5'
+ext.forgeVersion = '36.2.34'
+ext.loaderName = 'Forge'
+ext.repositoryRoot = file('../..')
+ext.targetJavaVersion = 8
+ext.expectedRefmap = 'noloadingscreen.refmap.json'
+ext.artifactMetadata = 'META-INF/mods.toml'
+ext.artifactMixins = 'noloadingscreen.forge.mixins.json'
+
+def rootProperties = new Properties()
+file('../../gradle.properties').withInputStream { rootProperties.load(it) }
+version = providers.gradleProperty('version').getOrElse(rootProperties.getProperty('version'))
+group = rootProperties.getProperty('group')
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(8)
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+    options.encoding = 'UTF-8'
+}
+
+tasks.withType(Jar).configureEach {
+    archiveBaseName = 'NoLoadingScreen'
+    archiveVersion = "${project.version}-${loaderName}-${minecraftVersion}"
+}
+
+def sourceLayers = [
+    fileTree('src/main/java'),
+    fileTree('../../src/main/java') {
+        include '**/core/NoLoadingScreenConfig.java',
+            '**/core/JoinPhase.java',
+            '**/core/LoadingScenario.java',
+            '**/core/ImmersiveStage.java',
+            '**/core/ImmersiveChunkQueue.java',
+            '**/core/InventoryClick.java',
+            '**/core/CleanupTasks.java',
+            '**/core/PlaceholderControls.java',
+            '**/core/PlaceholderMovement.java',
+            '**/core/TitleAnimation.java',
+            '**/core/RetainedLightQueue.java',
+            '**/compat/CompatibilityMixinPlugin.java'
+    }
+]
+
+def selected = [:]
+sourceLayers.each { layer ->
+    layer.visit { entry ->
+        if (!entry.directory) selected.putIfAbsent(entry.relativePath.pathString, entry.file)
+    }
+}
+sourceSets.main.java.setSrcDirs([])
+tasks.named('compileJava', JavaCompile) { source selected.values() }
+tasks.named('sourcesJar', Jar) {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    selected.each { path, sourceFile ->
+        from(sourceFile) { into path.substring(0, path.lastIndexOf('/')) }
+    }
+}
+
+sourceSets.main.resources.srcDirs = ['src/main/resources', '../../src/main/resources']
+sourceSets.main.resources.exclude 'fabric.mod.json', 'noloadingscreen.mixins.json'
+tasks.named('processResources', Copy) {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+sourceSets.test.java.setSrcDirs(['../../tests/platforms/forge-1.16.5/test/java'])
+sourceSets.test.resources.setSrcDirs(['../../tests/platforms/forge-1.16.5/test/resources'])
+tasks.named('compileTestJava', JavaCompile) {
+    source fileTree('../../tests/shared/test/java') {
+        include '**/PlaceholderMovementTest.java', '**/ImmersiveChunkQueueTest.java'
+    }
+}
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+test { failOnNoDiscoveredTests = false }
+
+sourceSets {
+    smoke {
+        java.setSrcDirs(['../../tests/platforms/forge-1.16.5/smoke/java'])
+        resources.setSrcDirs(['../../tests/platforms/forge-1.16.5/smoke/resources'])
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
+minecraft {
+    mappings channel: 'official', version: '1.16.5'
+    runs {
+        configureEach {
+            systemProperty 'forge.logging.console.level', 'info'
+            systemProperty 'file.encoding', 'UTF-8'
+        }
+        register('client') {
+            workingDir = layout.projectDirectory.dir('run')
+        }
+        register('verifyClient') {
+            mainClass = 'net.minecraftforge.userdev.LaunchTesting'
+            workingDir = layout.buildDirectory.dir("client-verification/${project.version}")
+            extraLibraries(sourceSets.test.output)
+            jvmArgs '-XX:+IgnoreUnrecognizedVMOptions'
+            environment 'MOD_CLASSES', '{source_roots}'
+            environment 'MCP_MAPPINGS', '{mcp_mappings}'
+            environment 'MCP_VERSION', '20210115.111550'
+            environment 'FORGE_VERSION', forgeVersion
+            environment 'FORGE_GROUP', 'net.minecraftforge'
+            environment 'target', 'fmluserdevclient'
+            environment 'MC_VERSION', minecraftVersion
+            environment 'assetIndex', '{asset_index}'
+            environment 'assetDirectory', '{assets_root}'
+            environment 'nativesDirectory', '{natives}'
+            mods {
+                register('noloadingscreen') {
+                    sources(sourceSets.main, sourceSets.test)
+                }
+            }
+            args '--mixin.config=noloadingscreen.forge.verification.mixins.json'
+            systemProperty 'java.awt.headless', 'true'
+            systemProperty 'nls.verify.artifact', layout.buildDirectory.file("libs/NoLoadingScreen-${project.version}-${loaderName}-${minecraftVersion}.jar").get().asFile.absolutePath
+        }
+        register('gpuSmoke') {
+            mainClass = 'net.minecraftforge.userdev.LaunchTesting'
+            workingDir = layout.buildDirectory.dir("gpu-smoke/${project.version}")
+            extraLibraries(sourceSets.smoke.output)
+            jvmArgs '-XX:+IgnoreUnrecognizedVMOptions', '-Xmx2G'
+            environment 'MOD_CLASSES', '{source_roots}'
+            environment 'MCP_MAPPINGS', '{mcp_mappings}'
+            environment 'MCP_VERSION', '20210115.111550'
+            environment 'FORGE_VERSION', forgeVersion
+            environment 'FORGE_GROUP', 'net.minecraftforge'
+            environment 'target', 'fmluserdevclient'
+            environment 'MC_VERSION', minecraftVersion
+            environment 'assetIndex', '{asset_index}'
+            environment 'assetDirectory', '{assets_root}'
+            environment 'nativesDirectory', '{natives}'
+            mods {
+                register('noloadingscreen') {
+                    sources(sourceSets.main, sourceSets.smoke)
+                }
+            }
+            args '--mixin.config=noloadingscreen.forge.smoke.mixins.json', '--width', '854', '--height', '480'
+            systemProperty 'java.awt.headless', 'false'
+            systemProperty 'nls.verify.gpuSmoke', 'true'
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+configurations {
+    embeddedMixinExtras
+    implementation.extendsFrom embeddedMixinExtras
+}
+
+dependencies {
+    embeddedMixinExtras 'io.github.llamalad7:mixinextras-common:0.5.5'
+    annotationProcessor 'io.github.llamalad7:mixinextras-common:0.5.5'
+    implementation minecraft.dependency("net.minecraftforge:forge:${minecraftVersion}-${forgeVersion}")
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+apply from: '../../gradle/forge-pack-resources.gradle'
+
+processResources {
+    def metadata = [
+        version: project.version,
+        minecraftVersionRange: '[1.16.5,1.17)',
+        forgeVersionRange: '[36.2.34,37)',
+        forgeLoaderRange: '[36,)'
+    ]
+    inputs.properties metadata
+    filesMatching('META-INF/mods.toml') { expand metadata }
+}
+
+renamer.mappings(minecraft.dependency.toSrg)
+renamer.enableMixinRefmaps {
+    config 'noloadingscreen.forge.mixins.json'
+    config 'noloadingscreen.compat.mixins.json'
+    defaultObfuscationEnv = 'searge'
+    source(sourceSets.main, 'noloadingscreen')
+}
+minecraft.runs.named('client').configure { renamer.mixin.run(it) }
+minecraft.runs.named('verifyClient').configure { renamer.mixin.run(it) }
+minecraft.runs.named('gpuSmoke').configure { renamer.mixin.run(it) }
+
+def devJar = tasks.register('devJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    configurations = [project.configurations.embeddedMixinExtras]
+    relocate 'com.llamalad7.mixinextras', 'io.github.bingkkni.noloadingscreen.internal.mixinextras'
+    exclude 'META-INF/services/javax.annotation.processing.Processor'
+    exclude 'com/llamalad7/mixinextras/ap/**'
+    archiveClassifier = 'dev'
+    destinationDirectory = layout.buildDirectory.dir('tmp/devJar')
+    from sourceSets.main.output
+    from('../../LICENSE') { rename { 'LICENSE_noloadingscreen' } }
+    manifest.attributes('MixinConfigs': 'noloadingscreen.forge.mixins.json,noloadingscreen.compat.mixins.json')
+}
+renamer.mixin.jar(devJar)
+
+def renameJar = renamer.classes(devJar) {
+    mappings(renamer.mixin.generatedMappings)
+    output = layout.buildDirectory.file("tmp/renamedJar/NoLoadingScreen-${project.version}-${loaderName}-${minecraftVersion}.jar")
+}
+
+tasks.named('jar', Jar) {
+    dependsOn renameJar
+    inputs.file(renameJar.flatMap { it.output })
+    from('../../LICENSE') { rename { 'LICENSE_noloadingscreen' } }
+    manifest.attributes('MixinConfigs': 'noloadingscreen.forge.mixins.json,noloadingscreen.compat.mixins.json')
+    doLast {
+        java.nio.file.Files.copy(
+            renameJar.get().output.get().asFile.toPath(),
+            archiveFile.get().asFile.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+        )
+    }
+}
+
+apply from: '../../tests/gradle/verify-artifact.gradle'
+apply from: '../../tests/gradle/verify-forge-saving.gradle'
+
+tasks.matching { it.name == 'runVerifyClient' }.configureEach {
+    dependsOn tasks.named('jar'), tasks.named('testClasses')
+    doFirst {
+        def verifyDir = layout.buildDirectory.dir("client-verification/${project.version}").get().asFile
+        verifyDir.mkdirs()
+    }
+}
+
+tasks.register('verifyClient') {
+    group = 'verification'
+    description = 'Verify strict Mixins, v52 release JAR, and Java 8 runtime inside Forge 1.16.5 CLIENT transformer.'
+    dependsOn 'runVerifyClient'
+}
+check.dependsOn verifyClient
+
+tasks.matching { it.name == 'runGpuSmoke' }.configureEach {
+    dependsOn tasks.named('classes'), tasks.named('smokeClasses')
+    timeout = java.time.Duration.ofMinutes(5)
+    doFirst {
+        def dir = layout.buildDirectory.dir("gpu-smoke/${project.version}").get().asFile
+        dir.mkdirs()
+        def savesDir = new File(dir, 'saves/nls_1165_gpu_smoke')
+        if (savesDir.exists()) savesDir.deleteDir()
+        def logFile = new File(dir, 'logs/latest.log')
+        if (logFile.exists()) logFile.delete()
+        new File(dir, 'options.txt').setText(
+            'pauseOnLostFocus:false\nmaxFps:120\nenableVsync:false\nrenderDistance:4\nlang:zh_cn\n',
+            'UTF-8'
+        )
+    }
+    doLast {
+        def logFile = new File(layout.buildDirectory.dir("gpu-smoke/${project.version}").get().asFile, 'logs/latest.log')
+        if (!logFile.isFile() || !logFile.getText('UTF-8').contains('Forge1165GpuSmokeVerification PASSED')) {
+            throw new GradleException('Real-GPU Java 8 client exited without completing Forge1165GpuSmokeVerification')
+        }
+    }
+}
+
+tasks.register('verifyGpuSmoke') {
+    group = 'verification'
+    description = 'Run isolated real-GPU Java 8 UI and 7-stage immersive world closed-loop smoke verification.'
+    dependsOn 'runGpuSmoke'
+}

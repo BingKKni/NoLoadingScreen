@@ -1,0 +1,134 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap' version '1.17.20'
+}
+
+ext.minecraftVersion = '1.20.1'
+ext.targetJavaVersion = 17
+ext.fabricLoaderVersion = '0.19.3'
+ext.modMenuVersion = '7.2.2'
+ext.fabricResourceModules = ['fabric-resource-loader-v0:0.11.13+1252e76c77']
+ext.mixinConfigSource = '../minecraft-1.20.1/src/main/resources/noloadingscreen.mixins.json'
+ext.sharedExcludes = [
+    '**/core/SkinLookup.java',
+    '**/platform/FrameSurface.java',
+    '**/platform/ProfileLookup.java',
+    '**/mixin/AvatarAccessor.java',
+    '**/mixin/ClientAvatarStateMixin.java',
+    '**/mixin/ClientCommonPacketListenerImplAccessor.java',
+    '**/mixin/ClientCommonPacketListenerImplMixin.java',
+    '**/mixin/LevelExtractorMixin.java',
+    '**/mixin/LevelLoadTrackerMixin.java',
+    '**/mixin/LevelRendererAccessor.java',
+    '**/mixin/PacketDispatchMixin.java',
+    '**/mixin/PacketProcessorMixin.java',
+    '**/mixin/PlayerInfoAccessor.java',
+    '**/mixin/ServerReconfigScreenAccessor.java',
+    '**/mixin/SkinManagerMixin.java'
+]
+ext.sourceLayers = [
+    fileTree('src/main/java'),
+    fileTree('../minecraft-1.20.1/src/main/java'),
+    fileTree('../../src/main/java') {
+        exclude sharedExcludes
+    }
+]
+
+apply from: '../fabric-remap.gradle'
+
+processResources {
+    from(tasks.named('generateFabricMixins'))
+}
+
+tasks.named('verifyReleaseArtifact') {
+    doLast {
+        def artifact = tasks.named('remapJar').get().archiveFile.get().asFile
+        new java.util.zip.ZipFile(artifact).withCloseable { zip ->
+            def bytes = zip.getInputStream(
+                zip.getEntry('io/github/bingkkni/noloadingscreen/core/mixin/MinecraftMixin.class')
+            ).withCloseable { it.bytes }
+            def utf8 = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
+            if (!utf8.contains('net/minecraft/class_')) {
+                throw new GradleException("Mixin targets in ${artifact.name} were not remapped to Intermediary")
+            }
+        }
+    }
+}
+
+sourceSets.test.java.setSrcDirs([
+    '../../tests/platforms/fabric-1.20.1/test/java',
+    '../../tests/platforms/minecraft-1.20.1/test/java'
+])
+sourceSets.test.resources.setSrcDirs([
+    '../../tests/platforms/fabric-1.20.1/test/resources'
+])
+def sharedTests = fileTree('../../tests/shared/test/java') {
+    include '**/PlaceholderMovementTest.java', '**/verification/JoinClassWarmupVerification.java'
+}
+tasks.named('compileTestJava', JavaCompile) {
+    source sharedTests
+}
+
+sourceSets {
+    gpuSmoke {
+        java.setSrcDirs([
+            '../../tests/platforms/fabric-1.20.1/gpuSmoke/java',
+            '../../tests/platforms/minecraft-1.20.1/gpuSmoke/java'
+        ])
+        resources.setSrcDirs([
+            '../../tests/platforms/fabric-1.20.1/gpuSmoke/resources',
+            '../../tests/platforms/minecraft-1.20.1/gpuSmoke/resources'
+        ])
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
+tasks.register('verifyGpuSmoke', JavaExec) {
+    group = 'verification'
+    description = 'Run isolated JDK 17 real-GPU client smoke test verifying window rendering, 2-column settings UI, and 7-stage immersive world loading.'
+    dependsOn classes, gpuSmokeClasses
+    def loomCache = new File(gradle.gradleUserHomeDir, 'caches/fabric-loom/assets')
+    def mcAppDataAssets = new File(System.getenv('APPDATA') ?: gradle.gradleUserHomeDir.absolutePath, '.minecraft/assets')
+    if (!new File(loomCache, 'indexes/5.json').isFile() && !new File(mcAppDataAssets, 'indexes/5.json').isFile()) {
+        dependsOn downloadAssets
+    }
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+    classpath = sourceSets.gpuSmoke.runtimeClasspath
+    mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotClient'
+    maxHeapSize = '2G'
+    timeout = java.time.Duration.ofMinutes(4)
+    workingDir layout.buildDirectory.dir('gpu-smoke')
+    systemProperty 'fabric.development', 'true'
+    systemProperty 'java.awt.headless', 'false'
+    systemProperty 'nls.verify.gpuSmoke', 'true'
+    systemProperty 'nls.mixinConfig', 'noloadingscreen.mixins.json'
+    systemProperty 'fabric.classPathGroups', [sourceSets.main.output, sourceSets.gpuSmoke.output]
+        .collect { it.files.collect { f -> f.absolutePath }.join(File.pathSeparator) }
+        .join(File.pathSeparator + File.pathSeparator)
+    doFirst {
+        workingDir.mkdirs()
+        new File(workingDir, 'options.txt').setText(
+            'pauseOnLostFocus:false\nmaxFps:120\nenableVsync:false\nonboardAccessibility:false\nrenderDistance:6\nsimulationDistance:5\n',
+            'UTF-8'
+        )
+        def log = new File(workingDir, 'logs/latest.log')
+        if (log.exists()) log.delete()
+        def defaultAssets = new File(loomCache, 'indexes/5.json').isFile() ? loomCache : mcAppDataAssets
+        def assetIdx = providers.gradleProperty('assetIndex').getOrElse('5')
+        def assetRoot = providers.gradleProperty('assetsDir').map { file(it) }.getOrElse(defaultAssets)
+        args '--version', minecraftVersion,
+            '--gameDir', workingDir.absolutePath,
+            '--assetsDir', assetRoot.absolutePath,
+            '--assetIndex', assetIdx,
+            '--accessToken', '0',
+            '--username', 'NlsFabric1201Smoke',
+            '--width', '854',
+            '--height', '480'
+    }
+    doLast {
+        def log = new File(workingDir, 'logs/latest.log')
+        if (!log.isFile() || !log.getText('UTF-8').contains('NlsGpuSmokeVerification PASSED')) {
+            throw new GradleException('Fabric 1.20.1 real-GPU client smoke test did not complete all assertions')
+        }
+    }
+}
