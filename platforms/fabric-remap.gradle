@@ -1,0 +1,169 @@
+apply plugin: 'java-library'
+
+ext.loaderName = 'Fabric'
+def rootProperties = new Properties()
+file('../../gradle.properties').withInputStream { rootProperties.load(it) }
+version = providers.gradleProperty('version').getOrElse(rootProperties.getProperty('version'))
+group = rootProperties.getProperty('group')
+
+if (!project.ext.has('fabricLoaderVersion')) ext.fabricLoaderVersion = '0.19.3'
+if (!project.ext.has('sharedExcludes')) ext.sharedExcludes = []
+if (!project.ext.has('compatMixinClasses')) {
+    ext.compatMixinClasses = [
+        'RendererWorldHandoffMixin',
+        'RetainedEntityVisibilityMixin',
+        'RetainedBlockEntityVisibilityMixin'
+    ]
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(targetJavaVersion as int)
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = targetJavaVersion as int
+    options.encoding = 'UTF-8'
+}
+
+tasks.withType(JavaExec).configureEach {
+    systemProperty 'stdout.encoding', 'UTF-8'
+    systemProperty 'stderr.encoding', 'UTF-8'
+}
+
+def selected = [:]
+sourceLayers.each { layer ->
+    layer.visit { entry ->
+        if (!entry.directory) selected.putIfAbsent(entry.relativePath.pathString, entry.file)
+    }
+}
+sourceSets.main.java.setSrcDirs([])
+tasks.named('compileJava', JavaCompile) { source selected.values() }
+tasks.named('sourcesJar', Jar) {
+    selected.each { path, sourceFile ->
+        from(sourceFile) { into path.substring(0, path.lastIndexOf('/')) }
+    }
+}
+
+def generatedMixinsDir = layout.buildDirectory.dir('generated/fabricMixins')
+def generateFabricMixins = tasks.register('generateFabricMixins') {
+    inputs.file(mixinConfigSource)
+    inputs.property('targetJavaVersion', targetJavaVersion)
+    inputs.property('compatMixinClasses', compatMixinClasses)
+    outputs.dir(generatedMixinsDir)
+    doLast {
+        def outDir = generatedMixinsDir.get().asFile
+        outDir.mkdirs()
+
+        def coreConfig = new groovy.json.JsonSlurper().parse(file(mixinConfigSource), 'UTF-8')
+        coreConfig.compatibilityLevel = "JAVA_${targetJavaVersion}"
+        coreConfig.minVersion = '0.8.5'
+        new File(outDir, 'noloadingscreen.mixins.json').setText(
+            groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(coreConfig)) + '\n', 'UTF-8'
+        )
+
+        def compatConfig = [
+            required: true,
+            minVersion: '0.8.5',
+            package: 'io.github.bingkkni.noloadingscreen.compat.mixin',
+            plugin: 'io.github.bingkkni.noloadingscreen.compat.CompatibilityMixinPlugin',
+            compatibilityLevel: "JAVA_${targetJavaVersion}",
+            client: compatMixinClasses,
+            injectors: [defaultRequire: 1]
+        ]
+        new File(outDir, 'noloadingscreen.compat.mixins.json').setText(
+            groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(compatConfig)) + '\n', 'UTF-8'
+        )
+    }
+}
+
+sourceSets.main.resources.srcDir '../../src/main/resources'
+sourceSets.main.resources.srcDir generatedMixinsDir
+sourceSets.main.resources.exclude 'fabric.mod.json', 'noloadingscreen.mixins.json', 'noloadingscreen.compat.mixins.json'
+tasks.named('compileJava') { dependsOn generateFabricMixins }
+tasks.named('processResources') { dependsOn generateFabricMixins }
+tasks.named('sourcesJar') { dependsOn generateFabricMixins }
+
+repositories {
+    maven { url = 'https://maven.terraformersmc.com/releases/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraftVersion}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabricLoaderVersion}"
+    fabricResourceModules.each { module ->
+        include modImplementation("net.fabricmc.fabric-api:${module}")
+    }
+    if (project.ext.has('modMenuVersion') && project.ext.modMenuVersion != null) {
+        modCompileOnly "com.terraformersmc:modmenu:${modMenuVersion}"
+    }
+    compileOnly 'org.jspecify:jspecify:1.0.0'
+}
+
+processResources {
+    def supportedMinecraft = project.findProperty('fabricMinecraftRange') ?: "=${minecraftVersion}"
+    def props = [
+        version: project.version,
+        minecraftVersion: supportedMinecraft,
+        fabricLoaderVersion: fabricLoaderVersion,
+        javaVersion: targetJavaVersion.toString()
+    ]
+    inputs.properties(props)
+    from('../../src/main/resources/fabric.mod.json') {
+        expand props
+    }
+}
+
+def fabricArtifactVersion = "${project.version}-Fabric-${minecraftVersion}"
+jar {
+    archiveBaseName = 'NoLoadingScreen'
+    archiveVersion = fabricArtifactVersion
+    archiveClassifier = 'dev'
+    from('../../LICENSE') { rename { 'LICENSE_noloadingscreen' } }
+}
+
+remapJar {
+    archiveBaseName = 'NoLoadingScreen'
+    archiveVersion = fabricArtifactVersion
+    archiveClassifier = ''
+}
+
+remapSourcesJar {
+    archiveBaseName = 'NoLoadingScreen'
+    archiveVersion = fabricArtifactVersion
+    archiveClassifier = 'sources'
+}
+
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+test { failOnNoDiscoveredTests = false }
+
+def registerClientVerification(String name, String directory) {
+    tasks.register(name, JavaExec) {
+        group = 'verification'
+        dependsOn testClasses
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(targetJavaVersion as int) }
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotClient'
+        systemProperty 'fabric.development', 'true'
+        systemProperty 'java.awt.headless', 'true'
+        systemProperty 'nls.mixinConfig', 'noloadingscreen.mixins.json'
+        systemProperty 'fabric.classPathGroups', [sourceSets.main.output, sourceSets.test.output]
+            .collect { it.files.collect { f -> f.absolutePath }.join(File.pathSeparator) }
+            .join(File.pathSeparator + File.pathSeparator)
+        workingDir layout.buildDirectory.dir(directory)
+        doFirst { workingDir.mkdirs() }
+    }
+}
+
+registerClientVerification('verifyClient', 'client-verification')
+check.dependsOn verifyClient
+
+ext.repositoryRoot = file('../..')
+ext.artifactMetadata = 'fabric.mod.json'
+ext.artifactMixins = 'noloadingscreen.mixins.json'
+ext.releaseJarTaskName = 'remapJar'
+apply from: '../../tests/gradle/verify-artifact.gradle'
+apply from: '../../tests/gradle/resource-gpu.gradle'

@@ -1,0 +1,148 @@
+plugins {
+	id 'net.fabricmc.fabric-loom-remap' version '1.17.20'
+}
+
+ext.minecraftVersion = '1.21.11'
+ext.targetJavaVersion = 21
+ext.fabricLoaderVersion = '0.19.3'
+ext.modMenuVersion = '17.0.1'
+ext.fabricResourceModules = [
+	'fabric-api-base:1.0.5+4ebb5c083e',
+	'fabric-resource-loader-v1:1.0.11+41ac47f03e'
+]
+ext.mixinConfigSource = 'src/main/resources/noloadingscreen.mixins.json'
+
+ext.sourceLayers = [
+	fileTree('src/main/java'),
+	fileTree('../neoforge-1.21.11/src/main/java'),
+	fileTree('../neoforge-common/src/main/java') {
+		exclude '**/NeoForgeBootstrap.java',
+			'**/LoaderServices.java',
+			'**/LoadingScreenRenderMixin.java',
+			'**/SceneFactory.java',
+			'**/RetainedBlockEntityVisibilityMixin.java',
+			'**/GuiRendererRecoveryMixin.java',
+			'**/EntityAccessor.java',
+			'**/PlayerEnvironment.java'
+	},
+	fileTree('../../src/main/java') {
+		exclude '**/platform/FrameSurface.java',
+			'**/mixin/LevelRendererAccessor.java'
+	}
+]
+
+apply from: '../fabric-remap.gradle'
+
+processResources {
+	from(tasks.named('generateFabricMixins'))
+}
+
+tasks.named('verifyReleaseArtifact') {
+	doLast {
+		def artifact = tasks.named('remapJar').get().archiveFile.get().asFile
+		new java.util.zip.ZipFile(artifact).withCloseable { zip ->
+			def bytes = zip.getInputStream(
+				zip.getEntry('io/github/bingkkni/noloadingscreen/core/mixin/LoadingScreenRenderMixin.class')
+			).withCloseable { it.bytes }
+			def utf8 = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
+			if (!utf8.contains('net/minecraft/class_')) {
+				throw new GradleException("Mixin targets in ${artifact.name} were not remapped to Intermediary")
+			}
+		}
+	}
+}
+
+sourceSets.test.java.setSrcDirs([
+	'../../tests/platforms/fabric-modern/test/java',
+	'../../tests/platforms/fabric-1.21.11/test/java'
+])
+sourceSets.test.resources.setSrcDirs([
+	'../../tests/platforms/fabric-modern/test/resources'
+])
+
+def sharedTests = fileTree('../../tests/shared/test/java') {
+	include '**/PlaceholderMovementTest.java',
+		'**/verification/LoadingWorkVerification.java',
+		'**/verification/SkinPreloadVerification.java',
+		'**/verification/JoinClassWarmupVerification.java',
+		'**/verification/RetainedLightQueueVerification.java',
+		'**/verification/SandboxVerification.java'
+}
+def test12111 = fileTree('../../tests/platforms/neoforge-1.21.11/test/java') {
+	include '**/verification/SkinTestTexture.java'
+}
+def neoCommonSectionTests = fileTree('../../tests/platforms/neoforge-common/test/java') {
+	include '**/verification/SectionRoutingVerification.java'
+}
+def modernCommonTests = fileTree('../../tests/platforms/modern-common/test/java') {
+	include '**/verification/ClientVerification.java',
+		'**/verification/OptionalModVerification.java',
+		'**/verification/ReleaseArtifactVerification.java'
+}
+tasks.named('compileTestJava', JavaCompile) {
+	source sharedTests
+	source test12111
+	source neoCommonSectionTests
+	source modernCommonTests
+}
+
+sourceSets {
+	worldSmoke {
+		java.setSrcDirs(['../../tests/shared/worldSmoke/java'])
+		resources.setSrcDirs(['../../tests/shared/worldSmoke/resources'])
+		compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+		runtimeClasspath += sourceSets.main.runtimeClasspath
+	}
+}
+
+tasks.named('compileWorldSmokeJava', JavaCompile) {
+	source '../../tests/platforms/modern-common/test/java/io/github/bingkkni/noloadingscreen/verification/ReleaseArtifactVerification.java'
+}
+
+tasks.register('verifyWorldGpu', JavaExec) {
+	group = 'verification'
+	description = 'Isolated real-GPU smoke test on JDK 21: Options UI, world create/save, and 7-stage immersive reopen.'
+	dependsOn worldSmokeClasses
+	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+	classpath = sourceSets.worldSmoke.runtimeClasspath
+	mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotClient'
+	maxHeapSize = '3G'
+	timeout = java.time.Duration.ofMinutes(5)
+	workingDir layout.buildDirectory.dir('world-gpu-smoke')
+	systemProperty 'fabric.development', 'true'
+	systemProperty 'java.awt.headless', 'false'
+	systemProperty 'nls.verify.worldGpu', 'true'
+	systemProperty 'fabric.classPathGroups', [sourceSets.main.output, sourceSets.worldSmoke.output]
+		.collect { it.files.collect { f -> f.absolutePath }.join(File.pathSeparator) }
+		.join(File.pathSeparator + File.pathSeparator)
+	doFirst {
+		def defaultAssets = new File(gradle.gradleUserHomeDir, 'caches/neoformruntime/assets')
+		def assetsRoot = providers.gradleProperty('assetsDir').map { file(it) }.getOrElse(defaultAssets)
+		def index = providers.gradleProperty('assetIndex').getOrElse('29')
+		if (!new File(assetsRoot, "indexes/${index}.json").isFile()) {
+			throw new GradleException("Missing asset index ${index} under ${assetsRoot}")
+		}
+		workingDir.mkdirs()
+		new File(workingDir, 'options.txt').setText(
+			'pauseOnLostFocus:false\nmaxFps:120\nenableVsync:false\nonboardAccessibility:false\nrenderDistance:6\nsimulationDistance:5\n',
+			'UTF-8'
+		)
+		def log = new File(workingDir, 'logs/latest.log')
+		if (log.exists()) log.delete()
+		args '--version', minecraftVersion,
+			'--gameDir', workingDir.absolutePath,
+			'--assetsDir', assetsRoot.absolutePath,
+			'--assetIndex', index,
+			'--accessToken', '0',
+			'--username', 'NlsWorldSmoke',
+			'--width', '854',
+			'--height', '480'
+	}
+	doLast {
+		def log = new File(workingDir, 'logs/latest.log')
+		def text = log.isFile() ? log.getText('UTF-8') : ''
+		if (!text.contains('WorldImmersiveGpuSmoke PASSED') || !text.contains('[immersive] stages=1:')) {
+			throw new GradleException('Real-GPU world/immersive smoke test did not complete all assertions')
+		}
+	}
+}

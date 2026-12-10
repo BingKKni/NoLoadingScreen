@@ -1,0 +1,304 @@
+plugins {
+	id 'net.neoforged.moddev' version '2.0.147'
+	id 'java-library'
+}
+
+ext.loaderName = 'NeoForge'
+ext.minecraftVersion = '1.21.1'
+ext.targetJavaVersion = 21
+ext.neoForgeVersion = '21.1.268'
+ext.neoForgeVersionRange = '[21.1.1,21.2)'
+ext.neoForgeLoaderRange = '[4,)'
+
+def rootProperties = new Properties()
+file('../../gradle.properties').withInputStream { rootProperties.load(it) }
+version = providers.gradleProperty('version').getOrElse(rootProperties.getProperty('version'))
+group = rootProperties.getProperty('group')
+base.archivesName = 'NoLoadingScreen'
+
+def neoForgeArtifactVersion = "${project.version}-NeoForge-${minecraftVersion}"
+tasks.withType(Jar).configureEach {
+	archiveBaseName = 'NoLoadingScreen'
+	archiveVersion = neoForgeArtifactVersion
+}
+
+java {
+	toolchain.languageVersion = JavaLanguageVersion.of(21)
+	withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 21
+	options.encoding = 'UTF-8'
+}
+
+tasks.withType(JavaExec).configureEach {
+	systemProperty 'stdout.encoding', 'UTF-8'
+	systemProperty 'stderr.encoding', 'UTF-8'
+}
+
+def sourceLayers = [
+	fileTree('src/main/java'),
+	fileTree('../minecraft-1.21.1/src/main/java') {
+		exclude '**/platform/FabricBootstrap.java', '**/compat/ModMenuIntegration.java'
+	},
+	fileTree('../../src/main/java') {
+		exclude '**/platform/FabricBootstrap.java',
+			'**/compat/ModMenuIntegration.java',
+			'**/platform/FrameSurface.java',
+			'**/mixin/AvatarAccessor.java',
+			'**/mixin/ClientAvatarStateMixin.java',
+			'**/mixin/LevelLoadTrackerMixin.java',
+			'**/mixin/LevelRendererAccessor.java',
+			'**/mixin/PacketProcessorMixin.java'
+	}
+]
+
+def selected = [:]
+sourceLayers.each { layer ->
+	layer.visit { entry ->
+		if (!entry.directory) selected.putIfAbsent(entry.relativePath.pathString, entry.file)
+	}
+}
+sourceSets.main.java.setSrcDirs([])
+tasks.named('compileJava', JavaCompile) { source selected.values() }
+tasks.named('sourcesJar', Jar) {
+	selected.each { path, sourceFile ->
+		from(sourceFile) { into path.substring(0, path.lastIndexOf('/')) }
+	}
+}
+
+def generatedMixinsDir = layout.buildDirectory.dir('generated/neoforgeMixins')
+def generateNeoForgeMixins = tasks.register('generateNeoForgeMixins') {
+	def coreSource = file('../minecraft-1.21.1/src/main/resources/noloadingscreen.mixins.json')
+	inputs.file(coreSource)
+	outputs.dir(generatedMixinsDir)
+	doLast {
+		def outDir = generatedMixinsDir.get().asFile
+		outDir.mkdirs()
+
+		def coreConfig = new groovy.json.JsonSlurper().parse(coreSource, 'UTF-8')
+		coreConfig.compatibilityLevel = 'JAVA_21'
+		coreConfig.minVersion = '0.8.5'
+		new File(outDir, 'noloadingscreen.neoforge.mixins.json').setText(
+			groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(coreConfig)) + '\n', 'UTF-8'
+		)
+
+		def compatConfig = [
+			required: true,
+			minVersion: '0.8.5',
+			package: 'io.github.bingkkni.noloadingscreen.compat.mixin',
+			plugin: 'io.github.bingkkni.noloadingscreen.compat.CompatibilityMixinPlugin',
+			compatibilityLevel: 'JAVA_21',
+			client: [
+				'RendererWorldHandoffMixin',
+				'RetainedEntityVisibilityMixin',
+				'RetainedBlockEntityVisibilityMixin'
+			],
+			injectors: [defaultRequire: 1]
+		]
+		new File(outDir, 'noloadingscreen.compat.mixins.json').setText(
+			groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(compatConfig)) + '\n', 'UTF-8'
+		)
+	}
+}
+
+sourceSets.main.resources.srcDirs '../../src/main/resources', '../neoforge-common/src/main/resources'
+sourceSets.main.resources.exclude 'fabric.mod.json',
+	'noloadingscreen.mixins.json',
+	'noloadingscreen.compat.mixins.json',
+	'noloadingscreen.neoforge.mixins.json'
+
+tasks.named('compileJava') { dependsOn generateNeoForgeMixins }
+tasks.named('processResources') {
+	dependsOn generateNeoForgeMixins
+	def metadata = [
+		version: project.version,
+		minecraftVersionRange: "[${minecraftVersion}]",
+		neoForgeVersionRange: neoForgeVersionRange,
+		neoForgeLoaderRange: neoForgeLoaderRange
+	]
+	inputs.properties metadata
+	filesMatching('META-INF/neoforge.mods.toml') { expand metadata }
+	from(generateNeoForgeMixins)
+}
+tasks.named('sourcesJar') {
+	dependsOn generateNeoForgeMixins
+	from(generateNeoForgeMixins)
+}
+
+jar {
+	from('../../LICENSE') { rename { 'LICENSE_noloadingscreen' } }
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	compileOnly 'org.jspecify:jspecify:1.0.0'
+}
+
+sourceSets.test.java.setSrcDirs([
+	'../../tests/platforms/neoforge-1.21.1/test/java',
+	'../../tests/platforms/minecraft-1.21.1/test/java'
+])
+sourceSets.test.resources.setSrcDirs([
+	'../../tests/platforms/neoforge-1.21.1/test/resources'
+])
+
+def sharedTests = fileTree('../../tests/shared/test/java') {
+	include '**/PlaceholderMovementTest.java',
+		'**/verification/JoinClassWarmupVerification.java'
+}
+def modernCommonTests = fileTree('../../tests/platforms/modern-common/test/java') {
+	include '**/verification/OptionalModVerification.java'
+}
+tasks.named('compileTestJava', JavaCompile) {
+	source sharedTests
+	source modernCommonTests
+}
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+test { failOnNoDiscoveredTests = false }
+
+configurations {
+	verificationRuntime {
+		canBeConsumed = false
+		canBeResolved = true
+	}
+}
+
+neoForge {
+	version = neoForgeVersion
+	mods {
+		noloadingscreen {
+			sourceSet sourceSets.main
+		}
+	}
+	runs {
+		client {
+			client()
+		}
+	}
+}
+
+def parseModDevArgs = { File file, boolean skipMainClass ->
+	def lines = file.readLines('UTF-8')
+		.collect { it.trim() }
+		.findAll { !it.isEmpty() && !it.startsWith('#') }
+		.collect { it.replace('\\\\', '\\') }
+	if (skipMainClass && !lines.isEmpty() && lines[0] == 'cpw.mods.bootstraplauncher.BootstrapLauncher') {
+		lines = lines.drop(1)
+	}
+	return lines
+}
+
+def modDevLegacyClasspath = {
+	layout.buildDirectory.file('moddev/clientLegacyClasspath.txt').get().asFile
+		.readLines('UTF-8')
+		.findAll { !it.isBlank() }
+		.collect { file(it.trim()) }
+}
+
+tasks.register('verifyClient', JavaExec) {
+	group = 'verification'
+	description = 'Headless FML 4 CLIENT transformation and behavioral verification on Java 21 via BootstrapLauncher.'
+	dependsOn testClasses, 'prepareClientRun'
+	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+	def clientRunTask = tasks.named('runClient', JavaExec)
+	classpath = sourceSets.main.runtimeClasspath + files(modDevLegacyClasspath)
+	mainClass = 'cpw.mods.bootstraplauncher.BootstrapLauncher'
+	workingDir layout.buildDirectory.dir('client-verification')
+	systemProperty 'java.awt.headless', 'true'
+	systemProperty 'nls.mixinConfig', 'noloadingscreen.neoforge.mixins.json'
+	doFirst {
+		workingDir.mkdirs()
+		def configDir = new File(workingDir, 'config')
+		configDir.mkdirs()
+		new File(configDir, 'fml.toml').setText('earlyWindowControl = false\n', 'UTF-8')
+
+		def moddevDir = layout.buildDirectory.dir('moddev').get().asFile
+		def vmArgs = parseModDevArgs(new File(moddevDir, 'clientRunVmArgs.txt'), false)
+		def programArgs = parseModDevArgs(new File(moddevDir, 'clientRunProgramArgs.txt'), true)
+
+		jvmArgs(vmArgs.findAll { !it.startsWith('-Djava.awt.headless=') })
+		args(programArgs + ['--mixin.config=noloadingscreen.neoforge.verification.mixins.json'])
+
+		def env = new HashMap<>(clientRunTask.get().environment)
+		env['MOD_CLASSES'] = (sourceSets.main.output.files + sourceSets.test.output.files)
+			.findAll { it.exists() }
+			.collect { 'noloadingscreen%%' + it.absolutePath }
+			.join(File.pathSeparator)
+		environment(env)
+	}
+}
+check.dependsOn verifyClient
+
+sourceSets {
+	worldSmoke {
+		java.setSrcDirs(['../../tests/platforms/minecraft-1.21.1/smoke/java'])
+		resources.setSrcDirs(['../../tests/platforms/minecraft-1.21.1/smoke/resources'])
+		resources.exclude 'fabric.mod.json'
+		compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+	}
+}
+
+tasks.register('verifyWorldGpu', JavaExec) {
+	group = 'verification'
+	description = 'Isolated real-GPU smoke test on JDK 21: Options UI, world create/save, and 7-stage immersive reopen.'
+	dependsOn worldSmokeClasses, 'prepareClientRun'
+	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+	def clientRunTask = tasks.named('runClient', JavaExec)
+	classpath = sourceSets.main.runtimeClasspath + files(modDevLegacyClasspath)
+	mainClass = 'cpw.mods.bootstraplauncher.BootstrapLauncher'
+	maxHeapSize = '3G'
+	timeout = java.time.Duration.ofMinutes(5)
+	workingDir layout.buildDirectory.dir('world-gpu-smoke')
+	systemProperty 'java.awt.headless', 'false'
+	systemProperty 'nls.verify.worldGpu', 'true'
+	doFirst {
+		workingDir.mkdirs()
+		def configDir = new File(workingDir, 'config')
+		configDir.mkdirs()
+		new File(configDir, 'fml.toml').setText('earlyWindowControl = false\n', 'UTF-8')
+		new File(workingDir, 'options.txt').setText(
+			'pauseOnLostFocus:false\nmaxFps:120\nenableVsync:false\nonboardAccessibility:false\nrenderDistance:6\nsimulationDistance:5\n',
+			'UTF-8'
+		)
+		def log = new File(workingDir, 'logs/latest.log')
+		if (log.exists()) log.delete()
+
+		def moddevDir = layout.buildDirectory.dir('moddev').get().asFile
+		def vmArgs = parseModDevArgs(new File(moddevDir, 'clientRunVmArgs.txt'), false)
+		def programArgs = parseModDevArgs(new File(moddevDir, 'clientRunProgramArgs.txt'), true)
+
+		jvmArgs(vmArgs.findAll { !it.startsWith('-Djava.awt.headless=') })
+		args(programArgs + [
+			'--accessToken', '0',
+			'--username', 'NlsWorldSmoke',
+			'--width', '854',
+			'--height', '480',
+			'--mixin.config=noloadingscreen.world-smoke.mixins.json'
+		])
+
+		def env = new HashMap<>(clientRunTask.get().environment)
+		env['MOD_CLASSES'] = (sourceSets.main.output.files + sourceSets.worldSmoke.output.files)
+			.findAll { it.exists() }
+			.collect { 'noloadingscreen%%' + it.absolutePath }
+			.join(File.pathSeparator)
+		environment(env)
+	}
+	doLast {
+		def log = new File(workingDir, 'logs/latest.log')
+		def text = log.isFile() ? log.getText('UTF-8') : ''
+		if (!text.contains('WorldImmersiveGpuSmoke PASSED') || !text.contains('[immersive] stages=1:')) {
+			throw new GradleException('NeoForge 1.21.1 real-GPU world/immersive smoke test did not complete all assertions')
+		}
+	}
+}
+
+ext.repositoryRoot = file('../..')
+ext.artifactMetadata = 'META-INF/neoforge.mods.toml'
+ext.artifactMixins = 'noloadingscreen.neoforge.mixins.json'
+apply from: '../../tests/gradle/verify-artifact.gradle'
