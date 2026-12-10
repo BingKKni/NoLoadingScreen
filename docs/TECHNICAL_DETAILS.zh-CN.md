@@ -89,6 +89,8 @@ Forge 26.3 编译基线为 `66.0.0`，NeoForge 26.3 为 `26.3.0.76`。CI 还通�
 2. **飞行权限与姿态锁定**：是否允许飞行严格读取存档 NBT 中的 `abilities.mayfly`（仅当缺失时才按旁观者模式兜底，不直接推断创造模式可飞），并读取 `abilities.flying` 保留浮空状态；加载期间通过 `PlaceholderControls.setFlightToggleLocked(true)` 锁定飞行姿态切换（屏蔽双击空格起飞／落水或取消飞行）；出生区块挂载后按原版速度允许提前行走、疾跑、潜行与跳跃并限制在已挂载区块内（骑乘、睡眠或生命值 `<= 0` 时退回仅允许转头）。
 3. **原地晋升与无缝动作交接**：当本地服务器发来登录包并校验元数据一致后，`WorldPreload.tryBeginPromotion` 原地分离预加载的 `ClientLevel` / `ClientWorld`（`PromotableClientLevel` / `PromotableClientWorld`），不重建渲染引擎或已编译区块网格。`PlayerListMixin` 在登录包发出前调用 `WorldPreload.applyServerSync`，将预加载期间的坐标、视角、疾跑、潜行、着地与速度同步至集成服务端 `ServerPlayer`（受 `MAX_PRELOAD_TRAVEL_DIST` 与世界边界约束）；客户端登录及初始传送／属性包到达时，除非检测到第三方模组在入服时主动传送了玩家，否则不回拉坐标与视角并保留疾跑与速度，同时正常应用服务端属性与药水效果。
 
+1.18.2–1.20.1 合成场景在挂载前初始化区块缓存中心，并使用占位时钟插值第一人称手部动画。保留场景的挖掘通过离线连接复用原版游戏模式接口；本地方块变更是临时操作，不会写回存档。旧版 Forge 图标使用根目录文件名，以兼容模组列表的资源接口。
+
 ### 调度与连续性
 
 `LoadingWork` 按帧预算处理包队列与客户端任务，保留原版同步等待。`TransferHud`／`TitleAnimation` 延续聊天和标题；皮肤／披风适配在交接时保留本地外观。保留世界的输入及资源清理使用有作用域的绑定和异常安全退出。
