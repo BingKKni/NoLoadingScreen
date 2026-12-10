@@ -379,6 +379,7 @@ public final class PlaceholderWorld {
 			chunkRadius, simDistance, hardcore, isFlat, isDebug, biomeZoomSeed, seaLevel, environment
 		);
 		level = scene.level();
+		level.getChunkSource().updateViewCenter(Mth.floor(pos.x) >> 4, Mth.floor(pos.z) >> 4);
 		ClientPacketListener listener = scene.listener();
 		placeholderConnection.retire(listener);
 		gameMode = new MultiPlayerGameMode(minecraft, listener);

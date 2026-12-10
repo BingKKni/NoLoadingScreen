@@ -20,6 +20,11 @@ public abstract class GameRendererMixin {
 		if (!NoLoadingScreen.shouldKeepEnginesForAdoption()) original.call(camera);
 	}
 
+	@ModifyVariable(method = "renderItemInHand", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+	private float nls$interpolatePlaceholderHands(final float partialTick) {
+		return PlaceholderWorld.localPartialTick(partialTick);
+	}
+
 	@ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
 	private float nls$preparePlaceholderCamera(final float partialTick) {
 		NoLoadingScreen.beforePlayerRender();
