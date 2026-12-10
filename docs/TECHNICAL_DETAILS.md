@@ -32,10 +32,13 @@ Prefix release filenames with `NoLoadingScreen-1.3-`. Minecraft 1.21.11 and earl
 Launch Gradle with **JDK 25** and install each target's minimum JDK for toolchain discovery. CI installs the runtime JDK separately from the Gradle JDK. A higher Java version running Gradle is not evidence of minimum-runtime acceptance.
 
 ```bash
+./gradlew buildAll       # Assemble all 18 release targets into build/dist
 ./gradlew build check
 ./gradlew -p platforms/fabric-1.20.1 build check
 ./gradlew -p platforms/forge-1.16.5 build check
 ```
+
+Every release packaging task also copies its final JAR to the repository's `build/dist/`, keeping `build/libs/` unchanged. Only playable JARs are collected, not sources, development, or test archives. `buildAll` assembles all targets without running tests; individual `build` commands still build only their selected target. Existing files from other versions are retained until root `clean`.
 
 `check` runs loader-specific client transformation/behavior checks and release metadata/isolation validation. Modern Java 25 targets use `verifyModernArtifact`; legacy targets use `verifyReleaseArtifact`. These checks do not replace GPU or real-server scenarios.
 

@@ -32,10 +32,13 @@
 使用 **JDK 25 启动 Gradle**，并安装各目标最低 JDK，供工具链发现。CI 分别安装运行 JDK 与 Gradle JDK。以高版本 Java 启动 Gradle不代表最低运行 Java 验收通过。
 
 ```bash
+./gradlew buildAll       # 编译全部 18 个正式目标，汇总至 build/dist
 ./gradlew build check
 ./gradlew -p platforms/fabric-1.20.1 build check
 ./gradlew -p platforms/forge-1.16.5 build check
 ```
+
+每个正式打包任务还会将最终 JAR 复制至仓库根目录的 `build/dist/`，保留原有 `build/libs/` 输出；仅收集可直接安装的正式包，不包含源码、开发或测试包。`buildAll` 编译全部目标但不运行测试，单独执行 `build` 仍只构建所选目标。其他版本的既有文件会保留，根目录 `clean` 会清空汇总目录。
 
 `check` 包含加载器对应的客户端转换／行为检查及产物元数据、隔离校验。现代 Java 25 目标使用 `verifyModernArtifact`，旧版目标使用 `verifyReleaseArtifact`。这些检查不能替代 GPU 或真实服务器场景。
 

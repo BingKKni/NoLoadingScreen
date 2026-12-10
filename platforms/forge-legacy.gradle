@@ -359,6 +359,7 @@ ext.artifactMetadata = 'META-INF/mods.toml'
 ext.artifactMixins = 'noloadingscreen.forge.mixins.json'
 ext.expectedRefmap = 'noloadingscreen.refmap.json'
 ext.releaseJarTaskName = 'releaseJar'
+apply from: '../../gradle/distribution.gradle'
 apply from: '../../tests/gradle/verify-artifact.gradle'
 
 apply from: '../../tests/gradle/verify-forge-legacy-artifact.gradle'

@@ -165,5 +165,6 @@ ext.repositoryRoot = file('../..')
 ext.artifactMetadata = 'fabric.mod.json'
 ext.artifactMixins = 'noloadingscreen.mixins.json'
 ext.releaseJarTaskName = 'remapJar'
+apply from: '../../gradle/distribution.gradle'
 apply from: '../../tests/gradle/verify-artifact.gradle'
 apply from: '../../tests/gradle/resource-gpu.gradle'

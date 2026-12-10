@@ -1,0 +1,25 @@
+// These are independent Gradle builds; patch-family aliases share one release JAR.
+def targets = [
+    'fabric-1.20.1', 'fabric-1.21.1', 'fabric-1.21.11', 'fabric-26.1', 'fabric-26.3',
+    'neoforge-1.21.1', 'neoforge-1.21.11', 'neoforge-26.1', 'neoforge-26.2', 'neoforge-26.3',
+    'forge-1.16.5', 'forge-1.18.2', 'forge-1.19.2', 'forge-1.20.1',
+    'forge-26.1', 'forge-26.2', 'forge-26.3'
+]
+def windows = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('win')
+def wrapper = file(windows ? 'gradlew.bat' : 'gradlew').absolutePath
+
+def platformBuilds = targets.collect { target ->
+    tasks.register('assembleDist' + target.split('[.-]').collect { it.capitalize() }.join(''), Exec) {
+        group = 'build'
+        description = "Assemble and collect the ${target} release JAR."
+        workingDir repositoryRoot
+        def arguments = ['-p', "platforms/${target}", 'assemble', '--max-workers=2', "-Pversion=${project.version}"]
+        commandLine((windows ? ['cmd', '/c', wrapper] : ['sh', wrapper]) + arguments)
+    }
+}
+
+tasks.register('buildAll') {
+    group = 'build'
+    description = 'Assemble all 18 release targets into build/dist (without running verification suites).'
+    dependsOn tasks.named('assemble'), platformBuilds
+}

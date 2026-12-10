@@ -302,6 +302,7 @@ tasks.register('verifyWorldGpu', JavaExec) {
 }
 
 ext.repositoryRoot = file('../..')
+apply from: '../../gradle/distribution.gradle'
 ext.artifactMetadata = 'META-INF/neoforge.mods.toml'
 ext.artifactMixins = 'noloadingscreen.neoforge.mixins.json'
 apply from: '../../tests/gradle/verify-artifact.gradle'

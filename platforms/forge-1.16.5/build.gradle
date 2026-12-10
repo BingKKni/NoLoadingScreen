@@ -238,6 +238,7 @@ tasks.named('jar', Jar) {
 }
 
 apply from: '../../tests/gradle/verify-artifact.gradle'
+apply from: '../../gradle/distribution.gradle'
 apply from: '../../tests/gradle/verify-forge-saving.gradle'
 
 tasks.matching { it.name == 'runVerifyClient' }.configureEach {

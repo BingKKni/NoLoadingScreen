@@ -201,6 +201,7 @@ sourceSets.main.resources.exclude 'fabric.mod.json', 'noloadingscreen.mixins.jso
 repositories { mavenCentral() }
 dependencies { compileOnly 'org.jspecify:jspecify:1.0.0' }
 ext.repositoryRoot = file('../..')
+apply from: '../../gradle/distribution.gradle'
 ext.loaderName = 'NeoForge'
 ext.artifactMixins = 'noloadingscreen.neoforge.mixins.json'
 ext.repairSmokeLayers = [file('../../tests/platforms/neoforge-common/repairSmoke/java'), file('../../tests/shared/repairSmoke/java')]

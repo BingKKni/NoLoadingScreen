@@ -69,6 +69,7 @@ ext.repositoryRoot = file('../..')
 ext.artifactMetadata = [Fabric: 'fabric.mod.json', NeoForge: 'META-INF/neoforge.mods.toml', Forge: 'META-INF/mods.toml'][loaderName]
 ext.artifactMixins = [Fabric: 'noloadingscreen.mixins.json', NeoForge: 'noloadingscreen.neoforge.mixins.json', Forge: 'noloadingscreen.forge.mixins.json'][loaderName]
 apply from: '../../tests/gradle/verify-modern-artifact.gradle'
+apply from: '../../gradle/distribution.gradle'
 def apiRepairSmokeRoot = apiFamilyName == null ? null : file("../../tests/platforms/${apiFamilyName}/repairSmoke/java")
 ext.repairSmokeLayers = (apiRepairSmokeRoot != null ? [apiRepairSmokeRoot] : []) + [file('../../tests/shared/repairSmoke/java')]
 apply from: '../../tests/gradle/repair-gpu.gradle'

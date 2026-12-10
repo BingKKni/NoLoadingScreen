@@ -80,3 +80,5 @@ apply from: 'tests/gradle/first-join-gpu.gradle'
 apply from: 'tests/gradle/resource-gpu.gradle'
 
 apply from: 'tests/gradle/world-gpu.gradle'
+apply from: 'gradle/distribution.gradle'
+apply from: 'gradle/build-all.gradle'

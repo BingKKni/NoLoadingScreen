@@ -1,0 +1,22 @@
+// Copy only the loader's final distributable; keep all original outputs intact.
+def releaseTask = tasks.named(project.findProperty('releaseJarTaskName') ?: 'jar')
+def releaseFile = releaseTask.flatMap { it.archiveFile }
+def distDirectory = new File(repositoryRoot, 'build/dist')
+def distFile = releaseFile.map { new File(distDirectory, it.asFile.name) }
+
+def collectDist = tasks.register('collectDist') {
+    group = 'build'
+    description = 'Copy this target\'s release JAR to the shared build/dist directory.'
+    dependsOn releaseTask
+    inputs.file(releaseFile)
+    outputs.file(distFile)
+    onlyIf { releaseTask.get().state.failure == null && releaseFile.get().asFile.isFile() }
+    doLast {
+        java.nio.file.Files.createDirectories(distDirectory.toPath())
+        java.nio.file.Files.copy(
+            releaseFile.get().asFile.toPath(), distFile.get().toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+        )
+    }
+}
+releaseTask.configure { finalizedBy collectDist }
