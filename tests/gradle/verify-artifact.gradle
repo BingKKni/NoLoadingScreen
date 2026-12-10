@@ -7,6 +7,7 @@ tasks.register('verifyReleaseArtifact') {
     doLast {
         def artifact = project.findProperty('verificationArtifact') ?: tasks.named(artifactTaskName).get().archiveFile.get().asFile
         def iconPath = 'assets/noloadingscreen/icon.png'
+        def metadataIconPath = project.findProperty('artifactIcon') ?: iconPath
         def sourceIcon = new File(repositoryRoot, 'src/main/resources/' + iconPath)
         int expectedMajor = [8: 52, 17: 61, 21: 65, 25: 69][targetJavaVersion as int]
         if (expectedMajor == 0) throw new GradleException("Unsupported targetJavaVersion: ${targetJavaVersion}")
@@ -26,7 +27,7 @@ tasks.register('verifyReleaseArtifact') {
             def image = javax.imageio.ImageIO.read(new ByteArrayInputStream(readBytes(iconPath)))
             if (image == null || image.width < 1 || image.height < 1) throw new GradleException('Invalid PNG icon')
             def metadata = new String(readBytes(artifactMetadata), java.nio.charset.StandardCharsets.UTF_8)
-            if (!metadata.contains(iconPath) || !metadata.contains(project.version.toString()) || metadata.contains('${')) {
+            if (!metadata.contains(metadataIconPath) || !metadata.contains(project.version.toString()) || metadata.contains('${')) {
                 throw new GradleException('Metadata has a missing icon/version or unexpanded placeholder')
             }
             if (artifactMetadata == 'fabric.mod.json') {
@@ -40,6 +41,13 @@ tasks.register('verifyReleaseArtifact') {
             }
             if (artifactMetadata == 'META-INF/mods.toml') {
                 if (zip.getEntry('pack.mcmeta') == null) throw new GradleException('Forge resource-pack metadata missing')
+                def logo = (metadata =~ /logoFile\s*=\s*"([^"]+)"/)
+                if (!logo.find() || logo.group(1) != metadataIconPath || zip.getEntry(metadataIconPath) == null)
+                    throw new GradleException('Forge logo metadata or resource missing')
+                if (project.ext.has('artifactIcon') && (metadataIconPath.contains('/') || metadataIconPath.contains('\\')))
+                    throw new GradleException('Legacy Forge logo must be a root filename')
+                if (!Arrays.equals(readBytes(metadataIconPath), sourceIcon.bytes))
+                    throw new GradleException('Forge logo differs from shared artwork')
             }
             def forbidden = zip.entries().findAll { entry ->
                 entry.name.contains('/verification/') || entry.name.contains('/smoke/') || entry.name.contains('/launch/') ||

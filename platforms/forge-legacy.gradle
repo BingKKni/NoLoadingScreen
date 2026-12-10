@@ -1,6 +1,7 @@
 apply plugin: 'java-library'
 
 ext.loaderName = 'Forge'
+ext.artifactIcon = 'icon.png'
 def rootProperties = new Properties()
 file('../../gradle.properties').withInputStream { rootProperties.load(it) }
 version = providers.gradleProperty('version').getOrElse(rootProperties.getProperty('version'))
@@ -235,6 +236,7 @@ dependencies {
 }
 
 processResources {
+    from('../../src/main/resources/assets/noloadingscreen/icon.png')
     def major = forgeVersion.tokenize('.')[0].toInteger()
     def metadata = [
         version: project.version,

@@ -11,6 +11,7 @@ tasks.named('shadowJar') { enabled = false }
 ext.minecraftVersion = '1.16.5'
 ext.forgeVersion = '36.2.34'
 ext.loaderName = 'Forge'
+ext.artifactIcon = 'icon.png'
 ext.repositoryRoot = file('../..')
 ext.targetJavaVersion = 8
 ext.expectedRefmap = 'noloadingscreen.refmap.json'
@@ -184,6 +185,7 @@ dependencies {
 apply from: '../../gradle/forge-pack-resources.gradle'
 
 processResources {
+    from('../../src/main/resources/assets/noloadingscreen/icon.png')
     def metadata = [
         version: project.version,
         minecraftVersionRange: '[1.16.5,1.17)',
