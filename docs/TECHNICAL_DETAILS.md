@@ -62,7 +62,7 @@ The configuration contains eight booleans:
 | `enabled` | `true` | Master switch |
 | `loadingOverlay` | `false` | Loading status only |
 | `loadWorld` | `true` | Singleplayer entry |
-| `immersiveMode` | `false` | Singleplayer staged arrival; also requires `loadWorld` |
+| `preloadMode` | `true` | Singleplayer Anvil chunk preloading and motion handoff; also requires `loadWorld` (migrates legacy `immersiveMode` key) |
 | `loadNewDimension` | `true` | Singleplayer dimension changes |
 | `saveWorld` | `true` | Singleplayer save retention |
 | `joinServer` | `false` | Initial multiplayer connection |
@@ -78,22 +78,13 @@ Loading entry captures all eight settings, including disabled entries. Boot, log
 
 Initial multiplayer hiding is opt-in. The placeholder is fresh, while the real connection keeps authentication, configuration, resource-pack prompts, cancellation, and failure handling. Retired placeholder listeners are offline; no Fabric API private networking slot is restored by reflection.
 
-### Immersive loading contract
+### Preload mode and in-place promotion
 
-The intended preparation order is black placeholder → clouds → celestial sky → spawn-biome sky color → far chunks → near terrain → decorations/entities/particles. Static sky geometry may already exist from client startup; stage 3 binds the sky without rebuilding those buffers or inserting a timed animation.
+Across all 18 targets (`26.3` down to `1.16.5` Forge), `preloadMode` replaces the legacy staged arrival pipeline with a three-stage pipelined preload and in-place world promotion architecture:
 
-Chunk payload admission, near air shells retaining real biomes, pre-compilation decoration extraction, and ordered packet replay implement the stages. Restoring decorations dirties only affected local sections. Late authoritative positions reclassify pending chunks; already-admitted real terrain is retained instead of being discarded and rebuilt. Movement remains gated until the actual spawn and terrain are ready; protocol control acknowledgements keep vanilla semantics.
-
-Stage labels, frame counts, dirty-section counts, or a successful final screenshot alone do **not** prove ordering or absence of duplicate mesh work. Acceptance must observe preparation/upload events, attachment timing, and outgoing packets throughout the connection lifetime.
-
-The test-only JVMTI observer in `tests/meshMeasurement` counts actual compiler entry/return and reviewed upload/installation points without rewriting renderer classfiles or changing third-party fields. Four Minecraft 1.21.1 / Java 21.0.10 runs used the same saved world, view distance 2, settings, and final camera:
-
-| Renderer | Normal compiles | Immersive compiles | Normal uploads/installations | Immersive uploads/installations |
-|---|---:|---:|---:|---:|
-| Vanilla | 127 | 146 | 120 | 131 |
-| Sodium 0.6.13 | 19 | 20 | 36 | 38 |
-
-All measured compiles completed; cancellation and exception counts were zero. Each run passed a separate block-edit positive control. This sample shows **increased** local work, not an optimization or a stable overhead percentage. It did not show an approximately doubled aggregate workload, but lacks per-section identities and cannot categorically rule out duplicate work for individual sections. Vanilla counts completed section-layer uploads; Sodium counts post-upload nonempty section/pass vertex installations. Neither counts GPU-fence completion. JVMTI perturbs scheduling, and the normal mode's provisional activation camera differed from immersive mode; all preactivation work remained counted. No FPS or broader-matrix conclusion follows.
+1. **Read-only Anvil prefetch & decode**: `WorldPreload.begin` resolves the saved player state (`Pos`, `Rotation`, `Dimension`, `playerGameType`, `abilities.mayfly`/`abilities.flying`, and movement eligibility) and prefetches compressed `.mca`/`.mcc` payloads in spawn-first spiral order via `AnvilRegionReader` (closing `FileChannel` handles immediately). Once the target dimension and registries are available, background workers decode sections/heightmaps/light layers and pre-build chunk packets in `WorldPreloadPlatform`, while `WorldPreload.pump` mounts bounded batches per frame and flushes lighting once per batch.
+2. **Flight & input policy**: Flight capability comes strictly from saved NBT (`abilities.mayfly`, falling back to `SPECTATOR` only when missing — never blindly from Creative mode), while `abilities.flying` preserves mid-air state. `PlaceholderControls.setFlightToggleLocked(true)` prevents double-tap Space flight toggling until the real server finishes loading; once the spawn chunk mounts, normal walking, sprinting, sneaking, and jumping run at vanilla speed within mounted chunks (staying look-only if `RootVehicle`, `SleepingX`, or `Health <= 0`).
+3. **In-place promotion & seamless motion handoff**: When the integrated server connects (`ClientboundLoginPacket` metadata parity confirmed), `WorldPreload.tryBeginPromotion` detaches the preloaded `ClientLevel` / `ClientWorld` without tearing down renderer state or chunk meshes (`PromotableClientLevel` / `PromotableClientWorld`). Before outgoing login packets flush, `PlayerListMixin` invokes `WorldPreload.applyServerSync`, writing moved position, look, sprint, crouch, ground state, and velocity onto `ServerPlayer` (clamped inside `MAX_PRELOAD_TRAVEL_DIST` and world border). After login and across initial `handleMovePlayer` / `ClientboundUpdateAttributesPacket`, `WorldPreload` preserves moved position, pose, and sprint continuity unless a third-party mod relocated the player on join, while allowing real server attributes and effects to apply cleanly.
 
 ### Scheduling and continuity
 
@@ -114,15 +105,16 @@ GPU entry points:
 - Fabric 1.20.1 and Forge 1.16.5–1.20.1: `verifyGpuSmoke`.
 - Root Fabric cold entry: `verifyFirstJoinGpu -PassetsDir=/assets -PassetIndex=<index>`.
 - Every Fabric target: `verifyResourceGpu -PassetsDir=/assets -PassetIndex=<index>` renders both settings languages without the full Fabric API bundle. Release JARs embed the target's official resource-loader module and its API-base dependency where needed.
-- Batched Fabric 1.21.1 edge lifecycle: `tests/run_edge_gpu.py` (void world, slow incoming data, authoritative spawn shift, active-immersive cancel + reopen, server failure + reopen, and resource-preparation cancel + reopen).
 - Real dual-backend proxy transfer lifecycle: `tests/serverAcceptance` (Velocity `3.4.0-SNAPSHOT` + two dedicated Fabric Minecraft servers for `A -> B -> A` toggles, kick, cancel, and reconnect).
 
 Use the target's existing assets arguments where required. GPU checks use isolated saves. The retained Forge production runner is `tests/platforms/forge-legacy/production/run_prod_matrix.py`; it currently requires local launch manifests and dependencies in `build/prod-forge-compat`. Its captured-packet TCP fixture is not a dedicated Minecraft server or a full backend proxy, so its results must be described as scoped protocol tests.
 
 ### 1.3 acceptance summary
 
+The Preload Mode rollout has 18/18 build/check and 18/18 world-GPU smoke results (17 GPU results retained from the preceding parallel run; Forge 1.16.5 rebuilt and rerun). The Java 8 smoke additionally requires mounted saved terrain and actual movement before promotion. Forge 1.16.5 releases temporary placeholder bindings before boot teardown and centers its chunk cache at the saved position; the final run mounted 81 chunks before promotion. The multiplayer, third-party, and standalone-resource results below are previously recorded coverage, not rerun by this smoke continuation.
+
 - **Full 18-target build & headless matrix**: all 18 Gradle targets pass `build check` on their respective minimum runtimes (Java 8 for Forge 1.16.5, Java 17 for 1.18.2–1.20.1, Java 21 for 1.21.1–1.21.11, Java 25 for 26.1–26.3), including Mixin transformation, behavior checks, and release metadata/bytecode/isolation verification.
-- **Immersive staging & edge lifecycles**: the shared Java 8 queue passes 149 regression assertions; Fabric 1.21.1 batched GPU edge acceptance passes all 6 scenarios (`void`, `slow`, `spawn-shift`, `cancel-active`, `failure-reentry`, and `cancel-preparing`) on Java 21 with 16/16 channel closures and zero NLS fallbacks; Forge 1.16.5 passes native Java 8 GPU smoke (2-column 8-toggle settings, 7-stage immersive arrival, retained saving, and reentry) plus exceptional save-cleanup fault injection in development and SRG production artifacts.
+- **Preload Mode & in-place promotion**: shared Java 8 primitives (`AnvilRegionReader`, `PreloadMotionState`, locked `PlaceholderControls`) and versioned `WorldPreloadPlatform` adapters execute across all targets; GPU smoke suites exercise settings rendering, world create/save, Preload Mode reopen with early look/sprint/jump and locked flight toggle, in-place promotion, and zero snap-back or NLS fallback.
 - **Multiplayer & proxy transfers**: NeoForge 1.21.1 and 1.21.11 pass dedicated-server and real Velocity dual-backend `A -> B -> A` transfer suites (with `loadNewWorld` on/off, kick, cancellation, reconnect, and zero placeholder-phase movement packets); Fabric 1.20.1, 1.21.1, and 1.21.11 pass dedicated-server mandatory lifecycles; all three 26.3 loaders pass integrated-server single-movement-per-tick regression.
 - **Compatibility & resources**: all 32 legacy third-party compatibility cohorts across Fabric, NeoForge, and Forge pass on their minimum JVMs without NLS fallback (including BadOptimizations retained saving on a 21-mod Fabric 1.20.1 stack and deterministic cursor-callback verification on Forge 1.20.1); all six Fabric targets pass standalone English/Chinese settings GPU rendering without an external Fabric API bundle.
 - **Recorded scope boundaries**: shaderpack rendering correctness was not exercised (no shaderpack selected), Dynamic FPS compatibility runs kept the mod enabled with an isolated background FPS override, and Forge legacy multiplayer checks use a captured-packet TCP fixture rather than a full proxy.

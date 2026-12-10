@@ -28,7 +28,7 @@ NoLoadingScreen is a **client-only** mod for Fabric, NeoForge, and Forge. It hid
 - **Smooth Singleplayer Transitions**: Enter worlds, travel to the Nether or End, and save & quit without getting interrupted by loading panels—just watch the world load around you.
 - **Seamless Multiplayer Server Hopping**: When switching sub-servers or dimensions, the world you just left stays on screen until the new one is ready. Chat history, on-screen titles, and bottom bar messages carry over smoothly instead of cutting off.
 - **Choose Your Transitions**: Separate switches control world entry, dimension changes, saving, first server joins, and multiplayer world changes. First server joins keep vanilla's screen by default.
-- **Optional Immersive Mode**: Let the clouds, sky, distant terrain, nearby terrain, and decorations arrive in stages when opening a singleplayer world. This mode is off by default.
+- **Preload Mode (On by Default)**: Preloads nearby singleplayer chunks while your world starts up so you can look around, walk, sprint, and jump right away—and keeps your movement, look direction, and running state once loading finishes.
 
 ## Installation
 
@@ -69,13 +69,13 @@ You can tweak settings anytime in-game with `/nls` (also `/noloadingscreen` or `
 | Enable Mod | On | Master switch for all loading scenarios |
 | Loading Overlay | Off | Shows loading status text and singleplayer progress without enabling a loading scenario |
 | Load World | On | Hides the singleplayer world loading screen |
-| Immersive Mode | Off | Stages singleplayer world arrival; requires Load World |
+| Preload Mode | On | Preloads nearby singleplayer chunks before startup finishes so you can look and move right away; requires Load World |
 | Load New Dimension | On | Hides loading screens when changing singleplayer dimensions |
 | Save World | On | Keeps the current singleplayer world visible until saving finishes |
 | Join Server | Off | Hides loading screens on the first multiplayer connection |
 | Load New World | On | Retains the old view during multiplayer dimension and backend server changes |
 
-The options are grouped into master, singleplayer, and multiplayer settings. Existing configurations keep their previous defaults. An active transition finishes with its original settings; changes apply to the next transition. Immersive Mode changes how the world loads and can interact with other utility mods; enable it with care.
+The options are grouped into master, singleplayer, and multiplayer settings. An active transition finishes with its original settings; changes apply to the next transition. Preload Mode changes how singleplayer worlds load; if you experience mod conflicts, you can disable it without turning off Load World.
 
 ## Compatibility
 
