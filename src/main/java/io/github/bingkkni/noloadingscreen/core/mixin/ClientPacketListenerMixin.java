@@ -7,23 +7,34 @@ import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.JoinPhase;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderVisuals;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
 import io.github.bingkkni.noloadingscreen.core.SettingsCommand;
 import io.github.bingkkni.noloadingscreen.core.TransferHud;
+import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.extract.LevelExtractor;
+import net.minecraft.core.Holder;
 import net.minecraft.network.PacketListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
+import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.dimension.DimensionType;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -33,10 +44,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Coordinates play-protocol transitions, transfer HUD continuity, and outgoing message guards. */
 @Mixin(ClientPacketListener.class)
-public abstract class ClientPacketListenerMixin {
+public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 	@Shadow private ClientLevel level;
 	@Shadow private int serverChunkRadius;
 	@Shadow public abstract boolean hasClientLoaded();
+
+	@Override
+	public void nls$bindLevel(final ClientLevel level) {
+		this.level = level;
+	}
 
 	@WrapOperation(
 		method = "<init>(Lnet/minecraft/client/Minecraft;Lnet/minecraft/network/Connection;Lnet/minecraft/client/multiplayer/CommonListenerCookie;)V",
@@ -54,6 +70,35 @@ public abstract class ClientPacketListenerMixin {
 	@WrapOperation(
 		method = "handleLogin",
 		at = @At(
+			value = "NEW",
+			target = "(Lnet/minecraft/client/multiplayer/ClientPacketListener;Lnet/minecraft/client/multiplayer/ClientLevel$ClientLevelData;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/core/Holder;IILnet/minecraft/client/renderer/extract/LevelExtractor;ZJI)Lnet/minecraft/client/multiplayer/ClientLevel;"
+		)
+	)
+	private ClientLevel nls$reusePromotedLevel(
+		final ClientPacketListener listener,
+		final ClientLevel.ClientLevelData levelData,
+		final ResourceKey<Level> dimension,
+		final Holder<DimensionType> dimensionType,
+		final int chunkRadius,
+		final int simulationDistance,
+		final LevelExtractor levelExtractor,
+		final boolean isDebug,
+		final long biomeZoomSeed,
+		final int seaLevel,
+		final Operation<ClientLevel> original
+	) {
+		if (WorldPreload.hasPendingPromotion()) {
+			return WorldPreload.consumePromotedLevel(listener, levelData, chunkRadius, simulationDistance);
+		}
+		return original.call(
+			listener, levelData, dimension, dimensionType, chunkRadius, simulationDistance,
+			levelExtractor, isDebug, biomeZoomSeed, seaLevel
+		);
+	}
+
+	@WrapOperation(
+		method = "handleLogin",
+		at = @At(
 			value = "INVOKE",
 			target = "Lnet/minecraft/client/Minecraft;setLevel(Lnet/minecraft/client/multiplayer/ClientLevel;)V"
 		)
@@ -62,9 +107,28 @@ public abstract class ClientPacketListenerMixin {
 		final Minecraft minecraft, final ClientLevel incoming, final Operation<Void> original
 	) {
 		if (NoLoadingScreen.acceleratesLoading()) {
-			minecraft.options.setServerRenderDistance(this.serverChunkRadius);
+			int radius = WorldPreload.isPromotingLevel(incoming)
+				? Math.max(this.serverChunkRadius, minecraft.options.renderDistance().get())
+				: this.serverChunkRadius;
+			minecraft.options.setServerRenderDistance(radius);
 		}
 		original.call(minecraft, incoming);
+	}
+
+	@WrapOperation(
+		method = "handleLogin",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/Options;setServerRenderDistance(I)V"
+		)
+	)
+	private void nls$keepPromotedRenderDistance(
+		final Options options, final int radius, final Operation<Void> original
+	) {
+		int effective = WorldPreload.isPromotingLevel(this.level)
+			? Math.max(radius, options.renderDistance().get())
+			: radius;
+		original.call(options, effective);
 	}
 
 	@Inject(
@@ -131,11 +195,25 @@ public abstract class ClientPacketListenerMixin {
 
 	@WrapMethod(method = "handleLogin")
 	private void nls$measureLogin(final ClientboundLoginPacket packet, final Operation<Void> original) {
-		long timing = Minecraft.getInstance().isSameThread() ? LoadingWork.startTiming() : 0L;
+		Minecraft minecraft = Minecraft.getInstance();
+		boolean onClientThread = minecraft != null && minecraft.isSameThread();
+		long timing = onClientThread ? LoadingWork.startTiming() : 0L;
 		try {
 			original.call(packet);
+			if (onClientThread && this.level != null) {
+				WorldPreload.SyncedClientView synced = WorldPreload.consumeSyncedClientView();
+				if (synced != null && minecraft.player != null) {
+					minecraft.player.snapTo(synced.pos().x, synced.pos().y, synced.pos().z, synced.yRot(), synced.xRot());
+					minecraft.player.setOldPosAndRot();
+					PlaceholderVisuals.resetView(minecraft.player);
+				}
+				WorldPreload.seedRealLevel(minecraft, (ClientPacketListener) (Object) this, this.level, this.serverChunkRadius);
+			}
 		} finally {
 			LoadingWork.endTiming(LoadingWork.Stage.LOGIN, timing);
+			if (onClientThread) {
+				WorldPreload.finishPromotion();
+			}
 		}
 	}
 
@@ -148,7 +226,7 @@ public abstract class ClientPacketListenerMixin {
 		)
 	)
 	private void nls$loginStarting(final ClientboundLoginPacket packet, final CallbackInfo ci) {
-		NoLoadingScreen.onLoginStart();
+		NoLoadingScreen.onLoginStart(packet);
 	}
 
 	@Inject(
@@ -194,6 +272,22 @@ public abstract class ClientPacketListenerMixin {
 		final LocalPlayer player, final ClientLevel level, final LevelLoadingScreen.Reason reason, final CallbackInfo ci
 	) {
 		NoLoadingScreen.onWaitingForNewLevel();
+	}
+
+	@Inject(method = "handleLevelChunkWithLight", at = @At("RETURN"))
+	private void nls$markAuthoritativeChunk(
+		final ClientboundLevelChunkWithLightPacket packet, final CallbackInfo ci
+	) {
+		if (!WorldPreload.isInjectingPacket()) {
+			WorldPreload.onAuthoritativeChunk(packet.getX(), packet.getZ());
+		}
+	}
+
+	@Inject(method = "handleForgetLevelChunk", at = @At("RETURN"))
+	private void nls$clearUnloadedSeed(
+		final ClientboundForgetLevelChunkPacket packet, final CallbackInfo ci
+	) {
+		WorldPreload.onAuthoritativeChunk(packet.pos().x(), packet.pos().z());
 	}
 
 	@Inject(

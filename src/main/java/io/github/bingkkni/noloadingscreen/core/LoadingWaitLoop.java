@@ -56,6 +56,7 @@ public final class LoadingWaitLoop {
 			WaitFrame.pollEvents(minecraft);
 			if (minecraft.getWindow().shouldClose()) minecraft.stop();
 			NoLoadingScreen.tryResourcePlaceholder();
+			WorldPreload.pump(minecraft);
 			long now = ClientRuntime.millis();
 			int ticks = Math.min(10, WaitFrame.advance(clock, now));
 			try {

@@ -9,6 +9,7 @@
 		"ClientCommonPacketListenerImplMixin",
 		"ClientPacketListenerMixin",
 		"ClientLevelMixin",
+		"PlayerListMixin",
 		"ChatScreenMixin",
 		"CommandSuggestionsMixin",
 		"KeyboardHandlerMixin",
@@ -45,6 +46,7 @@
 		"ConnectScreenAccessor",
 		"PendingConnectionAccessor",
 		"LevelChunkMixin",
+		"LevelAccessor",
 		"ImmersiveSkyMixin",
 		"ImmersiveMovementMixin"
 	],

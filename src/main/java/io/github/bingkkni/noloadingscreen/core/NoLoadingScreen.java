@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
+import com.mojang.serialization.Dynamic;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingHud;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingPauseScreen;
 import io.github.bingkkni.noloadingscreen.core.mixin.ConnectScreenAccessor;
@@ -36,8 +37,12 @@ import net.minecraft.network.PacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.configuration.ClientConfigurationPacketListener;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.login.ClientLoginPacketListener;
+import net.minecraft.server.WorldStem;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.storage.LevelStorageSource;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -157,6 +162,13 @@ public final class NoLoadingScreen {
 	// --- Singleplayer resource preparation & integrated server boot ---
 
 	public static void onPreparingResources() {
+		onPreparingResources(null, null);
+	}
+
+	public static void onPreparingResources(
+		final LevelStorageSource.@Nullable LevelStorageAccess access,
+		final @Nullable Dynamic<?> levelDataTag
+	) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.level != null) return;
 		NoLoadingScreenConfig.beginTransition();
@@ -167,9 +179,10 @@ public final class NoLoadingScreen {
 		resourcePlaceholderAttempted = false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
 		ImmersiveLoading.reset();
+		WorldPreload.reset();
 		if (!config.singleplayerLoadWorld()) return;
 		if (config.singleplayerImmersive()) {
-			ImmersiveLoading.beginSession();
+			WorldPreload.begin(access, levelDataTag);
 		}
 		enterPhase(JoinPhase.PREPARING_RESOURCES);
 		tryResourcePlaceholder();
@@ -197,6 +210,9 @@ public final class NoLoadingScreen {
 	public static void tryResourcePlaceholder() {
 		if (preparingResources() && !resourcePlaceholderAttempted && PlaceholderRegistries.ready() != null) {
 			resourcePlaceholderAttempted = true;
+			if (WorldPreload.hasTarget()) {
+				return;
+			}
 			RegistryAccess.Frozen registries = PlaceholderRegistries.ready();
 			if (registries != null) {
 				PlaceholderWorld.synthesise(registries, null, null, null, new Vec3(0.5, 80.0, 0.5), 0.0F, 0.0F, true);
@@ -205,6 +221,18 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onSingleplayerLoadStart(final RegistryAccess.Frozen registries, final LevelLoadingScreen screen) {
+		onSingleplayerLoadStart(registries, null, screen);
+	}
+
+	public static void onSingleplayerLoadStartWithStem(final WorldStem stem, final LevelLoadingScreen screen) {
+		onSingleplayerLoadStart(stem.registries().compositeAccess(), stem, screen);
+	}
+
+	private static void onSingleplayerLoadStart(
+		final RegistryAccess.Frozen registries,
+		final @Nullable WorldStem stem,
+		final LevelLoadingScreen screen
+	) {
 		NoLoadingScreenConfig.continueTransition();
 		activeScenario = LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
 		resourcePreparation = false;
@@ -212,19 +240,25 @@ public final class NoLoadingScreen {
 		resourceScreen = null;
 		resourcePlaceholderAttempted = false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
+		ImmersiveLoading.reset();
 		if (!config.singleplayerLoadWorld()) {
-			ImmersiveLoading.reset();
+			WorldPreload.reset();
 			return;
 		}
-		if (config.singleplayerImmersive() && !ImmersiveLoading.active()) {
-			ImmersiveLoading.beginSession();
-		} else if (!config.singleplayerImmersive()) {
-			ImmersiveLoading.reset();
+		if (!config.singleplayerImmersive()) {
+			WorldPreload.reset();
 		}
 		enterPhase(JoinPhase.SERVER_BOOT);
 		overlayTracker = LoadingHud.trackerOf(screen);
 		levelReadySeen = false;
 		LoadingHud.resetSmoothing();
+		if (config.singleplayerImmersive() && WorldPreload.hasTarget() && stem != null) {
+			PlaceholderWorld.uninstall();
+			if (WorldPreload.tryInstallFromWorldStem(stem)) {
+				markTimeline("Promotable preload world installed");
+				return;
+			}
+		}
 		if (PlaceholderWorld.active()) {
 			markTimeline("Early placeholder retained");
 			return;
@@ -362,6 +396,10 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onLoginStart() {
+		onLoginStart(null);
+	}
+
+	public static void onLoginStart(final @Nullable ClientboundLoginPacket packet) {
 		NoLoadingScreenConfig.continueTransition();
 		resourcePreparation = false;
 		preparationCancelled = false;
@@ -388,7 +426,11 @@ public final class NoLoadingScreen {
 		resourcePlaceholderAttempted = false;
 		releaseSuppressedConfigScreen(false);
 		outgoing = null;
+		if (local && packet != null && WorldPreload.tryBeginPromotion(packet)) {
+			return;
+		}
 		PlaceholderWorld.captureCape();
+		WorldPreload.prepareHandoff();
 		PlaceholderWorld.uninstall();
 	}
 
@@ -396,6 +438,7 @@ public final class NoLoadingScreen {
 		NoLoadingScreenConfig.beginTransition();
 		Minecraft minecraft = Minecraft.getInstance();
 		ImmersiveLoading.reset();
+		WorldPreload.reset();
 		if (isLocalGame(minecraft)) {
 			activeScenario = dimensionChanged
 				? LoadingScenario.SINGLEPLAYER_NEW_DIMENSION
@@ -438,6 +481,7 @@ public final class NoLoadingScreen {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft != null) clearMirroredLoginConnection(minecraft);
 		ImmersiveLoading.reset();
+		WorldPreload.reset();
 		TransferHud.disconnect();
 		CapeContinuity.clear();
 		LocalSkinContinuity.clear();
@@ -513,6 +557,7 @@ public final class NoLoadingScreen {
 
 	public static void onPlaceholderFailed() {
 		ImmersiveLoading.reset();
+		WorldPreload.reset();
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.level != null
 			|| (ClientUi.screen(minecraft) != null && !(ClientUi.screen(minecraft) instanceof LoadingPauseScreen))) {
@@ -546,6 +591,7 @@ public final class NoLoadingScreen {
 		tryResourcePlaceholder();
 		tryConnectPlaceholder();
 		tickSuppressedConnect(minecraft);
+		WorldPreload.pump(minecraft);
 		ImmersiveLoading.tick();
 		completeJoinWhenReady();
 		ServerReconfigScreen screen = suppressedConfigScreen;
@@ -896,7 +942,11 @@ public final class NoLoadingScreen {
 	public static boolean shouldDrawOverlay() {
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
 		if (!config.enabled || !config.loadingOverlay) return false;
-		return PlaceholderWorld.active() || ImmersiveLoading.active() || overlayTracker() != null;
+		return PlaceholderWorld.active()
+			|| ImmersiveLoading.active()
+			|| WorldPreload.active()
+			|| preparingResources()
+			|| overlayTracker() != null;
 	}
 
 	private static void clearOverlay() {
@@ -946,7 +996,8 @@ public final class NoLoadingScreen {
 			clearHold();
 			return false;
 		}
-		if (LevelAccess.hasChunk(level, holdPos)) {
+		ChunkPos holdChunk = new ChunkPos(Mth.floor(holdPos.x) >> 4, Mth.floor(holdPos.z) >> 4);
+		if (LevelAccess.hasChunk(level, holdPos) && !WorldPreload.isUnverifiedSeed(holdChunk)) {
 			clearHold();
 			markTimeline("Player chunk received; normal physics resumed");
 			return false;
@@ -1027,6 +1078,6 @@ public final class NoLoadingScreen {
 
 	private static boolean hasPlayerChunk(final ClientLevel level, final LocalPlayer player) {
 		ChunkPos chunkPos = player.chunkPosition();
-		return LevelAccess.hasChunk(level, chunkPos);
+		return LevelAccess.hasChunk(level, chunkPos) && !WorldPreload.isUnverifiedSeed(chunkPos);
 	}
 }
