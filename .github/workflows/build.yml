@@ -24,7 +24,7 @@ jobs:
       GRADLE_OPTS: '-Dorg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64'
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 9
       matrix:
         include:
           - target: fabric-1.21.11
@@ -130,6 +130,32 @@ jobs:
 
       - name: make gradle wrapper executable
         run: chmod +x ./gradlew
+
+      - name: configure maven central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat <<'EOF' > "$HOME/.gradle/init.d/maven-central-mirror.gradle"
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2'
+          def redirect = { RepositoryHandler repos ->
+              repos.all { ArtifactRepository repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def url = repo.url?.toString()
+                      if (url != null && url.startsWith('https://repo.maven.apache.org/maven2')) {
+                          repo.setUrl(mirror)
+                      }
+                  }
+              }
+          }
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories.maven { url = mirror }
+              redirect(settings.pluginManagement.repositories)
+              redirect(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects { project ->
+              redirect(project.buildscript.repositories)
+              redirect(project.repositories)
+          }
+          EOF
 
       - name: build
         env:
