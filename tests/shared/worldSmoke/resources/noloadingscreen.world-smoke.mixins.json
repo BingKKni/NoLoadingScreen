@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "WorldSmokeFrameMixin",
+    "LoadingPauseSmokeMixin",
     "WorldSaveMixin",
     "WorldStagesMixin",
     "WorldConnectionTraceMixin"

@@ -298,6 +298,7 @@ public final class WorldImmersiveGpuSmoke {
 	}
 
 	private static void finish(final Minecraft client) {
+		LoadingPauseSmoke.verifyComplete();
 		stage = Stage.DONE;
 		releaseMovementKeys(client);
 		NoLoadingScreenConfig.get().preloadMode = false;

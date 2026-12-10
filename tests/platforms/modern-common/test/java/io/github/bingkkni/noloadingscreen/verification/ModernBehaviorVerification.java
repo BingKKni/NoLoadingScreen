@@ -1,6 +1,9 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import io.github.bingkkni.noloadingscreen.core.JoinPhase;
+import io.github.bingkkni.noloadingscreen.core.LoadingScenario;
+import io.github.bingkkni.noloadingscreen.core.ScreenTransitions;
 import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
@@ -28,6 +31,7 @@ import net.minecraft.client.Options;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -72,6 +76,7 @@ public final class ModernBehaviorVerification {
             set(GameRenderer.class, client.gameRenderer, "mainCamera", new Camera());
             set(PlaceholderRegistries.class, null, "loading", CompletableFuture.completedFuture(null));
             NoLoadingScreen.onDisconnected();
+            verifyLoadingPauseGuard(client, config);
             verifyConfigurationOwner(client);
             verifyReadyGate(client, config);
             verifyBindings(client);
@@ -82,6 +87,32 @@ public final class ModernBehaviorVerification {
         }
         System.out.println("ModernBehaviorVerification: " + assertions
             + " assertions passed (configuration ownership, vanilla readiness, scoped fields, real HUD timer, disconnect boundaries)");
+    }
+
+    private static void verifyLoadingPauseGuard(Minecraft client, NoLoadingScreenConfig config) throws Exception {
+        Screen localMenu = allocate(LoadingPauseScreen.class);
+        Screen vanillaMenu = allocate(PauseScreen.class);
+        mount(client, localMenu);
+        set(NoLoadingScreen.class, null, "activeScenario", LoadingScenario.SINGLEPLAYER_LOAD_WORLD);
+        for (JoinPhase phase : new JoinPhase[] {JoinPhase.SERVER_BOOT, JoinPhase.WAITING_WORLD, JoinPhase.RECEIVING_CHUNKS}) {
+            set(NoLoadingScreen.class, null, "phase", phase);
+            check(!PlaceholderWorld.active() && NoLoadingScreen.isLoading(), "Handoff remains loading without a placeholder");
+            check(NoLoadingScreen.openLoadingPauseScreen(), "Escape stays guarded throughout " + phase);
+            ScreenTransitions.setScreen(vanillaMenu, args -> { throw new AssertionError("Vanilla pause menu escaped during " + phase); });
+            check(ClientUi.screen(client) == localMenu, "Direct vanilla menu request retains the safe loading menu");
+        }
+        set(NoLoadingScreen.class, null, "phase", JoinPhase.NONE);
+        check(!NoLoadingScreen.openLoadingPauseScreen(), "Ready gameplay restores the vanilla pause menu");
+        AtomicInteger calls = new AtomicInteger();
+        ScreenTransitions.setScreen(vanillaMenu, args -> { calls.incrementAndGet(); return null; });
+        check(calls.get() == 1, "Ready gameplay forwards vanilla menu requests unchanged");
+        config.enabled = false;
+        set(NoLoadingScreen.class, null, "phase", JoinPhase.RECEIVING_CHUNKS);
+        check(!NoLoadingScreen.openLoadingPauseScreen(), "Disabled acceleration does not intercept vanilla loading");
+        config.enabled = true;
+        set(NoLoadingScreen.class, null, "phase", JoinPhase.NONE);
+        set(NoLoadingScreen.class, null, "activeScenario", LoadingScenario.NONE);
+        mount(client, null);
     }
 
     private static void verifyConfigurationOwner(Minecraft client) throws Exception {

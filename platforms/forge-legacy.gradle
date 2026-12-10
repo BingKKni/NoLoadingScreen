@@ -175,6 +175,8 @@ configurations {
 }
 tasks.named('compileGpuSmokeJava', JavaCompile) {
     source selectFiles(gpuSmokeRoots)
+    source file('../../tests/shared/worldSmoke/java/io/github/bingkkni/noloadingscreen/smoke/LoadingPauseSmoke.java')
+    source file('../../tests/shared/worldSmoke/java/io/github/bingkkni/noloadingscreen/smoke/mixin/LoadingPauseSmokeMixin.java')
 }
 
 def verifyWorkDir = layout.buildDirectory.dir("client-verification/${project.version}")

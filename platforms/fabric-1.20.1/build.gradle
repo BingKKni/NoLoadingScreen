@@ -83,6 +83,11 @@ sourceSets {
     }
 }
 
+tasks.named('compileGpuSmokeJava', JavaCompile) {
+    source file('../../tests/shared/worldSmoke/java/io/github/bingkkni/noloadingscreen/smoke/LoadingPauseSmoke.java')
+    source file('../../tests/shared/worldSmoke/java/io/github/bingkkni/noloadingscreen/smoke/mixin/LoadingPauseSmokeMixin.java')
+}
+
 tasks.register('verifyGpuSmoke', JavaExec) {
     group = 'verification'
     description = 'Run isolated JDK 17 real-GPU client smoke test verifying window rendering, 2-column settings UI, and Preload Mode world loading.'

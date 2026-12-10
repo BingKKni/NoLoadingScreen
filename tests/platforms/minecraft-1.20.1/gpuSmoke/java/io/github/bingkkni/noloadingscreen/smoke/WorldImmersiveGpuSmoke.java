@@ -275,6 +275,9 @@ public final class WorldImmersiveGpuSmoke {
 	}
 
 	private static void finish(final Minecraft client) {
+		LoadingPauseSmoke.verifyComplete();
+		// Discard marker notifications before the fixture's final teardown.
+		client.getToasts().clear();
 		stage = Stage.DONE;
 		releaseMovementKeys(client);
 		NoLoadingScreenConfig.get().preloadMode = false;
