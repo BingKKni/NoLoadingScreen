@@ -3,13 +3,11 @@ package io.github.bingkkni.noloadingscreen.smoke;
 import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
-import io.github.bingkkni.noloadingscreen.core.PlaceholderInteraction;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientReadiness;
-import io.github.bingkkni.noloadingscreen.core.platform.PlaceholderMining;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
@@ -22,7 +20,6 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldPreset;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.TextComponent;
 import net.minecraft.network.chat.TranslatableComponent;
@@ -30,7 +27,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.ItemStack;
@@ -40,10 +36,7 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.WorldGenSettings;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.gui.ModListScreen;
 import net.minecraftforge.client.gui.widget.ModListWidget;
 
@@ -81,6 +74,7 @@ public final class WorldImmersiveGpuSmoke {
 	private static float savedYRot;
 	private static int preloadPulseTick;
 	private static boolean testedSavingInteraction;
+	private static boolean testedMouseCallbacks;
 	private static boolean sawPreloadedChunk;
 
 	private WorldImmersiveGpuSmoke() {}
@@ -89,7 +83,9 @@ public final class WorldImmersiveGpuSmoke {
 		if (PlaceholderWorld.active()) {
 			sawPlaceholderDuringCreate = true;
 		}
-		if (SavingWorldView.visible() && !testedSavingInteraction) verifySavingInteraction(client);
+		if (SavingWorldView.visible() && !testedSavingInteraction) {
+			testedSavingInteraction = RetainedSceneSmoke.verifySavingInteraction(client, anvilPos);
+		}
 		if (stage == Stage.JOIN && PlaceholderWorld.bind()) {
 			try {
 				client.player.turn(2.0, 0.5);
@@ -98,6 +94,7 @@ public final class WorldImmersiveGpuSmoke {
 			}
 		}
 		if (stage == Stage.VERIFY_PRELOAD) {
+			if (!testedMouseCallbacks) testedMouseCallbacks = MouseCallbackSmoke.verify(client);
 			observePreload(client);
 		}
 		if (stage == Stage.JOIN || stage == Stage.VERIFY_PRELOAD) {
@@ -188,15 +185,7 @@ public final class WorldImmersiveGpuSmoke {
 					server.execute(() -> {
 						ServerPlayer player = server.getPlayerList().getPlayer(id);
 						ServerLevel serverLevel = player.getLevel();
-						serverLevel.getChunk(32, -32);
-						int height = serverLevel.getHeight(Heightmap.Types.MOTION_BLOCKING, 512, -512);
-						player.teleportTo(512.5, height, -511.5);
-						BlockPos base = player.blockPosition();
-						for (int x = 1; x <= 4; x++) {
-							for (int y = 0; y <= 2; y++) {
-								serverLevel.setBlockAndUpdate(base.east(x).above(y), Blocks.AIR.defaultBlockState());
-							}
-						}
+						BlockPos base = RetainedSceneSmoke.prepareOffOriginPlayer(serverLevel, player);
 						serverLevel.setBlockAndUpdate(base.east(2).below(), Blocks.STONE.defaultBlockState());
 						serverLevel.setBlockAndUpdate(base.east(3).below(), Blocks.GRASS_BLOCK.defaultBlockState());
 						serverLevel.setBlockAndUpdate(base.east(4).below(), Blocks.GRASS_BLOCK.defaultBlockState());
@@ -265,6 +254,7 @@ public final class WorldImmersiveGpuSmoke {
 					if (!sawPreloadSession || !sawPromotedSession) {
 						throw new AssertionError("Preload reopen did not activate preload/promotion: preloaded=" + sawPreloadSession + " promoted=" + sawPromotedSession);
 					}
+					if (!testedMouseCallbacks) throw new AssertionError("Unbound mouse callbacks were not exercised");
 					if (!sawPreloadedChunk || !sawPreloadMove || !appliedPreloadInput) {
 						throw new AssertionError("Preload must mount terrain and accept movement away from the origin");
 					}
@@ -304,57 +294,6 @@ public final class WorldImmersiveGpuSmoke {
 			}
 		} finally {
 			nested = false;
-		}
-	}
-
-	private static void verifySavingInteraction(final Minecraft client) {
-		if (anvilPos == null || !PlaceholderWorld.bind()) return;
-		try {
-			if (!client.level.getBlockState(anvilPos).is(Blocks.ANVIL)) {
-				throw new AssertionError("Saving scene lost the retained mining target");
-			}
-			Vec3 aim = Vec3.atCenterOf(anvilPos).subtract(client.player.getEyePosition());
-			client.player.setYRot((float) Math.toDegrees(Math.atan2(-aim.x, aim.z)));
-			client.player.setXRot((float) -Math.toDegrees(Math.atan2(aim.y, Math.hypot(aim.x, aim.z))));
-			client.player.setOldPosAndRot();
-			PlaceholderInteraction.swing(client.player);
-			if (!client.level.getBlockState(anvilPos).isAir()) {
-				throw new AssertionError("Saving scene did not allow local block destruction: hit="
-					+ ((BlockHitResult) client.player.pick(client.gameMode.getPickRange(), 1.0F, false)).getBlockPos() + " target=" + anvilPos
-					+ " pos=" + client.player.position() + " hand=" + client.player.getMainHandItem() + " mode=" + client.gameMode.getPlayerMode()
-					+ " connection=" + client.player.connection.getConnection().getClass().getName());
-			}
-			client.player.getInventory().selected = 0;
-			client.player.getInventory().setItem(0, new ItemStack(Items.STONE, 8));
-			PlaceholderInteraction.placeBlock(client.player, InteractionHand.MAIN_HAND,
-				new BlockHitResult(Vec3.atBottomCenterOf(anvilPos), Direction.UP, anvilPos.below(), false));
-			if (!client.level.getBlockState(anvilPos).is(Blocks.STONE)) {
-				throw new AssertionError("Saving scene did not allow local block placement: hand=" + client.player.getMainHandItem()
-					+ " base=" + client.level.getBlockState(anvilPos.below()) + " player=" + client.player.position()
-					+ " target=" + anvilPos + " mayBuild=" + client.player.getAbilities().mayBuild);
-			}
-			client.gameMode.setLocalMode(GameType.SURVIVAL);
-			client.player.getInventory().setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
-			PlaceholderInteraction.swing(client.player);
-			if (client.level.getBlockState(anvilPos).isAir()) {
-				throw new AssertionError("Survival mining bypassed vanilla block hardness");
-			}
-			client.options.keyAttack.setDown(true);
-			try {
-				for (int tick = 0; tick < 40 && !client.level.getBlockState(anvilPos).isAir(); tick++) {
-					PlaceholderMining.tick();
-				}
-			} finally {
-				client.options.keyAttack.setDown(false);
-				PlaceholderMining.tick();
-			}
-			if (!client.level.getBlockState(anvilPos).isAir()) {
-				throw new AssertionError("Held survival mining did not complete");
-			}
-			testedSavingInteraction = true;
-			NoLoadingScreen.LOGGER.info("[world-gpu] Saving scene creative mining, survival mining, and placement passed");
-		} finally {
-			PlaceholderWorld.unbind();
 		}
 	}
 

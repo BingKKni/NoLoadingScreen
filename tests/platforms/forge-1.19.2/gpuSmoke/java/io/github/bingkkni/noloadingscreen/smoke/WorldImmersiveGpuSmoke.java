@@ -4,6 +4,7 @@ import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientReadiness;
@@ -36,7 +37,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.WorldGenSettings;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 
-/** Isolated real-GPU client smoke test on JDK 17 (Forge 1.19.2): 2-column settings UI, world create/save, and Preload Mode reopen. */
+/** Real-GPU Java 17 coverage for Forge 1.19.2 input, hands, offline mining, and off-origin preload. */
 public final class WorldImmersiveGpuSmoke {
 	private enum Stage {
 		BOOT,
@@ -68,6 +69,10 @@ public final class WorldImmersiveGpuSmoke {
 	private static double savedZ;
 	private static float savedYRot;
 	private static int preloadPulseTick;
+	private static boolean testedSavingInteraction;
+	private static boolean testedMouseCallbacks;
+	private static boolean sawPreloadedChunk;
+	private static long entityDeadlineNs;
 
 	private WorldImmersiveGpuSmoke() {}
 
@@ -75,7 +80,18 @@ public final class WorldImmersiveGpuSmoke {
 		if (PlaceholderWorld.active()) {
 			sawPlaceholderDuringCreate = true;
 		}
+		if (SavingWorldView.visible() && !testedSavingInteraction) {
+			testedSavingInteraction = RetainedSceneSmoke.verifySavingInteraction(client, anvilPos);
+		}
+		if (stage == Stage.JOIN && PlaceholderWorld.bind()) {
+			try {
+				client.player.turn(2.0, 0.5);
+			} finally {
+				PlaceholderWorld.unbind();
+			}
+		}
 		if (stage == Stage.VERIFY_PRELOAD) {
+			if (!testedMouseCallbacks) testedMouseCallbacks = MouseCallbackSmoke.verify(client);
 			observePreload(client);
 		}
 		if (stage == Stage.JOIN || stage == Stage.VERIFY_PRELOAD) {
@@ -120,7 +136,8 @@ public final class WorldImmersiveGpuSmoke {
 					NoLoadingScreenConfig.get().enabled = true;
 					NoLoadingScreenConfig.get().loadWorld = true;
 					NoLoadingScreenConfig.get().saveWorld = true;
-					NoLoadingScreenConfig.get().preloadMode = false;
+					NoLoadingScreenConfig.get().preloadMode = new NoLoadingScreenConfig().preloadMode;
+					if (!NoLoadingScreenConfig.get().preloadMode) throw new AssertionError("Preload must be enabled by default");
 
 					folder = "nls_1192_gpu_smoke_" + System.currentTimeMillis();
 					RegistryAccess.Frozen registries = RegistryAccess.BUILTIN.get();
@@ -153,7 +170,7 @@ public final class WorldImmersiveGpuSmoke {
 					server.execute(() -> {
 						ServerPlayer player = server.getPlayerList().getPlayer(id);
 						ServerLevel serverLevel = player.getLevel();
-						BlockPos base = player.blockPosition();
+						BlockPos base = RetainedSceneSmoke.prepareOffOriginPlayer(serverLevel, player);
 						serverLevel.setBlockAndUpdate(base.east(2).below(), Blocks.STONE.defaultBlockState());
 						serverLevel.setBlockAndUpdate(base.east(3).below(), Blocks.GRASS_BLOCK.defaultBlockState());
 						serverLevel.setBlockAndUpdate(base.east(4).below(), Blocks.GRASS_BLOCK.defaultBlockState());
@@ -166,7 +183,7 @@ public final class WorldImmersiveGpuSmoke {
 						ArmorStand marker = new ArmorStand(serverLevel, base.getX() + 2.5, base.getY(), base.getZ() + 2.5);
 						marker.setNoGravity(true);
 						marker.setCustomName(Component.literal("NlsPreloadMarker"));
-						serverLevel.addFreshEntity(marker);
+						if (!serverLevel.addFreshEntity(marker)) throw new AssertionError("Could not add saved entity marker");
 						player.getInventory().selected = 0;
 						player.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 7));
 						player.setHealth(13.0F);
@@ -175,9 +192,15 @@ public final class WorldImmersiveGpuSmoke {
 					stage = Stage.SYNC;
 				}
 				case SYNC -> {
+					if (now - startNs > 45_000_000_000L) {
+						throw new AssertionError("Marker sync timed out: pos=" + client.player.position()
+							+ " item=" + client.player.getInventory().getItem(0)
+							+ " target=" + (anvilPos == null ? "missing" : client.level.getBlockState(anvilPos)));
+					}
 					if (!markerApplied.get()
-						|| client.player.getHealth() != 13.0F
-						|| client.player.getInventory().getItem(0).getCount() != 7) {
+						|| client.player.getInventory().getItem(0).getCount() != 7
+						|| anvilPos == null || !client.level.getBlockState(anvilPos).is(Blocks.ANVIL)
+						|| !hasNamedMarker(client)) {
 						return;
 					}
 					savedX = client.player.getX();
@@ -190,11 +213,11 @@ public final class WorldImmersiveGpuSmoke {
 					if (!Files.isRegularFile(Path.of("saves", folder, "level.dat"))) {
 						throw new AssertionError("World was not saved to isolated saves directory");
 					}
+					if (!testedSavingInteraction) throw new AssertionError("Saving interaction was not exercised");
 					stage = Stage.REOPEN_PRELOAD;
 				}
 				case REOPEN_PRELOAD -> {
 					if (client.level != null || !(client.screen instanceof TitleScreen)) return;
-					NoLoadingScreenConfig.get().preloadMode = true;
 					sawPreloadSession = false;
 					sawPromotedSession = false;
 					appliedPreloadInput = false;
@@ -217,6 +240,14 @@ public final class WorldImmersiveGpuSmoke {
 					if (!sawPreloadSession || !sawPromotedSession) {
 						throw new AssertionError("Preload reopen did not activate preload/promotion: preloaded=" + sawPreloadSession + " promoted=" + sawPromotedSession);
 					}
+					if (!testedMouseCallbacks) throw new AssertionError("Unbound mouse callbacks were not exercised");
+					if (!sawPreloadedChunk || !sawPreloadMove || !appliedPreloadInput) {
+						throw new AssertionError("Off-origin preload failed: chunk=" + sawPreloadedChunk
+							+ " moved=" + sawPreloadMove + " input=" + appliedPreloadInput);
+					}
+					if (PlaceholderHandsSmoke.frames == 0 || PlaceholderHandsSmoke.fractionalFrames == 0) {
+						throw new AssertionError("First-person hands never used fractional placeholder time");
+					}
 					float yawDelta = Math.abs(Mth.wrapDegrees(client.player.getYRot() - (savedYRot + 35.0F)));
 					if (appliedPreloadInput && yawDelta > 10.0F) {
 						throw new AssertionError("Preload look direction snapped back; got " + client.player.getYRot());
@@ -233,17 +264,12 @@ public final class WorldImmersiveGpuSmoke {
 					if (!client.level.getBlockState(flowerPos).is(Blocks.POPPY)) {
 						throw new AssertionError("Saved Poppy missing after preload");
 					}
-					boolean sawNamedEntity = false;
-					for (Entity entity : client.level.entitiesForRendering()) {
-						if (entity.getCustomName() != null && "NlsPreloadMarker".equals(entity.getCustomName().getString())) {
-							sawNamedEntity = true;
-							break;
-						}
-					}
-					if (!sawNamedEntity) {
+					if (!hasNamedMarker(client)) {
+						if (entityDeadlineNs == 0L) entityDeadlineNs = now + 10_000_000_000L;
+						if (now < entityDeadlineNs) return;
 						throw new AssertionError("Saved entity custom-name metadata lost during preload handoff");
 					}
-					NoLoadingScreen.LOGGER.info("[world-gpu] 1.19.2 preload verified (moved={}, yawDelta={})", Boolean.valueOf(sawPreloadMove), Float.valueOf(yawDelta));
+					NoLoadingScreen.LOGGER.info("[world-gpu] 1.19.2 preload verified (moved={}, yawDelta={}, handFrames={})", Boolean.valueOf(sawPreloadMove), Float.valueOf(yawDelta), Integer.valueOf(PlaceholderHandsSmoke.frames));
 					finish(client);
 				}
 				default -> throw new AssertionError(stage);
@@ -251,6 +277,13 @@ public final class WorldImmersiveGpuSmoke {
 		} finally {
 			nested = false;
 		}
+	}
+
+	private static boolean hasNamedMarker(final Minecraft client) {
+		for (Entity entity : client.level.entitiesForRendering()) {
+			if (entity.getCustomName() != null && "NlsPreloadMarker".equals(entity.getCustomName().getString())) return true;
+		}
+		return false;
 	}
 
 	private static void observePreload(final Minecraft client) {
@@ -268,6 +301,7 @@ public final class WorldImmersiveGpuSmoke {
 					client.options.keyUp.setDown(true);
 					client.options.keySprint.setDown(true);
 					boolean pulseJump = (preloadPulseTick++ % 2) == 0;
+					if (client.level.hasChunk(Mth.floor(savedX) >> 4, Mth.floor(savedZ) >> 4)) sawPreloadedChunk = true;
 					client.options.keyJump.setDown(pulseJump);
 					if (client.player.getAbilities().flying != savedFlying) {
 						throw new AssertionError("Flight stance changed during preload");
