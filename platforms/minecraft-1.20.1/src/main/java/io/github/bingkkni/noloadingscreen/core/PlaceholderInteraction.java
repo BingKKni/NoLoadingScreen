@@ -2,6 +2,7 @@ package io.github.bingkkni.noloadingscreen.core;
 
 import io.github.bingkkni.noloadingscreen.core.platform.InventoryAccess;
 import io.github.bingkkni.noloadingscreen.core.platform.LevelAccess;
+import io.github.bingkkni.noloadingscreen.core.platform.PlaceholderMining;
 import io.github.bingkkni.noloadingscreen.core.platform.PlayerAnimation;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -28,6 +29,7 @@ public final class PlaceholderInteraction {
 
 	public void tick() {
 		if (this.useDelay > 0) this.useDelay--;
+		PlaceholderMining.tick();
 	}
 
 	private static double blockReach(final LocalPlayer player) {
@@ -36,6 +38,7 @@ public final class PlaceholderInteraction {
 
 	public static void swing(final LocalPlayer player) {
 		if (PlaceholderWorld.owns(player) && !player.isSpectator()) {
+			PlaceholderMining.attack(player);
 			PlayerAnimation.swingAttack(player);
 		}
 	}
