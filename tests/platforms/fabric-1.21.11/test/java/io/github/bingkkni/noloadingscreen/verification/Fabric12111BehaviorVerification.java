@@ -1,7 +1,6 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.LoadingScenario;
 import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
@@ -9,6 +8,7 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderConnection;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.mixin.ConnectionAccessor;
 import io.github.bingkkni.noloadingscreen.core.platform.FrameAbort;
 import io.github.bingkkni.noloadingscreen.core.platform.MatrixStackSnapshot;
@@ -75,7 +75,7 @@ public final class Fabric12111BehaviorVerification {
 		verifyPlaceholderConnectionRetire();
 		verifyJoinServerLifecycle(client, config);
 		verifyBinding(client);
-		verifyReadinessAndImmersiveGate(client, config);
+		verifyReadinessAndPreloadGate(client, config);
 		verifyScreenAndWaitScopes(client);
 		verifyMatrixRollback();
 		verifyOwnedFrameFailure(client);
@@ -158,7 +158,7 @@ public final class Fabric12111BehaviorVerification {
 		client.gameMode = null;
 	}
 
-	private static void verifyReadinessAndImmersiveGate(final Minecraft client, final NoLoadingScreenConfig config) throws Exception {
+	private static void verifyReadinessAndPreloadGate(final Minecraft client, final NoLoadingScreenConfig config) throws Exception {
 		set(Minecraft.class, client, "isLocalServer", false);
 		LevelLoadTracker remote = new LevelLoadTracker();
 		remote.startClientLoad(null, null, null);
@@ -168,13 +168,6 @@ public final class Fabric12111BehaviorVerification {
 		NoLoadingScreen.onDisconnected();
 		set(Minecraft.class, client, "isLocalServer", true);
 		try {
-			ImmersiveLoading.beginSession();
-			LevelLoadTracker immersiveTracker = new LevelLoadTracker();
-			immersiveTracker.startClientLoad(null, null, null);
-			immersiveTracker.tickClientLoad();
-			check(!immersiveTracker.isLevelReady(), "Active ImmersiveLoading holds LevelLoadTracker readiness closed");
-			ImmersiveLoading.reset();
-
 			LevelLoadTracker enabled = new LevelLoadTracker();
 			enabled.startClientLoad(null, null, null);
 			check(!enabled.isLevelReady(), "Readiness starts closed");
@@ -195,7 +188,7 @@ public final class Fabric12111BehaviorVerification {
 			config.enabled = true;
 			NoLoadingScreen.onDisconnected();
 		} finally {
-			ImmersiveLoading.reset();
+			WorldPreload.reset();
 			set(Minecraft.class, client, "isLocalServer", false);
 		}
 	}

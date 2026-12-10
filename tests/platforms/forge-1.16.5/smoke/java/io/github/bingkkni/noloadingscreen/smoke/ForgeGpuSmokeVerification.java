@@ -1,18 +1,15 @@
 package io.github.bingkkni.noloadingscreen.smoke;
 
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveStage;
 import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.SettingsCommand;
+import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
 import io.github.bingkkni.noloadingscreen.core.platform.SceneRenderer;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.OptionalLong;
-import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screen.DirtMessageScreen;
 import net.minecraft.client.gui.screen.DownloadTerrainScreen;
@@ -20,6 +17,7 @@ import net.minecraft.client.gui.screen.MainMenuScreen;
 import net.minecraft.client.gui.screen.WorldLoadProgressScreen;
 import net.minecraft.client.gui.widget.list.OptionsRowList;
 import net.minecraft.util.IReorderingProcessor;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.datafix.codec.DatapackCodec;
 import net.minecraft.util.registry.DynamicRegistries;
 import net.minecraft.util.registry.Registry;
@@ -34,9 +32,9 @@ import net.minecraft.world.gen.settings.DimensionGeneratorSettings;
  * Isolated real-GPU Java 8 closed-loop smoke verification for Forge 1.16.5:
  * 1) Real OpenGL window launch on Java 8 (1.8)
  * 2) Two-column 8-toggle NoLoadingScreenOptionsScreen layout + real two-line tooltip wrapping
- * 3) Singleplayer Immersive Mode 7-stage world creation without vanilla loading screen flash
+ * 3) Singleplayer world creation without vanilla loading screen flash
  * 4) Interactive singleplayer SaveWorld (SavingWorldView)
- * 5) Singleplayer world reopen under standard LoadWorld
+ * 5) Singleplayer world reopen under Preload Mode with movement/look handoff & flight lock
  */
 public final class ForgeGpuSmokeVerification {
 	private static final String WORLD_NAME = "nls_1165_gpu_smoke";
@@ -44,8 +42,8 @@ public final class ForgeGpuSmokeVerification {
 	private enum Phase {
 		WAIT_MAIN_MENU,
 		RENDER_OPTIONS_SCREEN,
-		WAIT_IMMERSIVE_WORLD,
-		IN_IMMERSIVE_WORLD,
+		WAIT_CREATE_WORLD,
+		IN_CREATED_WORLD,
 		WAIT_AFTER_FIRST_SAVE,
 		WAIT_REOPEN_WORLD,
 		IN_REOPENED_WORLD,
@@ -55,16 +53,24 @@ public final class ForgeGpuSmokeVerification {
 	private static Phase phase = Phase.WAIT_MAIN_MENU;
 	private static boolean reentrant;
 	private static int phaseFrames;
-	private static int maxImmersiveOrder;
 	private static boolean sawPlaceholderDuringLoad;
-	private static final Set<ImmersiveStage> observedStages = EnumSet.noneOf(ImmersiveStage.class);
+	private static boolean sawPreloadSession;
+	private static boolean sawPromotedSession;
+	private static boolean appliedPreloadInput;
+	private static boolean sawPreloadMove;
+	private static boolean sawPreloadChunk;
+	private static boolean savedFlying;
+	private static double savedX;
+	private static double savedZ;
+	private static float savedYRot;
+	private static int preloadPulseTick;
 
 	private ForgeGpuSmokeVerification() {}
 
 	public static void sampleState(final Minecraft mc) {
 		if (phase == Phase.DONE) return;
 		try {
-			observeImmersiveAndPlaceholder(mc);
+			observePreloadAndPlaceholder(mc);
 		} catch (Throwable failure) {
 			NoLoadingScreen.LOGGER.error("Forge1165GpuSmokeVerification FAILED while sampling in phase " + phase, failure);
 			Runtime.getRuntime().halt(1);
@@ -84,30 +90,55 @@ public final class ForgeGpuSmokeVerification {
 		}
 	}
 
-	private static void observeImmersiveAndPlaceholder(final Minecraft mc) {
-		if (ImmersiveLoading.active()) {
-			ImmersiveStage current = ImmersiveLoading.stage();
-			if (current.order() < maxImmersiveOrder) {
-				throw new AssertionError(
-					"Immersive stage regressed from " + maxImmersiveOrder + " to " + current
-				);
-			}
-			maxImmersiveOrder = current.order();
-			observedStages.add(current);
-		}
+	private static void observePreloadAndPlaceholder(final Minecraft mc) {
 		if (PlaceholderWorld.active()) {
 			sawPlaceholderDuringLoad = true;
 		}
-		if (phase == Phase.WAIT_IMMERSIVE_WORLD || phase == Phase.WAIT_REOPEN_WORLD) {
+		if (WorldPreload.active() || PlaceholderWorld.hasPreloadedTerrain()) {
+			sawPreloadSession = true;
+		}
+		if (WorldPreload.isPromotedSession()) {
+			sawPromotedSession = true;
+		}
+		if (phase == Phase.WAIT_REOPEN_WORLD && PlaceholderWorld.isPromotable() && PlaceholderWorld.bind()) {
+			try {
+				if (mc.player != null) {
+					if (mc.level.hasChunk(MathHelper.floor(savedX) >> 4, MathHelper.floor(savedZ) >> 4)) {
+						sawPreloadChunk = true;
+					}
+					mc.player.yRot = savedYRot + 35.0F;
+					appliedPreloadInput = true;
+					mc.options.keyUp.setDown(true);
+					mc.options.keySprint.setDown(true);
+					boolean pulseJump = (preloadPulseTick++ % 2) == 0;
+					mc.options.keyJump.setDown(pulseJump);
+					if (mc.player.abilities.flying != savedFlying) {
+						throw new AssertionError("Flight stance changed during 1.16.5 preload");
+					}
+					if (Math.hypot(mc.player.getX() - savedX, mc.player.getZ() - savedZ) > 0.05) {
+						sawPreloadMove = true;
+					}
+					WorldPreload.publishClientState(PlaceholderWorld.capturePromotedMotionState());
+				}
+			} finally {
+				PlaceholderWorld.unbind();
+			}
+		}
+		if (phase == Phase.WAIT_CREATE_WORLD || phase == Phase.WAIT_REOPEN_WORLD) {
 			if (mc.screen instanceof WorldLoadProgressScreen || mc.screen instanceof DownloadTerrainScreen) {
 				throw new AssertionError("Suppressed loading screen leaked onto mc.screen: " + mc.screen);
 			}
 		}
 	}
 
+	private static void releaseMovementKeys(final Minecraft mc) {
+		mc.options.keyUp.setDown(false);
+		mc.options.keySprint.setDown(false);
+		mc.options.keyJump.setDown(false);
+	}
+
 	private static void step(final Minecraft mc, final boolean renderLevel) {
-		// Track immersive stage progression even on synchronous LoadingWaitLoop frames.
-		observeImmersiveAndPlaceholder(mc);
+		observePreloadAndPlaceholder(mc);
 
 		// Do not trigger top-level world lifecycle actions from nested LoadingWaitLoop frames.
 		if (LoadingWaitLoop.active()) return;
@@ -146,13 +177,13 @@ public final class ForgeGpuSmokeVerification {
 								+ (list == null ? -1 : list.children().size())
 						);
 					}
-					List<IReorderingProcessor> immersiveLines = NoLoadingScreenOptionsScreen.splitMultilineTooltip(
+					List<IReorderingProcessor> preloadLines = NoLoadingScreenOptionsScreen.splitMultilineTooltip(
 						mc.font,
-						new TranslationTextComponent("noloadingscreen.option.immersiveMode.tooltip")
+						new TranslationTextComponent("noloadingscreen.option.preloadMode.tooltip")
 					);
-					if (immersiveLines.size() < 2) {
+					if (preloadLines.size() < 2) {
 						throw new AssertionError(
-							"Expected >= 2 wrapped lines for immersiveMode tooltip, got " + immersiveLines.size()
+							"Expected >= 2 wrapped lines for preloadMode tooltip, got " + preloadLines.size()
 						);
 					}
 					optionsScreen.onClose();
@@ -161,21 +192,19 @@ public final class ForgeGpuSmokeVerification {
 					}
 					NoLoadingScreen.LOGGER.info(
 						"[gpu-smoke] Verified 2-column 8-toggle NoLoadingScreenOptionsScreen (7 rows, {} tooltip lines)",
-						Integer.valueOf(immersiveLines.size())
+						Integer.valueOf(preloadLines.size())
 					);
 
 					NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 					cfg.enabled = true;
 					cfg.loadingOverlay = true;
 					cfg.loadWorld = true;
-					cfg.immersiveMode = true;
+					cfg.preloadMode = false;
 					cfg.loadNewDimension = true;
 					cfg.saveWorld = true;
 					cfg.save();
 
 					sawPlaceholderDuringLoad = false;
-					maxImmersiveOrder = 0;
-					observedStages.clear();
 
 					DynamicRegistries.Impl registries = DynamicRegistries.builtin();
 					WorldSettings worldSettings = new WorldSettings(
@@ -193,46 +222,36 @@ public final class ForgeGpuSmokeVerification {
 						registries.registryOrThrow(Registry.NOISE_GENERATOR_SETTINGS_REGISTRY)
 					).withSeed(false, OptionalLong.of(1165013L));
 
-					phase = Phase.WAIT_IMMERSIVE_WORLD;
+					phase = Phase.WAIT_CREATE_WORLD;
 					phaseFrames = 0;
 					mc.createLevel(WORLD_NAME, worldSettings, registries, genSettings);
 				}
 				break;
 
-			case WAIT_IMMERSIVE_WORLD:
+			case WAIT_CREATE_WORLD:
 				if (mc.level != null
 					&& mc.player != null
 					&& !PlaceholderWorld.active()
-					&& !ImmersiveLoading.active()
 					&& !NoLoadingScreen.isLoading()) {
 					if (!sawPlaceholderDuringLoad) {
 						throw new AssertionError("PlaceholderWorld never activated during singleplayer world creation");
 					}
-					if (!observedStages.contains(ImmersiveStage.STAGE_1_BLACK_VOID)
-						|| !observedStages.contains(ImmersiveStage.STAGE_2_CLOUDS)
-						|| !observedStages.contains(ImmersiveStage.STAGE_3_SKY)
-						|| !observedStages.contains(ImmersiveStage.STAGE_4_BIOME_SKY_COLOR)
-						|| !observedStages.contains(ImmersiveStage.STAGE_5_FAR_CHUNKS)
-						|| !observedStages.contains(ImmersiveStage.STAGE_6_NEAR_TERRAIN)
-						|| !observedStages.contains(ImmersiveStage.STAGE_7_DECORATIONS_AND_ENTITIES)) {
-						throw new AssertionError("Missing immersive stages; observed=" + observedStages);
-					}
-					NoLoadingScreen.LOGGER.info(
-						"[gpu-smoke] Completed all 7 genuine Immersive Mode stages: {}",
-						observedStages
-					);
-					phase = Phase.IN_IMMERSIVE_WORLD;
+					phase = Phase.IN_CREATED_WORLD;
 					phaseFrames = 0;
 				}
 				break;
 
-			case IN_IMMERSIVE_WORLD:
+			case IN_CREATED_WORLD:
 				phaseFrames++;
 				if (phaseFrames >= 20) {
 					int renderedChunks = SceneRenderer.countRenderedSections(mc);
 					if (renderedChunks <= 0) {
-						throw new AssertionError("Expected rendered chunks > 0 in immersive world, got " + renderedChunks);
+						throw new AssertionError("Expected rendered chunks > 0 in created world, got " + renderedChunks);
 					}
+					savedX = mc.player.getX();
+					savedZ = mc.player.getZ();
+					savedYRot = mc.player.yRot;
+					savedFlying = mc.player.abilities.flying;
 					NoLoadingScreen.LOGGER.info(
 						"[gpu-smoke] In-world GPU check passed (renderedChunks={}, pos={})",
 						Integer.valueOf(renderedChunks),
@@ -249,11 +268,17 @@ public final class ForgeGpuSmokeVerification {
 			case WAIT_AFTER_FIRST_SAVE:
 				if (mc.level == null && mc.screen instanceof MainMenuScreen) {
 					NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
-					cfg.immersiveMode = false;
+					cfg.preloadMode = true;
 					cfg.loadWorld = true;
 					cfg.save();
 
 					sawPlaceholderDuringLoad = false;
+					sawPreloadSession = false;
+					sawPromotedSession = false;
+					appliedPreloadInput = false;
+					sawPreloadMove = false;
+					sawPreloadChunk = false;
+					preloadPulseTick = 0;
 					phase = Phase.WAIT_REOPEN_WORLD;
 					phaseFrames = 0;
 					mc.loadLevel(WORLD_NAME);
@@ -264,9 +289,18 @@ public final class ForgeGpuSmokeVerification {
 				if (mc.level != null
 					&& mc.player != null
 					&& !PlaceholderWorld.active()
+					&& !WorldPreload.active()
 					&& !NoLoadingScreen.isLoading()) {
-					if (!sawPlaceholderDuringLoad) {
-						throw new AssertionError("PlaceholderWorld never activated during singleplayer world reopen");
+					releaseMovementKeys(mc);
+					if (!sawPreloadSession || !sawPromotedSession) {
+						throw new AssertionError(
+							"Preload reopen did not trigger preload/promotion: preloaded="
+								+ sawPreloadSession + " promoted=" + sawPromotedSession
+						);
+					}
+					if (!sawPreloadChunk || !sawPreloadMove || !appliedPreloadInput) {
+						throw new AssertionError("Preload must mount saved terrain and allow movement before promotion: terrain="
+							+ sawPreloadChunk + " moved=" + sawPreloadMove + " input=" + appliedPreloadInput);
 					}
 					phase = Phase.IN_REOPENED_WORLD;
 					phaseFrames = 0;
@@ -276,7 +310,15 @@ public final class ForgeGpuSmokeVerification {
 			case IN_REOPENED_WORLD:
 				phaseFrames++;
 				if (phaseFrames >= 15 && SceneRenderer.countRenderedSections(mc) > 0) {
+					float yawDelta = Math.abs(MathHelper.wrapDegrees(mc.player.yRot - (savedYRot + 35.0F)));
+					if (appliedPreloadInput && yawDelta > 10.0F) {
+						throw new AssertionError("1.16.5 preload yaw snapped back; got " + mc.player.yRot);
+					}
+					if (sawPreloadMove && Math.hypot(mc.player.getX() - savedX, mc.player.getZ() - savedZ) <= 0.01) {
+						throw new AssertionError("1.16.5 preloaded movement snapped back to saved spawn");
+					}
 					phase = Phase.DONE;
+					releaseMovementKeys(mc);
 					mc.level.disconnect();
 					mc.clearLevel(new DirtMessageScreen(new TranslationTextComponent("menu.savingLevel")));
 					mc.setScreen(new MainMenuScreen());

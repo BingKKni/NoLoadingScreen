@@ -8,9 +8,8 @@ import io.github.bingkkni.noloadingscreen.compat.CompatibilityMixinPlugin;
 import io.github.bingkkni.noloadingscreen.compat.EntityCullingCompatibility;
 import io.github.bingkkni.noloadingscreen.compat.SodiumCompatibility;
 import io.github.bingkkni.noloadingscreen.compat.WaveyCapesCompatibility;
+import io.github.bingkkni.noloadingscreen.core.AnvilRegionReader;
 import io.github.bingkkni.noloadingscreen.core.CapeState;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveStage;
 import io.github.bingkkni.noloadingscreen.core.JoinClassWarmup;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.LocalSkinContinuity;
@@ -18,12 +17,15 @@ import io.github.bingkkni.noloadingscreen.core.LocalSkinPreloader;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.PreloadMotionState;
+import io.github.bingkkni.noloadingscreen.core.PromotableClientWorld;
 import io.github.bingkkni.noloadingscreen.core.RetainedLightQueue;
 import io.github.bingkkni.noloadingscreen.core.SettingsCommand;
 import io.github.bingkkni.noloadingscreen.core.TitleAnimation;
 import io.github.bingkkni.noloadingscreen.core.TransferHud;
-import io.github.bingkkni.noloadingscreen.core.platform.ImmersivePlatform;
+import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.platform.LoaderServices;
+import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.File;
@@ -45,28 +47,12 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
 import net.minecraft.client.entity.player.RemoteClientPlayerEntity;
 import net.minecraft.client.resources.DefaultPlayerSkin;
-import net.minecraft.network.play.client.CConfirmTeleportPacket;
-import net.minecraft.network.play.client.CEntityActionPacket;
-import net.minecraft.network.play.client.CInputPacket;
-import net.minecraft.network.play.client.CKeepAlivePacket;
-import net.minecraft.network.play.client.CMoveVehiclePacket;
-import net.minecraft.network.play.client.CPlayerPacket;
+import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.vector.Vector3d;
 import net.minecraft.util.registry.Bootstrap;
-import net.minecraft.util.registry.DynamicRegistries;
-import net.minecraft.util.registry.Registry;
-import net.minecraft.world.biome.Biome;
-import net.minecraft.world.biome.BiomeContainer;
-import net.minecraft.world.biome.Biomes;
-import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.ChunkSection;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.loading.FMLLoader;
 import net.minecraftforge.fml.loading.LoadingModList;
@@ -117,7 +103,7 @@ public final class ForgeClientVerification {
 		int compatMixins = collectTargets(
 			loader, "noloadingscreen.compat.mixins.json", new CompatibilityMixinPlugin(), targets
 		);
-		check(coreMixins >= 30 && !targets.isEmpty(), "Incomplete Mixin inventory: " + coreMixins);
+		check(coreMixins >= 25 && !targets.isEmpty(), "Incomplete Mixin inventory: " + coreMixins);
 		for (String target : targets) {
 			Class<?> transformed = Class.forName(target, false, loader);
 			boolean hasHook = hasNlsMemberOrInterface(transformed);
@@ -129,14 +115,13 @@ public final class ForgeClientVerification {
 
 		Bootstrap.bootStrap();
 		PlaceholderMovementTest.main(new String[0]);
-		ImmersiveChunkQueueTest.main(new String[0]);
 		verifyConfigAndMigration();
 		verifyConfigurationLifecycle();
 		SavingLifecycleVerification.run();
 		verifyLanguageResources();
 		verifySettingsCommandAndTitleAnimation();
 		verifyCapeAndSkinContinuity();
-		verifyImmersiveDecorationsChunksAndPacketGates();
+		verifyPreloadContracts();
 		verifyLoadingWorkFrameBudget();
 		verifyClassWarmupAndOptionalCompat();
 
@@ -311,7 +296,7 @@ public final class ForgeClientVerification {
 		NoLoadingScreenConfig requested = new NoLoadingScreenConfig();
 		requested.enabled = false;
 		requested.loadingOverlay = true;
-		requested.immersiveMode = true;
+		requested.preloadMode = true;
 		instance.set(null, client);
 		configField.set(null, requested);
 		try {
@@ -320,7 +305,7 @@ public final class ForgeClientVerification {
 			requested.enabled = true;
 			NoLoadingScreen.onSingleplayerLoadStart(null, null);
 			NoLoadingScreen.onLevelTornDown();
-			check(!NoLoadingScreen.acceleratesLoading() && !ImmersiveLoading.active(), "Boot and teardown cannot enable a disabled transition halfway");
+			check(!NoLoadingScreen.acceleratesLoading() && !WorldPreload.active(), "Boot and teardown cannot enable a disabled transition halfway");
 			NoLoadingScreen.onPlaceholderFailed();
 			check(NoLoadingScreenConfig.transitionActive(), "Placeholder fallback retains loading policy");
 			NoLoadingScreen.onScreenChanging((net.minecraft.client.gui.screen.MainMenuScreen) unsafe().allocateInstance(net.minecraft.client.gui.screen.MainMenuScreen.class));
@@ -373,21 +358,20 @@ public final class ForgeClientVerification {
 		NoLoadingScreenConfig config = new NoLoadingScreenConfig();
 		check(
 			config.enabled && !config.loadingOverlay
-				&& config.loadWorld && !config.immersiveMode
+				&& config.loadWorld && config.preloadMode
 				&& config.loadNewDimension && config.saveWorld
 				&& !config.joinServer && config.loadNewWorld,
-			"Default 1.3 config matches confirmed defaults across all 8 toggles"
+			"Default config matches confirmed defaults across all 8 toggles with preloadMode ON"
 		);
 
-		config.immersiveMode = true;
 		config.joinServer = true;
-		check(config.singleplayerImmersive() && config.multiplayerJoin(), "Enabled master switch allows immersive and joinServer");
+		check(config.singleplayerPreload() && config.multiplayerJoin(), "Enabled master switch allows preload and joinServer");
 		config.loadWorld = false;
-		check(!config.singleplayerLoadWorld() && !config.singleplayerImmersive(), "Immersive mode requires singleplayer loadWorld");
+		check(!config.singleplayerLoadWorld() && !config.singleplayerPreload(), "Preload mode requires singleplayer loadWorld");
 		config.loadWorld = true;
 		config.enabled = false;
 		check(
-			!config.singleplayerLoadWorld() && !config.singleplayerImmersive()
+			!config.singleplayerLoadWorld() && !config.singleplayerPreload()
 				&& !config.singleplayerDimension() && !config.singleplayerSave()
 				&& !config.multiplayerJoin() && !config.multiplayerTransfer(),
 			"Master switch overrides all six scenarios"
@@ -398,6 +382,7 @@ public final class ForgeClientVerification {
 			String legacyJson = "{\n"
 				+ "  \"enabled\": true,\n"
 				+ "  \"loadingOverlay\": true,\n"
+				+ "  \"immersiveMode\": false,\n"
 				+ "  \"placeholderFreeMove\": true,\n"
 				+ "  \"allowFlightAndNoclip\": true,\n"
 				+ "  \"retainWorldOnKick\": true,\n"
@@ -407,16 +392,17 @@ public final class ForgeClientVerification {
 			NoLoadingScreenConfig loaded = NoLoadingScreenConfig.loadFrom(tempConfig);
 			check(
 				loaded.enabled && loaded.loadingOverlay
-					&& loaded.loadWorld && !loaded.immersiveMode
+					&& loaded.loadWorld && !loaded.preloadMode
 					&& loaded.loadNewDimension && loaded.saveWorld
 					&& !loaded.joinServer && loaded.loadNewWorld,
-				"Legacy config migrates cleanly with safe 1.3 defaults"
+				"Legacy config migrates cleanly with safe defaults"
 			);
 			loaded.saveTo(tempConfig);
 			String saved = new String(Files.readAllBytes(tempConfig), StandardCharsets.UTF_8);
 			check(
 				saved.contains("\"enabled\"") && saved.contains("\"loadingOverlay\"")
-					&& saved.contains("\"loadWorld\"") && saved.contains("\"immersiveMode\"")
+					&& saved.contains("\"loadWorld\"") && saved.contains("\"preloadMode\"")
+					&& !saved.contains("\"immersiveMode\"")
 					&& saved.contains("\"loadNewDimension\"") && saved.contains("\"saveWorld\"")
 					&& saved.contains("\"joinServer\"") && saved.contains("\"loadNewWorld\"")
 					&& !saved.contains("retainWorldOnKick")
@@ -439,11 +425,11 @@ public final class ForgeClientVerification {
 		check("单人游戏场景开关".equals(zh.get("noloadingscreen.options.category.singleplayer").getAsString()), "ZH singleplayer header matches spec");
 		check("多人游戏场景开关".equals(zh.get("noloadingscreen.options.category.multiplayer").getAsString()), "ZH multiplayer header matches spec");
 		check("信息浮层".equals(zh.get("noloadingscreen.option.loadingOverlay").getAsString()), "ZH loadingOverlay renamed to 信息浮层");
-		String zhImmersive = zh.get("noloadingscreen.option.immersiveMode.tooltip").getAsString();
-		String enImmersive = en.get("noloadingscreen.option.immersiveMode.tooltip").getAsString();
+		String zhPreload = zh.get("noloadingscreen.option.preloadMode.tooltip").getAsString();
+		String enPreload = en.get("noloadingscreen.option.preloadMode.tooltip").getAsString();
 		check(
-			zhImmersive.split("\n", -1).length == 2 && enImmersive.split("\n", -1).length == 2,
-			"Immersive mode tooltips preserve real two-line newline split in ZH and EN"
+			zhPreload.split("\n", -1).length == 2 && enPreload.split("\n", -1).length == 2,
+			"Preload mode tooltips preserve real two-line newline split in ZH and EN"
 		);
 	}
 
@@ -540,121 +526,20 @@ public final class ForgeClientVerification {
 		LocalSkinContinuity.clear();
 	}
 
-	private static void verifyImmersiveDecorationsChunksAndPacketGates() throws Exception {
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.GRASS.defaultBlockState()), "Grass is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.FERN.defaultBlockState()), "Fern is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.TALL_GRASS.defaultBlockState()), "Tall grass is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.POPPY.defaultBlockState()), "Poppy is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.DANDELION.defaultBlockState()), "Dandelion is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.DEAD_BUSH.defaultBlockState()), "Dead bush is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.ANVIL.defaultBlockState()), "AnvilBlock is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.SEAGRASS.defaultBlockState()), "Seagrass is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.KELP.defaultBlockState()), "Kelp is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.LILY_PAD.defaultBlockState()), "Lily pad is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.CRIMSON_ROOTS.defaultBlockState()), "Crimson roots are deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.NETHER_SPROUTS.defaultBlockState()), "Nether sprouts are deferred in Stage 6");
-		check(!ImmersivePlatform.isDeferredDecoration(Blocks.STONE.defaultBlockState()), "Stone terrain stays in Stage 6");
-		check(!ImmersivePlatform.isDeferredDecoration(Blocks.DIRT.defaultBlockState()), "Dirt terrain stays in Stage 6");
-		check(!ImmersivePlatform.isDeferredDecoration(Blocks.OAK_LOG.defaultBlockState()), "Tree logs stay in Stage 6");
-		check(!ImmersivePlatform.isDeferredDecoration(Blocks.OAK_LEAVES.defaultBlockState()), "Tree leaves stay in Stage 6");
-		check(!ImmersivePlatform.isDeferredDecoration(Blocks.WATER.defaultBlockState()), "Water fluid stays in Stage 6");
-
-		// Verify Stage 4/5 air-shell biome retention and Stage 6 decoration stripping (including water preservation)
-		DynamicRegistries.Impl registries = DynamicRegistries.builtin();
-		Registry<Biome> biomeReg = registries.registryOrThrow(Registry.BIOME_REGISTRY);
-		Biome desert = biomeReg.getOrThrow(Biomes.DESERT);
-		int desertId = biomeReg.getId(desert);
-		int[] biomeIds = new int[BiomeContainer.BIOMES_SIZE];
-		for (int i = 0; i < biomeIds.length; i++) biomeIds[i] = desertId;
-		BiomeContainer biomes = new BiomeContainer(biomeReg, biomeIds);
-
-		check(ImmersivePlatform.chunkPosOfBlockUpdate(new net.minecraft.network.play.server.SUpdateLightPacket()) == ImmersivePlatform.NO_CHUNK,
-			"Legacy light packets remain independent of terrain replacement and partial section masks");
-		net.minecraft.network.play.server.SChunkDataPacket partial = new net.minecraft.network.play.server.SChunkDataPacket();
-		setField(partial.getClass(), partial, "availableSections", Integer.valueOf(1 << 4));
-		check(!ImmersivePlatform.isFullChunkPacket(partial), "Section payload is not treated as a full replacement");
-		check(ImmersivePlatform.chunkReplacementSections(partial).test(4)
-			&& !ImmersivePlatform.chunkReplacementSections(partial).test(3)
-			&& !ImmersivePlatform.chunkReplacementSections(partial).test(20), "Legacy partial mask replaces only the encoded section");
-		setField(partial.getClass(), partial, "fullChunk", Boolean.TRUE);
-		check(ImmersivePlatform.isFullChunkPacket(partial) && ImmersivePlatform.chunkReplacementSections(partial).test(3),
-			"Full legacy payload replaces omitted sections as well");
-		net.minecraft.network.play.server.SUnloadChunkPacket unload = new net.minecraft.network.play.server.SUnloadChunkPacket(3, -4);
-		check(ImmersivePlatform.chunkPosOfUnloadPacket(unload) == ImmersivePlatform.packChunk(3, -4), "Legacy unload invalidates the exact chunk key");
-		Unsafe unsafe = unsafe();
-		Chunk testChunk = (Chunk) unsafe.allocateInstance(Chunk.class);
-		setField(Chunk.class, testChunk, "sections", new ChunkSection[16]);
-		setField(Chunk.class, testChunk, "biomes", biomes);
-		setField(Chunk.class, testChunk, "blockEntities", new java.util.HashMap<BlockPos, Object>());
-		setField(Chunk.class, testChunk, "chunkPos", new ChunkPos(0, 0));
-
-		ChunkSection sec = new ChunkSection(64);
-		sec.setBlockState(1, 0, 1, Blocks.STONE.defaultBlockState(), false);
-		sec.setBlockState(1, 1, 1, Blocks.GRASS.defaultBlockState(), false);
-		sec.setBlockState(2, 1, 2, Blocks.ANVIL.defaultBlockState(), false);
-		sec.setBlockState(3, 1, 3, Blocks.SEAGRASS.defaultBlockState(), false);
-		testChunk.getSections()[4] = sec;
-
-		final List<BlockPos> strippedPositions = new ArrayList<BlockPos>();
-		int stripped = ImmersivePlatform.stripDecorationsFromChunk(testChunk, new BiConsumer<BlockPos, BlockState>() {
-			@Override
-			public void accept(final BlockPos pos, final BlockState state) {
-				strippedPositions.add(pos);
-			}
-		});
-		check(stripped == 3 && strippedPositions.size() == 3, "Stage 6 strips grass, anvil, and seagrass before meshing");
-		check(sec.getBlockState(1, 0, 1).is(Blocks.STONE), "Stage 6 preserves base stone terrain");
-		check(sec.getBlockState(1, 1, 1).isAir(), "Stage 6 replaces dry grass with air");
-		check(sec.getBlockState(2, 1, 2).isAir(), "Stage 6 replaces anvil with air");
-		check(sec.getBlockState(3, 1, 3).is(Blocks.WATER), "Stage 6 preserves water fluid when stripping aquatic seagrass");
-
-		ImmersivePlatform.clearSectionsToAirKeepBiomes(testChunk);
-		check(testChunk.getSections()[4] == Chunk.EMPTY_SECTION, "Stage 4/5 clears near sections to empty air shell");
-		check(testChunk.getBiomes() == biomes && testChunk.getBiomes().getNoiseBiome(0, 16, 0) == desert,
-			"Stage 4/5 retains real BiomeContainer on air-shell chunk");
-
-		try {
-			ImmersiveLoading.beginSession();
-			check(ImmersiveLoading.stage() == ImmersiveStage.STAGE_1_BLACK_VOID, "Immersive session starts in Stage 1");
-			check(
-				ImmersiveLoading.forcesBlackClear()
-					&& !ImmersiveLoading.allowsCloudsPass()
-					&& !ImmersiveLoading.allowsSkyPass()
-					&& ImmersiveLoading.masksBiomeSkyColor(),
-				"Stage 1 forces black clear and blocks early clouds, sky, and biome tint"
-			);
-			check(
-				ImmersiveLoading.blocksOutgoingPacket(
-					(CPlayerPacket) unsafe.allocateInstance(CPlayerPacket.PositionRotationPacket.class)
-				),
-				"Premature CPlayerPacket is blocked during immersive loading"
-			);
-			check(
-				ImmersiveLoading.blocksOutgoingPacket((CMoveVehiclePacket) unsafe.allocateInstance(CMoveVehiclePacket.class)),
-				"Premature CMoveVehiclePacket is blocked during immersive loading"
-			);
-			check(
-				ImmersiveLoading.blocksOutgoingPacket((CInputPacket) unsafe.allocateInstance(CInputPacket.class)),
-				"Premature CInputPacket is blocked during immersive loading"
-			);
-			check(
-				ImmersiveLoading.blocksOutgoingPacket((CEntityActionPacket) unsafe.allocateInstance(CEntityActionPacket.class)),
-				"Premature CEntityActionPacket is blocked during immersive loading"
-			);
-			check(
-				!ImmersiveLoading.blocksOutgoingPacket(
-					(CConfirmTeleportPacket) unsafe.allocateInstance(CConfirmTeleportPacket.class)
-				),
-				"Teleport confirmation control packet remains unblocked"
-			);
-			check(
-				!ImmersiveLoading.blocksOutgoingPacket((CKeepAlivePacket) unsafe.allocateInstance(CKeepAlivePacket.class)),
-				"KeepAlive control packet remains unblocked"
-			);
-		} finally {
-			ImmersiveLoading.reset();
-			check(!ImmersiveLoading.active(), "Immersive reset leaves clean inactive state");
-		}
+	private static void verifyPreloadContracts() {
+		check(PromotableClientWorld.class.isAssignableFrom(ClientWorld.class),
+			"1.16.5 ClientWorld implements PromotableClientWorld");
+		check(WorldPreloadPlatform.currentDataVersion() > 0, "1.16.5 exposes valid DataVersion");
+		long[] spiral = AnvilRegionReader.spiralChunks(0, 0, 2);
+		check(spiral.length == 25, "Preload spiral covers 5x5 chunks");
+		PreloadMotionState state = new PreloadMotionState(
+			"minecraft:overworld", 0.0, 64.0, 0.0, 0.0, 64.0, 0.0,
+			0.0, 0.0, 0.0, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F,
+			true, false, true, false, false, true
+		);
+		check(state.isFinite(), "PreloadMotionState reports finite coordinates");
+		WorldPreload.reset();
+		check(!WorldPreload.active(), "WorldPreload reset leaves clean inactive state");
 	}
 
 	private static void verifyLoadingWorkFrameBudget() throws Exception {

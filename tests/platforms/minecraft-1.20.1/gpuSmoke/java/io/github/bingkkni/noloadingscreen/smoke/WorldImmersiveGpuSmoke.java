@@ -1,17 +1,14 @@
 package io.github.bingkkni.noloadingscreen.smoke;
 
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveStage;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientReadiness;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.EnumSet;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.Minecraft;
@@ -24,13 +21,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 
-/** Isolated real-GPU client smoke test on JDK 17: 2-column settings UI, world create/save, and 7-stage immersive reopen. */
+/** Isolated real-GPU client smoke test on JDK 17 (1.20.1): 2-column settings UI, world create/save, and Preload Mode reopen. */
 public final class WorldImmersiveGpuSmoke {
 	private enum Stage {
 		BOOT,
@@ -39,8 +37,8 @@ public final class WorldImmersiveGpuSmoke {
 		JOIN,
 		SETTLE,
 		SYNC,
-		REOPEN_IMMERSIVE,
-		VERIFY_IMMERSIVE,
+		REOPEN_PRELOAD,
+		VERIFY_PRELOAD,
 		DONE
 	}
 
@@ -54,8 +52,15 @@ public final class WorldImmersiveGpuSmoke {
 	private static BlockPos anvilPos;
 	private static BlockPos grassPos;
 	private static BlockPos flowerPos;
-	private static int highestImmersiveOrder;
-	private static final Set<ImmersiveStage> seenImmersiveStages = EnumSet.noneOf(ImmersiveStage.class);
+	private static boolean sawPreloadSession;
+	private static boolean sawPromotedSession;
+	private static boolean appliedPreloadInput;
+	private static boolean sawPreloadMove;
+	private static boolean savedFlying;
+	private static double savedX;
+	private static double savedZ;
+	private static float savedYRot;
+	private static int preloadPulseTick;
 
 	private WorldImmersiveGpuSmoke() {}
 
@@ -63,8 +68,8 @@ public final class WorldImmersiveGpuSmoke {
 		if (PlaceholderWorld.active()) {
 			sawPlaceholderDuringCreate = true;
 		}
-		if (stage == Stage.VERIFY_IMMERSIVE) {
-			observeImmersiveStage(client);
+		if (stage == Stage.VERIFY_PRELOAD) {
+			observePreload(client);
 		}
 		if (nested || stage == Stage.DONE || client.getOverlay() != null) return;
 		long now = System.nanoTime();
@@ -97,13 +102,13 @@ public final class WorldImmersiveGpuSmoke {
 						throw new AssertionError("Closing NoLoadingScreenOptionsScreen did not persist config/noloadingscreen.json");
 					}
 					NoLoadingScreen.LOGGER.info(
-						"WorldImmersiveGpuSmoke: 1.20.1 NoLoadingScreenOptionsScreen rendered {} frames cleanly",
+						"WorldPreloadGpuSmoke: 1.20.1 NoLoadingScreenOptionsScreen rendered {} frames cleanly",
 						Integer.valueOf(optionFrames)
 					);
 					NoLoadingScreenConfig.get().enabled = true;
 					NoLoadingScreenConfig.get().loadWorld = true;
 					NoLoadingScreenConfig.get().saveWorld = true;
-					NoLoadingScreenConfig.get().immersiveMode = false;
+					NoLoadingScreenConfig.get().preloadMode = false;
 					stage = Stage.CREATE;
 					CreateWorldScreen.openFresh(client, client.screen);
 				}
@@ -146,7 +151,7 @@ public final class WorldImmersiveGpuSmoke {
 						serverLevel.setBlockAndUpdate(flowerPos, Blocks.POPPY.defaultBlockState());
 						ArmorStand marker = new ArmorStand(serverLevel, base.getX() + 2.5, base.getY(), base.getZ() + 2.5);
 						marker.setNoGravity(true);
-						marker.setCustomName(Component.literal("NlsImmersiveMarker"));
+						marker.setCustomName(Component.literal("NlsPreloadMarker"));
 						serverLevel.addFreshEntity(marker);
 						player.getInventory().selected = 0;
 						player.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 7));
@@ -161,53 +166,69 @@ public final class WorldImmersiveGpuSmoke {
 						|| client.player.getInventory().getItem(0).getCount() != 7) {
 						return;
 					}
+					savedX = client.player.getX();
+					savedZ = client.player.getZ();
+					savedYRot = client.player.getYRot();
+					savedFlying = client.player.getAbilities().flying;
 					client.level.disconnect();
 					client.clearLevel(new GenericDirtMessageScreen(Component.translatable("menu.savingLevel")));
 					client.setScreen(new TitleScreen());
 					if (!Files.isRegularFile(Path.of("saves", folder, "level.dat"))) {
 						throw new AssertionError("World was not saved to isolated saves directory");
 					}
-					stage = Stage.REOPEN_IMMERSIVE;
+					stage = Stage.REOPEN_PRELOAD;
 				}
-				case REOPEN_IMMERSIVE -> {
-					NoLoadingScreenConfig.get().immersiveMode = true;
-					highestImmersiveOrder = 0;
-					seenImmersiveStages.clear();
-					stage = Stage.VERIFY_IMMERSIVE;
+				case REOPEN_PRELOAD -> {
+					NoLoadingScreenConfig.get().preloadMode = true;
+					sawPreloadSession = false;
+					sawPromotedSession = false;
+					appliedPreloadInput = false;
+					sawPreloadMove = false;
+					preloadPulseTick = 0;
+					stage = Stage.VERIFY_PRELOAD;
 					client.createWorldOpenFlows().loadLevel(new TitleScreen(), folder);
-					observeImmersiveStage(client);
+					observePreload(client);
 				}
-				case VERIFY_IMMERSIVE -> {
+				case VERIFY_PRELOAD -> {
 					if (client.player == null
 						|| client.level == null
 						|| PlaceholderWorld.active()
-						|| ImmersiveLoading.active()
+						|| WorldPreload.active()
 						|| !ClientReadiness.loaded(client.player)
 						|| client.player.tickCount < 25) {
 						return;
 					}
-					if (highestImmersiveOrder < ImmersiveStage.STAGE_7_DECORATIONS_AND_ENTITIES.order()) {
-						throw new AssertionError("Immersive reopen did not traverse Stage 7: seen=" + seenImmersiveStages);
+					releaseMovementKeys(client);
+					if (!sawPreloadSession || !sawPromotedSession) {
+						throw new AssertionError("Preload reopen did not activate preload/promotion: preloaded=" + sawPreloadSession + " promoted=" + sawPromotedSession);
+					}
+					float yawDelta = Math.abs(Mth.wrapDegrees(client.player.getYRot() - (savedYRot + 35.0F)));
+					if (appliedPreloadInput && yawDelta > 10.0F) {
+						throw new AssertionError("Preload look direction snapped back; got " + client.player.getYRot());
+					}
+					if (sawPreloadMove && Math.hypot(client.player.getX() - savedX, client.player.getZ() - savedZ) <= 0.01) {
+						throw new AssertionError("Preloaded movement snapped back to saved spawn");
 					}
 					if (!client.level.getBlockState(anvilPos).is(Blocks.ANVIL)) {
-						throw new AssertionError("Deferred Anvil missing after Stage 7");
+						throw new AssertionError("Saved Anvil missing after preload");
 					}
 					if (!client.level.getBlockState(grassPos).is(Blocks.GRASS)) {
-						throw new AssertionError("Deferred Grass missing after Stage 7");
+						throw new AssertionError("Saved Grass missing after preload");
 					}
 					if (!client.level.getBlockState(flowerPos).is(Blocks.POPPY)) {
-						throw new AssertionError("Deferred Poppy missing after Stage 7");
+						throw new AssertionError("Saved Poppy missing after preload");
 					}
 					boolean sawNamedEntity = false;
 					for (Entity entity : client.level.entitiesForRendering()) {
-						if (entity.getCustomName() != null && "NlsImmersiveMarker".equals(entity.getCustomName().getString())) {
+						if (entity.getCustomName() != null && "NlsPreloadMarker".equals(entity.getCustomName().getString())) {
 							sawNamedEntity = true;
 							break;
 						}
 					}
 					if (!sawNamedEntity) {
-						throw new AssertionError("Deferred entity custom-name metadata lost during Stage 1-6 buffering");
+						throw new AssertionError("Saved entity custom-name metadata lost during preload handoff");
 					}
+					NoLoadingScreen.LOGGER.info("[world-gpu] 1.20.1 preload verified (moved={}, yawDelta={})", Boolean.valueOf(sawPreloadMove), Float.valueOf(yawDelta));
 					finish(client);
 				}
 				default -> throw new AssertionError(stage);
@@ -217,26 +238,49 @@ public final class WorldImmersiveGpuSmoke {
 		}
 	}
 
-	private static void observeImmersiveStage(final Minecraft client) {
-		ImmersiveStage current = ImmersiveLoading.stage();
-		if (current != ImmersiveStage.INACTIVE) {
-			if (current.order() < highestImmersiveOrder) {
-				throw new AssertionError("Immersive stage regressed from " + highestImmersiveOrder + " to " + current);
-			}
-			highestImmersiveOrder = current.order();
-			seenImmersiveStages.add(current);
-			if (client.player != null && ClientReadiness.loaded(client.player)) {
-				throw new AssertionError("Client reported loaded prematurely during " + current);
+	private static void observePreload(final Minecraft client) {
+		if (WorldPreload.active() || PlaceholderWorld.hasPreloadedTerrain()) {
+			sawPreloadSession = true;
+		}
+		if (WorldPreload.isPromotedSession()) {
+			sawPromotedSession = true;
+		}
+		if (PlaceholderWorld.isPromotable() && PlaceholderWorld.bind()) {
+			try {
+				if (client.player != null) {
+					client.player.setYRot(savedYRot + 35.0F);
+					appliedPreloadInput = true;
+					client.options.keyUp.setDown(true);
+					client.options.keySprint.setDown(true);
+					boolean pulseJump = (preloadPulseTick++ % 2) == 0;
+					client.options.keyJump.setDown(pulseJump);
+					if (client.player.getAbilities().flying != savedFlying) {
+						throw new AssertionError("Flight stance changed during preload");
+					}
+					if (Math.hypot(client.player.getX() - savedX, client.player.getZ() - savedZ) > 0.05) {
+						sawPreloadMove = true;
+					}
+					WorldPreload.publishClientState(PlaceholderWorld.capturePromotedMotionState());
+				}
+			} finally {
+				PlaceholderWorld.unbind();
 			}
 		}
 	}
 
+	private static void releaseMovementKeys(final Minecraft client) {
+		client.options.keyUp.setDown(false);
+		client.options.keySprint.setDown(false);
+		client.options.keyJump.setDown(false);
+	}
+
 	private static void finish(final Minecraft client) {
 		stage = Stage.DONE;
-		NoLoadingScreenConfig.get().immersiveMode = false;
+		releaseMovementKeys(client);
+		NoLoadingScreenConfig.get().preloadMode = false;
 		client.level.disconnect();
 		client.clearLevel(new TitleScreen());
-		NoLoadingScreen.LOGGER.info("NlsGpuSmokeVerification PASSED; seenStages={}", seenImmersiveStages);
+		NoLoadingScreen.LOGGER.info("NlsGpuSmokeVerification PASSED");
 		client.stop();
 	}
 }

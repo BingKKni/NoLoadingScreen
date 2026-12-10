@@ -13,11 +13,7 @@ public abstract class WorldSmokeFrameMixin {
 	private void nls$verifyWorldGpuFrame(final boolean advanceGameTime, final CallbackInfo ci) {
 		if (!Boolean.getBoolean("nls.verify.worldGpu")) return;
 		try {
-			if (Boolean.getBoolean("nls.verify.edge")) {
-				io.github.bingkkni.noloadingscreen.smoke.EdgeWorldAcceptance.afterFrame((Minecraft) (Object) this);
-			} else {
-				WorldImmersiveGpuSmoke.afterFrame((Minecraft) (Object) this);
-			}
+			WorldImmersiveGpuSmoke.afterFrame((Minecraft) (Object) this);
 		} catch (Throwable failure) {
 			failure.printStackTrace();
 			Runtime.getRuntime().halt(1);

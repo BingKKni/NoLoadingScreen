@@ -1,7 +1,6 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.LoadingScenario;
 import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
@@ -9,6 +8,7 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderConnection;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.platform.MatrixStackSnapshot;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -68,7 +68,7 @@ public final class Minecraft1211BehaviorVerification {
 		verifyPlaceholderConnectionRetire();
 		verifyJoinServerLifecycle(client, config);
 		verifyBinding(client);
-		verifyReadinessAndImmersiveGate(client, config);
+		verifyReadinessAndPreloadGate(client, config);
 		verifyScreenAndWaitScopes(client);
 		verifyMatrixRollback();
 		verifyOwnedFrameFailure(client);
@@ -162,7 +162,7 @@ public final class Minecraft1211BehaviorVerification {
 		client.gameMode = null;
 	}
 
-	private static void verifyReadinessAndImmersiveGate(final Minecraft client, final NoLoadingScreenConfig config) throws Exception {
+	private static void verifyReadinessAndPreloadGate(final Minecraft client, final NoLoadingScreenConfig config) throws Exception {
 		LocalPlayer player = allocate(TestPlayer.class);
 		set(Entity.class, player, "blockPosition", BlockPos.ZERO);
 		set(Entity.class, player, "position", net.minecraft.world.phys.Vec3.ZERO);
@@ -176,15 +176,7 @@ public final class Minecraft1211BehaviorVerification {
 
 		set(Minecraft.class, client, "isLocalServer", true);
 		try {
-			ImmersiveLoading.beginSession();
-			LevelLoadStatusManager immersiveManager = new LevelLoadStatusManager(player, level, renderer);
-			immersiveManager.loadingPacketsReceived();
-			immersiveManager.tick();
-			check(!immersiveManager.levelReady(), "Active ImmersiveLoading holds LevelLoadStatusManager readiness closed");
-			check(NoLoadingScreen.beforePlayerTick(player), "Active ImmersiveLoading gates LocalPlayer#tick()");
-			ImmersiveLoading.reset();
-
-			LevelLoadStatusManager enabled = new LevelLoadStatusManager(player, level, renderer);
+			LevelLoadStatusManager enabled = new LevelLoadTrackerGate(player, level, renderer).create();
 			check(!enabled.levelReady(), "Readiness starts closed");
 			enabled.tick();
 			check(enabled.levelReady(), "Enabled gate advances 1.21.1 LevelLoadStatusManager to LEVEL_READY");
@@ -203,8 +195,14 @@ public final class Minecraft1211BehaviorVerification {
 			config.enabled = true;
 			NoLoadingScreen.onDisconnected();
 		} finally {
-			ImmersiveLoading.reset();
+			WorldPreload.reset();
 			set(Minecraft.class, client, "isLocalServer", false);
+		}
+	}
+
+	private record LevelLoadTrackerGate(LocalPlayer player, ClientLevel level, LevelRenderer renderer) {
+		LevelLoadStatusManager create() {
+			return new LevelLoadStatusManager(this.player, this.level, this.renderer);
 		}
 	}
 

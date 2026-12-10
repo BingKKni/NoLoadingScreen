@@ -218,6 +218,46 @@ public final class PlaceholderMovementTest {
 		check(!m.onGround(), "Flying handoff is not a landing");
 		c.reset(false, false, false, false);
 		check(!c.flying(), "A new walking/synthetic player never inherits the previous sandbox's flight");
+
+		testPreloadControlLockAndPrimitives();
+	}
+
+	private static void testPreloadControlLockAndPrimitives() {
+		PlaceholderControls c = new PlaceholderControls();
+		c.reset(false, false, false, false);
+		c.setFlightToggleLocked(true);
+		keys(c, true, true, true);
+		keys(c, true, false, true);
+		keys(c, true, true, true);
+		check(!c.flying(), "Locked flight toggle must block double-tap Space takeoff");
+		c.reset(false, true, false, false);
+		c.setFlightToggleLocked(true);
+		keys(c, false, true, true);
+		keys(c, false, false, true);
+		keys(c, false, true, true);
+		check(c.flying(), "Locked flight toggle must block double-tap Space drop");
+		c.setFlightToggleLocked(false);
+		keys(c, false, false, true);
+		keys(c, false, true, true);
+		keys(c, false, false, true);
+		keys(c, false, true, true);
+		check(!c.flying(), "Unlocking flight toggle restores double-tap Space");
+
+		long[] spiral = io.github.bingkkni.noloadingscreen.core.AnvilRegionReader.spiralChunks(0, 0, 2);
+		check(spiral.length == 25, "Radius-2 spiral must cover 5x5 chunks");
+		check(io.github.bingkkni.noloadingscreen.core.AnvilRegionReader.unpackX(spiral[0]) == 0
+			&& io.github.bingkkni.noloadingscreen.core.AnvilRegionReader.unpackZ(spiral[0]) == 0,
+			"Spiral must begin at spawn chunk");
+		check(!io.github.bingkkni.noloadingscreen.core.AnvilRegionReader.groupByRegion(spiral).isEmpty(),
+			"Region grouping must produce at least one batch");
+		io.github.bingkkni.noloadingscreen.core.PreloadMotionState validState =
+			new io.github.bingkkni.noloadingscreen.core.PreloadMotionState(
+				"minecraft:overworld", 1.0, 64.0, 2.0, 0.0, 64.0, 0.0,
+				0.2, 0.0, 0.0, 90.0F, 15.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F,
+				true, false, true, true, false, true
+			);
+		check(validState.isFinite() && validState.sprinting && validState.mayFly && !validState.flying,
+			"PreloadMotionState preserves sprint and flight metadata");
 	}
 
 	private static void keys(final PlaceholderControls c, final boolean forward, final boolean jump, final boolean enabled) {

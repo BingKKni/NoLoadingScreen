@@ -28,7 +28,7 @@ def audit_packets(path, enforce_cadence):
     movement = [record for record in records if 'invalidNumericValues' in record]
     invalid = [record['sequence'] for record in movement if record['invalidNumericValues']]
     early = [record['sequence'] for record in movement
-             if (record.get('send') or record.get('wirePlayer', {})).get('stage', 'INACTIVE') != 'INACTIVE']
+             if (record.get('send') or record.get('wirePlayer', {})).get('stage', 'LIVE') != 'LIVE']
     duplicates = [record['sequence'] for record in movement if record.get('duplicatePosition')]
     return {'records': len(records), 'movementPackets': len(movement), 'invalidNumeric': invalid,
             'earlyMovement': early, 'duplicatePositions': duplicates, 'cadenceEnforced': enforce_cadence,
@@ -90,10 +90,10 @@ def run(args):
             + unexpected_nls_failures(text)))
         if args.trace_packets:
             evidence['packetAudit'] = audit_packets(directory / 'world-packets.jsonl', launch['minecraft'] == '26.3')
-        evidence["observations"] = list(dict.fromkeys(line for line in text.splitlines() if "[world-gpu]" in line or "Verified release runtime:" in line or "[immersive] stages=" in line))
+        evidence["observations"] = list(dict.fromkeys(line for line in text.splitlines() if "[world-gpu]" in line or "Verified release runtime:" in line or "[preload]" in line))
         evidence["passed"] = (process.returncode == 0 and sha256(artifact) == digest
             and not evidence['failures'] and evidence.get('packetAudit', {'passed': True})['passed']
-            and "WorldImmersiveGpuSmoke PASSED" in text and "[world-gpu] transitions=[1, 2, 3, 4, 5, 6, 7]" in text
+            and "WorldPreloadGpuSmoke PASSED" in text and "[world-gpu] preload lifecycle verified" in text
             and "[world-gpu] real save captured, installed, released" in text and "Verified release runtime:" in text)
     except subprocess.TimeoutExpired:
         evidence["error"] = "Client exceeded 360-second lifecycle timeout"

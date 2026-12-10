@@ -1,9 +1,11 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import com.mojang.serialization.Dynamic;
+import io.github.bingkkni.noloadingscreen.core.AnvilRegionReader;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
+import io.github.bingkkni.noloadingscreen.core.PreloadMotionState;
 import io.github.bingkkni.noloadingscreen.core.PromotableClientLevel;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.mixin.LevelAccessor;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
 import net.minecraft.core.RegistryAccess;
@@ -73,14 +76,17 @@ final class WorldPreloadVerification {
 	}
 
 	private static void verifySpiralOrdering() {
-		List<ChunkPos> ring2 = WorldPreload.spiralChunks(10, -4, 2);
-		check(ring2.size() == 25, "Radius 2 spiral covers all 25 chunks");
-		check(ring2.get(0).equals(new ChunkPos(10, -4)), "Spiral starts directly on the player chunk");
-		Set<ChunkPos> unique = new HashSet<ChunkPos>(ring2);
+		long[] ring2 = AnvilRegionReader.spiralChunks(10, -4, 2);
+		check(ring2.length == 25, "Radius 2 spiral covers all 25 chunks");
+		check(AnvilRegionReader.unpackX(ring2[0]) == 10 && AnvilRegionReader.unpackZ(ring2[0]) == -4,
+			"Spiral starts directly on the player chunk");
+		Set<Long> unique = new HashSet<Long>();
+		for (long key : ring2) unique.add(Long.valueOf(key));
 		check(unique.size() == 25, "Spiral contains no duplicate chunk coordinates");
 		for (int i = 1; i <= 8; i++) {
-			ChunkPos pos = ring2.get(i);
-			check(Math.max(Math.abs(pos.x() - 10), Math.abs(pos.z() + 4)) == 1, "Ring 1 precedes outer ring");
+			int x = AnvilRegionReader.unpackX(ring2[i]);
+			int z = AnvilRegionReader.unpackZ(ring2[i]);
+			check(Math.max(Math.abs(x - 10), Math.abs(z + 4)) == 1, "Ring 1 precedes outer ring");
 		}
 	}
 
@@ -193,24 +199,26 @@ final class WorldPreloadVerification {
 						}
 					}
 
-					Map<ChunkPos, WorldPreloadPlatform.RawChunk> raw = WorldPreloadPlatform.readRegionRawChunks(
-						regionDir,
-						targetChunk.x() >> 5,
-						targetChunk.z() >> 5,
-						List.of(targetChunk, new ChunkPos(targetChunk.x() + 1, targetChunk.z())),
-						() -> false
-					);
-					check(raw.size() == 1 && raw.containsKey(targetChunk), "Read-only region reader returns only present target chunks");
+					long[] keys = new long[]{
+						AnvilRegionReader.packKey(targetChunk.x(), targetChunk.z()),
+						AnvilRegionReader.packKey(targetChunk.x() + 1, targetChunk.z())
+					};
+					List<AnvilRegionReader.RegionBatch> batches = AnvilRegionReader.groupByRegion(keys);
+					AtomicReferenceArray<AnvilRegionReader.RawChunk> rawArray = new AtomicReferenceArray<AnvilRegionReader.RawChunk>(keys.length);
+					AnvilRegionReader.readRegionBatch(regionDir, batches.get(0), keys, rawArray, () -> false, null);
+					check(rawArray.get(0) != null && rawArray.get(1) == null,
+						"Read-only region reader returns only present target chunks");
 
 					Files.delete(mcaFile);
 					check(!Files.exists(mcaFile), "Read-only region reader releases FileChannel immediately");
 
-					WorldPreloadPlatform.RawChunk rawChunk = raw.get(targetChunk);
+					AnvilRegionReader.RawChunk rawChunk = rawArray.get(0);
 					WorldPreloadPlatform.DecodedChunk decoded = WorldPreloadPlatform.decodeChunk(
 						targetChunk.x(),
 						targetChunk.z(),
-						rawChunk.compressionId(),
-						rawChunk.compressedBytes(),
+						rawChunk.compressionId,
+						rawChunk.compressedBytes,
+						registries,
 						overworldType,
 						containerFactory,
 						expectedDataVersion
@@ -333,8 +341,21 @@ final class WorldPreloadVerification {
 					CompoundTag plainSurvival = basePlayerTag(GameType.SURVIVAL);
 					NbtIo.writeCompressed(plainSurvival, playerDir.resolve(playerUuid + ".dat"));
 					WorldPreloadPlatform.SpawnTarget t3 = WorldPreloadPlatform.readSpawnTarget(access, dynamicData, minecraft);
-					check(t3 != null && !t3.mayFly() && !t3.flying(),
-						"Survival mode without mayfly tag defaults conservatively to non-flying");
+					check(t3 != null && !t3.mayFly() && !t3.flying() && t3.movementAllowed(),
+						"Survival mode without mayfly defaults to non-flying and allows movement");
+
+					// 4. Mounted, sleeping, or dead player falls back to look-only preload.
+					CompoundTag sleepingTag = basePlayerTag(GameType.SURVIVAL);
+					sleepingTag.putInt("SleepingX", 8);
+					NbtIo.writeCompressed(sleepingTag, playerDir.resolve(playerUuid + ".dat"));
+					WorldPreloadPlatform.SpawnTarget t4 = WorldPreloadPlatform.readSpawnTarget(access, dynamicData, minecraft);
+					check(t4 != null && !t4.movementAllowed(), "Sleeping player stays look-only during preload");
+
+					CompoundTag deadTag = basePlayerTag(GameType.SURVIVAL);
+					deadTag.putFloat("Health", 0.0F);
+					NbtIo.writeCompressed(deadTag, playerDir.resolve(playerUuid + ".dat"));
+					WorldPreloadPlatform.SpawnTarget t5 = WorldPreloadPlatform.readSpawnTarget(access, dynamicData, minecraft);
+					check(t5 != null && !t5.movementAllowed(), "Dead player stays look-only during preload");
 				} finally {
 					userField.set(minecraft, previousUser);
 				}
@@ -375,12 +396,14 @@ final class WorldPreloadVerification {
 		try {
 			var dummyTarget = new WorldPreloadPlatform.SpawnTarget(
 				Level.OVERWORLD,
+				"minecraft:overworld",
 				new Vec3(8.5, 70.0, 8.5),
 				0.0F,
 				0.0F,
 				GameType.SURVIVAL,
 				false,
 				false,
+				true,
 				Path.of("."),
 				null
 			);
@@ -388,20 +411,38 @@ final class WorldPreloadVerification {
 			targetField.setAccessible(true);
 			targetField.set(null, dummyTarget);
 
-			WorldPreload.publishLookAngles(45.0F, -15.0F);
-			var lookField = WorldPreload.class.getDeclaredField("latestLook");
-			lookField.setAccessible(true);
-			WorldPreload.LookSnapshot snap = (WorldPreload.LookSnapshot) lookField.get(null);
-			check(snap != null && Math.abs(snap.yRot() - 45.0F) < 1.0E-6 && Math.abs(snap.xRot() + 15.0F) < 1.0E-6,
-				"LookSnapshot captures published client look angles");
+			PreloadMotionState published = new PreloadMotionState(
+				"minecraft:overworld",
+				12.5, 71.0, 8.5,
+				12.0, 71.0, 8.5,
+				0.28, 0.0, 0.0,
+				45.0F, -15.0F,
+				0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F,
+				true, false, true, false, false, true
+			);
+			WorldPreload.publishClientState(published);
+			var stateField = WorldPreload.class.getDeclaredField("latestClientState");
+			stateField.setAccessible(true);
+			PreloadMotionState snap = (PreloadMotionState) stateField.get(null);
+			check(snap != null && Math.abs(snap.x - 12.5) < 1.0E-6 && snap.sprinting && Math.abs(snap.yRot - 45.0F) < 1.0E-6,
+				"PreloadMotionState captures published position, sprint, and look angles");
 
-			var frozenField = WorldPreload.class.getDeclaredField("lookFrozen");
-			frozenField.setAccessible(true);
-			frozenField.setBoolean(null, true);
-			WorldPreload.publishLookAngles(90.0F, 20.0F);
-			WorldPreload.LookSnapshot frozenSnap = (WorldPreload.LookSnapshot) lookField.get(null);
-			check(frozenSnap != null && Math.abs(frozenSnap.yRot() - 45.0F) < 1.0E-6,
-				"Frozen look state rejects subsequent overwrites");
+			var claimedField = WorldPreload.class.getDeclaredField("serverSyncClaimed");
+			claimedField.setAccessible(true);
+			claimedField.setBoolean(null, true);
+			PreloadMotionState overwritten = new PreloadMotionState(
+				"minecraft:overworld",
+				99.0, 70.0, 99.0,
+				99.0, 70.0, 99.0,
+				0.0, 0.0, 0.0,
+				90.0F, 20.0F,
+				0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F,
+				false, false, true, false, false, true
+			);
+			WorldPreload.publishClientState(overwritten);
+			PreloadMotionState claimedSnap = (PreloadMotionState) stateField.get(null);
+			check(claimedSnap != null && Math.abs(claimedSnap.yRot - 45.0F) < 1.0E-6 && Math.abs(claimedSnap.x - 12.5) < 1.0E-6,
+				"Claimed motion state rejects subsequent overwrites");
 
 			// Off-thread handleLogin (Netty IO thread) must NOT wipe WorldPreload promotion state.
 			gameThreadField.set(minecraft, Thread.currentThread());
@@ -434,8 +475,8 @@ final class WorldPreloadVerification {
 				"Off-thread handleLogin preserves WorldPreload target and promotion state for the client thread");
 
 			WorldPreload.reset();
-			check(!WorldPreload.isLookFrozen() && lookField.get(null) == null,
-				"WorldPreload.reset clears frozen look state");
+			check(!claimedField.getBoolean(null) && stateField.get(null) == null,
+				"WorldPreload.reset clears claimed motion state");
 		} finally {
 			gameThreadField.set(minecraft, previousThread);
 			processorField.set(minecraft, previousProcessor);

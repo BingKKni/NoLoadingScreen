@@ -1,7 +1,8 @@
 package io.github.bingkkni.noloadingscreen.smoke;
 
 import com.google.gson.Gson;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.netty.channel.*;
 import java.nio.file.*;
 import java.util.*;
@@ -38,7 +39,7 @@ public final class WorldPacketTrace extends ChannelOutboundHandlerAdapter {
 
     private static Map<String, Object> playerSnapshot() {
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("stage", ImmersiveLoading.stage().name());
+        result.put("stage", WorldPreload.active() ? "PRELOADING" : (PlaceholderWorld.active() ? "PLACEHOLDER" : "LIVE"));
         var player = Minecraft.getInstance().player;
         if (player != null) {
             result.put("playerTick", player.tickCount);

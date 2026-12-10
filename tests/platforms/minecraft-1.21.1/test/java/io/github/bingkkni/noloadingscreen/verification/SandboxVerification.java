@@ -2,35 +2,33 @@ package io.github.bingkkni.noloadingscreen.verification;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.bingkkni.noloadingscreen.core.AnvilRegionReader;
 import io.github.bingkkni.noloadingscreen.core.CapeState;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveStage;
 import io.github.bingkkni.noloadingscreen.core.LocalSkinContinuity;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.PreloadMotionState;
+import io.github.bingkkni.noloadingscreen.core.PromotableClientLevel;
 import io.github.bingkkni.noloadingscreen.core.SettingsCommand;
 import io.github.bingkkni.noloadingscreen.core.TitleAnimation;
-import io.github.bingkkni.noloadingscreen.core.platform.ImmersivePlatform;
+import io.github.bingkkni.noloadingscreen.core.WorldPreload;
+import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.resources.PlayerSkin;
-import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
-import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
-import net.minecraft.network.protocol.game.ServerboundChunkBatchReceivedPacket;
-import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import sun.misc.Unsafe;
 
-/** 1.21.1 8-toggle config, language, immersive-gate, cape, skin, and command regression suite. */
+/** 1.21.1 8-toggle config, language, preload-contract, cape, skin, and command regression suite. */
 public final class SandboxVerification {
 	private static int assertions;
 
@@ -40,20 +38,19 @@ public final class SandboxVerification {
 		assertions = 0;
 		var config = new NoLoadingScreenConfig();
 		check(config.enabled && !config.loadingOverlay
-			&& config.loadWorld && !config.immersiveMode
+			&& config.loadWorld && config.preloadMode
 			&& config.loadNewDimension && config.saveWorld
 			&& !config.joinServer && config.loadNewWorld,
-			"Default 1.3 config matches confirmed defaults across all 8 toggles");
+			"Default config matches confirmed defaults across all 8 toggles with preloadMode ON");
 
-		config.immersiveMode = true;
 		config.joinServer = true;
-		check(config.singleplayerImmersive() && config.multiplayerJoin(), "Enabled master switch allows immersive and joinServer");
+		check(config.singleplayerPreload() && config.multiplayerJoin(), "Enabled master switch allows preload and joinServer");
 		config.loadWorld = false;
-		check(!config.singleplayerLoadWorld() && !config.singleplayerImmersive(),
-			"Immersive mode is inactive whenever singleplayer loadWorld is off");
+		check(!config.singleplayerLoadWorld() && !config.singleplayerPreload(),
+			"Preload mode is inactive whenever singleplayer loadWorld is off");
 		config.loadWorld = true;
 		config.enabled = false;
-		check(!config.singleplayerLoadWorld() && !config.singleplayerImmersive()
+		check(!config.singleplayerLoadWorld() && !config.singleplayerPreload()
 			&& !config.singleplayerDimension() && !config.singleplayerSave()
 			&& !config.multiplayerJoin() && !config.multiplayerTransfer(),
 			"Master switch overrides all six scenarios");
@@ -66,6 +63,7 @@ public final class SandboxVerification {
 				{
 				  "enabled": true,
 				  "loadingOverlay": true,
+				  "immersiveMode": false,
 				  "placeholderFreeMove": true,
 				  "allowFlightAndNoclip": true,
 				  "retainWorldOnKick": true,
@@ -75,15 +73,16 @@ public final class SandboxVerification {
 			);
 			NoLoadingScreenConfig loaded = NoLoadingScreenConfig.loadFrom(tempConfig);
 			check(loaded.enabled && loaded.loadingOverlay
-				&& loaded.loadWorld && !loaded.immersiveMode
+				&& loaded.loadWorld && !loaded.preloadMode
 				&& loaded.loadNewDimension && loaded.saveWorld
 				&& !loaded.joinServer && loaded.loadNewWorld,
-				"Legacy two-field config migrates cleanly with safe 1.3 defaults");
+				"Legacy config migrates cleanly with safe defaults");
 			loaded.saveTo(tempConfig);
 			String saved = Files.readString(tempConfig);
 			check(
 				saved.contains("\"enabled\"") && saved.contains("\"loadingOverlay\"")
-					&& saved.contains("\"loadWorld\"") && saved.contains("\"immersiveMode\"")
+					&& saved.contains("\"loadWorld\"") && saved.contains("\"preloadMode\"")
+					&& !saved.contains("\"immersiveMode\"")
 					&& saved.contains("\"loadNewDimension\"") && saved.contains("\"saveWorld\"")
 					&& saved.contains("\"joinServer\"") && saved.contains("\"loadNewWorld\"")
 					&& !saved.contains("retainWorldOnKick")
@@ -97,7 +96,7 @@ public final class SandboxVerification {
 		}
 
 		verifyLanguageResources();
-		verifyImmersiveDecorationsAndPacketGates();
+		verifyPreloadContracts();
 		verifyPlayerCapeContinuity();
 
 		TitleAnimation normal = TitleAnimation.limit(96, 10, 70, 20, 0.0F);
@@ -147,7 +146,7 @@ public final class SandboxVerification {
 		check(!SettingsCommand.matches("/nls extra") && !SettingsCommand.matches("/gamemode creative"),
 			"SettingsCommand ignores unrelated commands");
 		check(!SettingsCommand.execute("/say unchanged"), "Unrelated commands are not executed");
-		System.out.println("SandboxVerification: " + assertions + " assertions passed (1.21.1 8-toggle config, lang, immersive gates, cape/skin continuity, title animation, settings command).");
+		System.out.println("SandboxVerification: " + assertions + " assertions passed (1.21.1 8-toggle config, lang, preload contracts, cape/skin continuity, title animation, settings command).");
 	}
 
 	private static void verifyPlayerCapeContinuity() throws Exception {
@@ -186,10 +185,10 @@ public final class SandboxVerification {
 		check("单人游戏场景开关".equals(zh.get("noloadingscreen.options.category.singleplayer").getAsString()), "ZH singleplayer header matches spec");
 		check("多人游戏场景开关".equals(zh.get("noloadingscreen.options.category.multiplayer").getAsString()), "ZH multiplayer header matches spec");
 		check("信息浮层".equals(zh.get("noloadingscreen.option.loadingOverlay").getAsString()), "ZH loadingOverlay renamed to 信息浮层");
-		String zhImmersive = zh.get("noloadingscreen.option.immersiveMode.tooltip").getAsString();
-		String enImmersive = en.get("noloadingscreen.option.immersiveMode.tooltip").getAsString();
-		check(zhImmersive.split("\n", -1).length == 2 && enImmersive.split("\n", -1).length == 2,
-			"Immersive mode tooltips preserve real two-line newline split in ZH and EN");
+		String zhPreload = zh.get("noloadingscreen.option.preloadMode.tooltip").getAsString();
+		String enPreload = en.get("noloadingscreen.option.preloadMode.tooltip").getAsString();
+		check(zhPreload.split("\n", -1).length == 2 && enPreload.split("\n", -1).length == 2,
+			"Preload mode tooltips preserve real two-line newline split in ZH and EN");
 	}
 
 	private static JsonObject readLang(final String path) throws Exception {
@@ -199,36 +198,20 @@ public final class SandboxVerification {
 		}
 	}
 
-	private static void verifyImmersiveDecorationsAndPacketGates() throws Exception {
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.SHORT_GRASS.defaultBlockState()), "Short grass is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.TALL_GRASS.defaultBlockState()), "Tall grass is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.POPPY.defaultBlockState()), "Poppy flower is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.ANVIL.defaultBlockState()), "Solid AnvilBlock is deferred in Stage 6");
-		check(ImmersivePlatform.isDeferredDecoration(Blocks.SEAGRASS.defaultBlockState()), "Aquatic seagrass is deferred in Stage 6");
-		check(!ImmersivePlatform.isDeferredDecoration(Blocks.STONE.defaultBlockState()), "Basic stone terrain stays in Stage 6");
-		check(!ImmersivePlatform.isDeferredDecoration(Blocks.OAK_LOG.defaultBlockState()), "Tree logs stay in Stage 6");
-		check(!ImmersivePlatform.isDeferredDecoration(Blocks.OAK_LEAVES.defaultBlockState()), "Tree leaves stay in Stage 6");
-
-		var unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
-		unsafeField.setAccessible(true);
-		Unsafe unsafe = (Unsafe) unsafeField.get(null);
-		try {
-			ImmersiveLoading.beginSession();
-			check(ImmersiveLoading.stage() == ImmersiveStage.STAGE_1_BLACK_VOID, "Immersive session starts in Stage 1 black void");
-			check(ImmersiveLoading.forcesBlackClear() && !ImmersiveLoading.allowsCloudsPass() && !ImmersiveLoading.allowsSkyPass(),
-				"Stage 1 forces black clear and blocks early clouds and sky");
-			check(ImmersiveLoading.blocksOutgoingPacket((ServerboundMovePlayerPacket) unsafe.allocateInstance(ServerboundMovePlayerPacket.StatusOnly.class)),
-				"Premature player movement packet is blocked during immersive loading");
-			check(!ImmersiveLoading.blocksOutgoingPacket((ServerboundAcceptTeleportationPacket) unsafe.allocateInstance(ServerboundAcceptTeleportationPacket.class)),
-				"Teleport confirmation control packet remains unblocked");
-			check(!ImmersiveLoading.blocksOutgoingPacket((ServerboundKeepAlivePacket) unsafe.allocateInstance(ServerboundKeepAlivePacket.class)),
-				"KeepAlive control packet remains unblocked");
-			check(!ImmersiveLoading.blocksOutgoingPacket((ServerboundChunkBatchReceivedPacket) unsafe.allocateInstance(ServerboundChunkBatchReceivedPacket.class)),
-				"Chunk batch acknowledgement packet remains unblocked");
-		} finally {
-			ImmersiveLoading.reset();
-			check(!ImmersiveLoading.active(), "Immersive reset leaves clean inactive state");
-		}
+	private static void verifyPreloadContracts() {
+		check(PromotableClientLevel.class.isAssignableFrom(ClientLevel.class),
+			"1.21.1 ClientLevel implements PromotableClientLevel");
+		check(WorldPreloadPlatform.currentDataVersion() > 0, "1.21.1 exposes valid DataVersion");
+		long[] spiral = AnvilRegionReader.spiralChunks(0, 0, 2);
+		check(spiral.length == 25, "Preload spiral covers 5x5 chunks");
+		PreloadMotionState state = new PreloadMotionState(
+			"minecraft:overworld", 0.0, 64.0, 0.0, 0.0, 64.0, 0.0,
+			0.0, 0.0, 0.0, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F,
+			true, false, true, false, false, true
+		);
+		check(state.isFinite(), "PreloadMotionState reports finite coordinates");
+		WorldPreload.reset();
+		check(!WorldPreload.active(), "WorldPreload reset leaves clean inactive state");
 	}
 
 	private static void near(final Vec3 actual, final Vec3 expected, final String message) {

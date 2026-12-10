@@ -49,8 +49,8 @@ public final class ResourceGpuVerification {
 		if (!expectedTitle.equals(title)) {
 			throw new AssertionError("Missing " + code + " mod resources: " + title);
 		}
-		String tooltip = Component.translatable("noloadingscreen.option.immersiveMode.tooltip").getString();
-		if (!tooltip.contains("\n")) throw new AssertionError("Immersive tooltip lost its explicit line break");
+		String tooltip = Component.translatable("noloadingscreen.option.preloadMode.tooltip").getString();
+		if (!tooltip.contains("\n")) throw new AssertionError("Preload tooltip lost its explicit line break");
 		ClientUi.setScreen(client, new NoLoadingScreenOptionsScreen(new TitleScreen()));
 		frames = 0;
 	}

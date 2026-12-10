@@ -176,12 +176,3 @@ tasks.register('verifyColdStartGpu', JavaExec) {
 }
 
 check.dependsOn movementTest, verifyMixins
-
-// This fixture has no game dependencies and also runs under Forge's Java 8 verifier.
-tasks.register('immersiveChunkQueueTest', JavaExec) {
-	group = 'verification'
-	dependsOn testClasses
-	classpath = sourceSets.test.runtimeClasspath
-	mainClass = 'io.github.bingkkni.noloadingscreen.verification.ImmersiveChunkQueueTest'
-}
-check.dependsOn immersiveChunkQueueTest

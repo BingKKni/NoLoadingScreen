@@ -1,7 +1,6 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.LoadingScenario;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
@@ -60,14 +59,14 @@ final class ConfigurationLifecycleVerification {
 		throws ReflectiveOperationException {
 		set(Minecraft.class, client, "isLocalServer", true);
 		set(Gui.class, client.gui, "screen", new GenericMessageScreen(Component.literal("Resources")));
-		requested.immersiveMode = true;
+		requested.preloadMode = true;
 		requested.loadingOverlay = true;
 		NoLoadingScreen.onPreparingResources();
-		check(NoLoadingScreen.preparingResources() && NoLoadingScreenConfig.effective().singleplayerImmersive() && !ImmersiveLoading.active(),
-			"Preparation starts the requested immersive policy");
+		check(NoLoadingScreen.preparingResources() && NoLoadingScreenConfig.effective().singleplayerPreload() && !WorldPreload.active(),
+			"Preparation starts the requested preload policy");
 		requested.enabled = false;
 		requested.loadWorld = false;
-		requested.immersiveMode = false;
+		requested.preloadMode = false;
 		requested.loadingOverlay = false;
 		check(NoLoadingScreen.shouldDrawOverlay(), "Overlay edits wait for the same boundary as loading policy");
 		verifyRequestedPersistence(requested);
@@ -79,8 +78,8 @@ final class ConfigurationLifecycleVerification {
 		set(PlaceholderWorld.class, null, "installed", false);
 		NoLoadingScreen.onLevelTornDown();
 		NoLoadingScreen.onLoginStart();
-		check(NoLoadingScreenConfig.effective().singleplayerImmersive() && NoLoadingScreen.acceleratesLoading(),
-			"Boot, teardown and login preserve the original immersive policy");
+		check(NoLoadingScreenConfig.effective().singleplayerPreload() && NoLoadingScreen.acceleratesLoading(),
+			"Boot, teardown and login preserve the original preload policy");
 		client.level = level;
 		client.player = player;
 		ChunkPos playerChunk = player.chunkPosition();
@@ -109,7 +108,7 @@ final class ConfigurationLifecycleVerification {
 		check(NoLoadingScreen.preparingWorld() && !NoLoadingScreen.preparingResources(), "Next preparation adopts disabled settings and still owns a boundary");
 		requested.enabled = true;
 		requested.loadWorld = true;
-		requested.immersiveMode = true;
+		requested.preloadMode = true;
 		set(Minecraft.class, client, "isLocalServer", false);
 		AtomicInteger disconnects = new AtomicInteger();
 		method(Minecraft.class, "nls$keepPreparedScene").invoke(client, client,
@@ -118,9 +117,9 @@ final class ConfigurationLifecycleVerification {
 		set(Minecraft.class, client, "isLocalServer", true);
 		NoLoadingScreen.onSingleplayerLoadStart(null, boot);
 		NoLoadingScreen.onLoginStart();
-		check(!NoLoadingScreen.acceleratesLoading() && !NoLoadingScreenConfig.effective().singleplayerImmersive()
-			&& !WorldPreload.active() && !ImmersiveLoading.active(),
-			"Enabling settings during vanilla boot cannot activate acceleration or staging");
+		check(!NoLoadingScreen.acceleratesLoading() && !NoLoadingScreenConfig.effective().singleplayerPreload()
+			&& !WorldPreload.active(),
+			"Enabling settings during vanilla boot cannot activate acceleration or preloading");
 		client.level = level;
 		client.player = player;
 		NoLoadingScreen.onLoadStart(new LevelLoadTracker());
@@ -187,7 +186,7 @@ final class ConfigurationLifecycleVerification {
 		requested.enabled = true;
 		requested.loadWorld = true;
 		requested.saveWorld = true;
-		requested.immersiveMode = false;
+		requested.preloadMode = false;
 		NoLoadingScreen.onPreparingResources();
 		requested.enabled = false;
 		SavingWorldView.capture();
@@ -208,7 +207,7 @@ final class ConfigurationLifecycleVerification {
 			try {
 				requested.saveTo(path);
 				NoLoadingScreenConfig saved = NoLoadingScreenConfig.loadFrom(path);
-				check(!saved.enabled && !saved.loadWorld && !saved.immersiveMode && !saved.loadingOverlay,
+				check(!saved.enabled && !saved.loadWorld && !saved.preloadMode && !saved.loadingOverlay,
 					"Persistence records requested edits while the active runtime policy stays enabled");
 			} finally {
 				java.nio.file.Files.deleteIfExists(path);

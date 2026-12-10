@@ -100,7 +100,7 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 			Map.entry("net.minecraft.client.player.AbstractClientPlayer", new String[]{"nls$placeholderSkin", "nls$bridgeLocalSkin", "nls$offlineSurvivalMode"}),
 			Map.entry("net.minecraft.world.entity.Avatar", new String[]{"nls$modelCustomisation"}),
 			Map.entry("net.minecraft.client.multiplayer.ClientLevel", new String[]{"nls$retireLightQueue", "nls$discardRetiredLightTask", "nls$promote"}),
-			Map.entry("net.minecraft.server.players.PlayerList", new String[]{"nls$syncPreloadLook"}),
+			Map.entry("net.minecraft.server.players.PlayerList", new String[]{"nls$syncPreloadMotion"}),
 			Map.entry("net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl", new String[]{"nls$setConnection", "nls$blockLoadingMessage"}),
 			Map.entry("net.minecraft.client.multiplayer.ClientPacketListener", new String[]{
 				"nls$loginStarting", "nls$configurationStarting", "nls$configurationStarted",
