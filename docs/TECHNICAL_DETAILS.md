@@ -91,6 +91,8 @@ Across all 18 targets (`26.3` down to `1.16.5` Forge), `preloadMode` replaces th
 
 For 1.18.2–1.20.1, synthetic scenes center chunk storage before mounting and render hands on placeholder interpolation time. Mouse button, scroll, and movement callbacks bind the placeholder at execution and release it in `finally`, including nested callbacks during synchronous world entry. Retained-scene mining reuses vanilla game-mode APIs behind an offline connection; local block changes are disposable and never written back to the save. Legacy Forge logos use a root filename for the mod-list resource API.
 
+The loading pause menu follows the full accelerated loading state, not only placeholder lifetime. Escape and direct vanilla pause-screen requests remain guarded through promotion; the normal pause menu returns after readiness. Singleplayer loading menus expose only Resume, so the vanilla save-and-quit path cannot interrupt an unfinished load.
+
 ### Scheduling and continuity
 
 `LoadingWork` applies frame-aware budgets to packet and client-task drains and retains vanilla synchronous waits. `TransferHud`/`TitleAnimation` preserve chat and title continuity; skin/cape adapters carry local appearance across handoff. Retained-world input and cleanup use scoped bindings and exception-safe teardown.

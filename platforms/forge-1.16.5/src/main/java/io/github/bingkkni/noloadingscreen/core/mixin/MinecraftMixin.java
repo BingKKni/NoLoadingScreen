@@ -25,6 +25,7 @@ import net.minecraft.client.MouseHelper;
 import net.minecraft.client.entity.player.ClientPlayerEntity;
 import net.minecraft.client.gui.IngameGui;
 import net.minecraft.client.gui.screen.DownloadTerrainScreen;
+import net.minecraft.client.gui.screen.IngameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.WorldLoadProgressScreen;
 import net.minecraft.client.renderer.GameRenderer;
@@ -216,6 +217,12 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 	}
 
 	// --- Screen transitions ---
+
+	@WrapMethod(method = "setScreen")
+	private void nls$guardLoadingMenu(@Nullable final Screen incoming, final Operation<Void> original) {
+		if (incoming instanceof IngameMenuScreen && NoLoadingScreen.openLoadingPauseScreen()) return;
+		original.call(incoming);
+	}
 
 	@ModifyVariable(method = "setScreen", at = @At("HEAD"), argsOnly = true)
 	@Nullable

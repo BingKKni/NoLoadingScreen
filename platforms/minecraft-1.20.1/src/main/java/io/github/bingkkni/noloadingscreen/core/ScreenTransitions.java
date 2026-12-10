@@ -11,6 +11,7 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.ReceivingLevelScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 
 /** Shared screen transition policy for Minecraft 1.18.2 - 1.20.1. */
@@ -30,6 +31,7 @@ public final class ScreenTransitions {
 	}
 
 	public static void setScreen(final Screen screen, final Operation<Void> original) {
+		if (screen instanceof PauseScreen && NoLoadingScreen.openLoadingPauseScreen()) return;
 		if (screen instanceof ConnectScreen && !NoLoadingScreen.hidesConnectScreen(screen)) {
 			NoLoadingScreen.onScreenChanging(screen);
 		}

@@ -644,7 +644,7 @@ public final class NoLoadingScreen {
 
 	public static boolean openLoadingPauseScreen() {
 		Minecraft minecraft = Minecraft.getInstance();
-		if (!PlaceholderWorld.active()) return false;
+		if (!isLoading()) return false;
 		if (ClientUi.screen(minecraft) != null) return true;
 		if (suppressedConfigScreen != null) {
 			ClientUi.setScreen(
