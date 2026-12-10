@@ -2,7 +2,6 @@ package io.github.bingkkni.noloadingscreen.core.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.PacketTasks;
 import net.minecraft.client.Minecraft;
@@ -14,7 +13,7 @@ import net.minecraft.util.thread.BlockableEventLoop;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Tags queued clientbound packet tasks for frame budgeting and routes immersive stage packet interception (1.18.2 - 1.20.1). */
+/** Tags queued clientbound packet tasks for frame budgeting and measures packet timing (1.18.2 - 1.20.1). */
 @Mixin(PacketUtils.class)
 public abstract class PacketUtilsMixin {
 	@WrapOperation(
@@ -47,9 +46,6 @@ public abstract class PacketUtilsMixin {
 			&& minecraft.isSameThread();
 		long start = clientboundOnMain ? LoadingWork.startTiming() : 0L;
 		try {
-			if (clientboundOnMain && ImmersiveLoading.interceptClientboundPacket(packet, listener)) {
-				return;
-			}
 			original.call(packet, listener);
 		} finally {
 			LoadingWork.endTiming(LoadingWork.Stage.PACKET, start, packet.getClass());

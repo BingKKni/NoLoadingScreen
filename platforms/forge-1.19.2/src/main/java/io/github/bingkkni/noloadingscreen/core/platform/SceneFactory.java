@@ -3,6 +3,8 @@ package io.github.bingkkni.noloadingscreen.core.platform;
 import com.mojang.authlib.GameProfile;
 import io.github.bingkkni.noloadingscreen.core.mixin.ClientPacketListenerAccessor;
 import net.minecraft.client.ClientRecipeBook;
+import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
+import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -37,6 +39,27 @@ public final class SceneFactory {
 		final int radius,
 		final int seaLevel
 	) {
+		return createLevel(
+			minecraft, connection, registries, dimensionType, dimension,
+			radius, radius, false, false, false, 0L, seaLevel, null
+		);
+	}
+
+	public static Scene createLevel(
+		final Minecraft minecraft,
+		final Connection connection,
+		final RegistryAccess.Frozen registries,
+		final @Nullable Holder<DimensionType> dimensionType,
+		final @Nullable ResourceKey<Level> dimension,
+		final int chunkRadius,
+		final int simDistance,
+		final boolean hardcore,
+		final boolean isFlat,
+		final boolean isDebug,
+		final long biomeZoomSeed,
+		final int seaLevel,
+		final WorldPreloadPlatform.@Nullable WorldEnvironment environment
+	) {
 		Holder<DimensionType> type = dimensionType != null
 			? dimensionType
 			: registries.registryOrThrow(Registry.DIMENSION_TYPE_REGISTRY).getHolderOrThrow(BuiltinDimensionTypes.OVERWORLD);
@@ -50,21 +73,27 @@ public final class SceneFactory {
 		);
 		((ClientPacketListenerAccessor) listener).nls$setRegistryAccess(registries);
 
-		ClientLevel.ClientLevelData levelData = new ClientLevel.ClientLevelData(Difficulty.NORMAL, false, false);
-		levelData.setGameTime(NOON);
-		levelData.setDayTime(NOON);
+		ClientLevel.ClientLevelData levelData = new ClientLevel.ClientLevelData(Difficulty.NORMAL, hardcore, isFlat);
+		long initialTicks = environment != null ? environment.overworldTicks() : NOON;
+		levelData.setGameTime(initialTicks);
+		levelData.setDayTime(initialTicks);
 		ClientLevel level = new ClientLevel(
 			listener,
 			levelData,
 			dimension != null ? dimension : Level.OVERWORLD,
 			type,
-			radius,
-			radius,
+			chunkRadius,
+			simDistance,
 			minecraft::getProfiler,
 			minecraft.levelRenderer,
-			false,
-			0L
+			isDebug,
+			biomeZoomSeed
 		);
+		if (environment != null) {
+			level.setRainLevel(environment.rainLevel());
+			level.setThunderLevel(environment.thunderLevel());
+		}
+		((PreloadLevelTarget) listener).nls$bindLevel(level);
 		return new Scene(level, listener);
 	}
 

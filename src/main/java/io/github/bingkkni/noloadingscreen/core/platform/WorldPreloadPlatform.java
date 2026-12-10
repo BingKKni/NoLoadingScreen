@@ -1,32 +1,34 @@
 package io.github.bingkkni.noloadingscreen.core.platform;
 
 import com.mojang.serialization.Dynamic;
+import io.github.bingkkni.noloadingscreen.core.AnvilRegionReader;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderControls;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderMovement;
+import io.github.bingkkni.noloadingscreen.core.PreloadMotionState;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
+import io.github.bingkkni.noloadingscreen.core.mixin.LocalPlayerAccessor;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
@@ -42,14 +44,18 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.WorldStem;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.clock.ClockNetworkState;
 import net.minecraft.world.clock.ServerClockManager;
 import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
@@ -75,21 +81,20 @@ import net.minecraft.world.level.storage.WorldData;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Read-only save inspection, Anvil region decoding, and chunk mounting for 26.2 singleplayer preloading. */
+/** Read-only save inspection, Anvil region decoding, chunk mounting, and motion handoff (26.2+). */
 public final class WorldPreloadPlatform {
-	private static final int SECTOR_BYTES = 4096;
-	private static final int CHUNK_HEADER_BYTES = 5;
-	private static final int EXTERNAL_STREAM_FLAG = 0x80;
 	private static final long NOON_TICKS = 6000L;
 
 	public record SpawnTarget(
 		ResourceKey<Level> dimension,
+		String dimensionId,
 		Vec3 pos,
 		float yRot,
 		float xRot,
 		GameType gameType,
 		boolean mayFly,
 		boolean flying,
+		boolean movementAllowed,
 		Path regionDir,
 		LevelStorageSource.LevelStorageAccess access
 	) {
@@ -117,8 +122,6 @@ public final class WorldPreloadPlatform {
 		int seaLevel
 	) {}
 
-	public record RawChunk(int compressionId, byte[] compressedBytes) {}
-
 	public record BlockEntitySeed(BlockPos pos, BlockEntityType<?> type, CompoundTag tag) {}
 
 	public record DecodedChunk(
@@ -129,13 +132,38 @@ public final class WorldPreloadPlatform {
 		int minLightSection,
 		@Nullable DataLayer[] skyLight,
 		@Nullable DataLayer[] blockLight,
-		List<BlockEntitySeed> blockEntities
+		List<BlockEntitySeed> blockEntities,
+		@Nullable ClientboundLevelChunkWithLightPacket prebuiltPacket
 	) {}
 
 	private WorldPreloadPlatform() {}
 
 	public static int currentDataVersion() {
 		return SharedConstants.getCurrentVersion().dataVersion().version();
+	}
+
+	public static String dimensionId(final ResourceKey<Level> dimension) {
+		return dimension.identifier().toString();
+	}
+
+	public static String dimensionId(final Level level) {
+		return level.dimension().identifier().toString();
+	}
+
+	public static String dimensionId(final LocalPlayer player) {
+		return dimensionId(player.level());
+	}
+
+	public static int renderDistance(final Minecraft client) {
+		return client != null && client.options != null ? client.options.renderDistance().get() : WorldPreload.MAX_PRELOAD_RADIUS;
+	}
+
+	public static int simulationDistance(final Minecraft client) {
+		return client != null && client.options != null ? client.options.simulationDistance().get() : WorldPreload.MAX_PRELOAD_RADIUS;
+	}
+
+	public static boolean isSingleplayerOwner(final MinecraftServer server, final ServerPlayer player) {
+		return server instanceof IntegratedServer integrated && integrated.isSingleplayerOwner(player.nameAndId());
 	}
 
 	public static @Nullable SpawnTarget readSpawnTarget(
@@ -174,16 +202,33 @@ public final class WorldPreloadPlatform {
 
 		GameType gameType = GameType.byId(playerTag.getIntOr("playerGameType", GameType.SURVIVAL.getId()));
 		CompoundTag abilities = playerTag.getCompoundOrEmpty("abilities");
-		// Never blindly grant flight from Creative mode; respect mods/rules that revoke abilities.mayfly.
+		// Respect world NBT flight permissions rather than inferring flight from Creative mode.
 		boolean mayFly = abilities.contains("mayfly")
 			? abilities.getBooleanOr("mayfly", false)
 			: gameType == GameType.SPECTATOR;
-		boolean flying = mayFly && abilities.getBooleanOr("flying", false);
+		boolean flying = mayFly && (abilities.contains("flying")
+			? abilities.getBooleanOr("flying", false)
+			: gameType == GameType.SPECTATOR);
+		boolean movementAllowed = !playerTag.contains("RootVehicle")
+			&& !playerTag.contains("SleepingX")
+			&& playerTag.getFloatOr("Health", 20.0F) > 0.0F;
 
 		Path regionDir = access.getDimensionPath(dimension).resolve("region");
 		if (!Files.isDirectory(regionDir)) return null;
 
-		return new SpawnTarget(dimension, new Vec3(x, y, z), yRot, xRot, gameType, mayFly, flying, regionDir, access);
+		return new SpawnTarget(
+			dimension,
+			dimId.toString(),
+			new Vec3(x, y, z),
+			yRot,
+			xRot,
+			gameType,
+			mayFly,
+			flying,
+			movementAllowed,
+			regionDir,
+			access
+		);
 	}
 
 	private static @Nullable CompoundTag readPlayerTag(
@@ -318,8 +363,11 @@ public final class WorldPreloadPlatform {
 			if (clocks.isPresent()) {
 				Optional<Holder.Reference<WorldClock>> overworld = registries.lookupOrThrow(Registries.WORLD_CLOCK).get(WorldClocks.OVERWORLD);
 				if (overworld.isPresent()) {
-					overworldTicks = clocks.get().getTotalTicks(overworld.get());
-					hasClock = true;
+					long ticks = SceneFactory.overworldTicks(clocks.get(), overworld.get());
+					if (ticks >= 0L) {
+						overworldTicks = ticks;
+						hasClock = true;
+					}
 				}
 			}
 		} catch (RuntimeException ignored) {
@@ -340,85 +388,28 @@ public final class WorldPreloadPlatform {
 		return new WorldEnvironment(overworldTicks, hasClock, rainLevel, thunderLevel);
 	}
 
-	/** Reads compressed chunk payloads strictly read-only and closes the channel before returning. */
-	public static Map<ChunkPos, RawChunk> readRegionRawChunks(
-		final Path regionDir,
-		final int regionX,
-		final int regionZ,
-		final List<ChunkPos> targets,
-		final BooleanSupplier cancelled
-	) {
-		Map<ChunkPos, RawChunk> result = new HashMap<ChunkPos, RawChunk>();
-		if (targets.isEmpty() || cancelled.getAsBoolean()) return result;
-
-		Path regionFile = regionDir.resolve("r." + regionX + "." + regionZ + ".mca");
-		if (!Files.isRegularFile(regionFile)) return result;
-
-		try (FileChannel channel = FileChannel.open(regionFile, StandardOpenOption.READ)) {
-			long fileSize = channel.size();
-			if (fileSize < SECTOR_BYTES) return result;
-
-			ByteBuffer header = ByteBuffer.allocate(SECTOR_BYTES);
-			if (!readFully(channel, header, 0L)) return result;
-			header.flip();
-
-			ByteBuffer chunkHeader = ByteBuffer.allocate(CHUNK_HEADER_BYTES);
-			for (ChunkPos pos : targets) {
-				if (cancelled.getAsBoolean()) break;
-				int localX = pos.x() & 31;
-				int localZ = pos.z() & 31;
-				int entry = header.getInt((localX + localZ * 32) * 4);
-				if (entry == 0) continue;
-
-				int sectorOffset = entry >>> 8;
-				int sectorCount = entry & 0xFF;
-				if (sectorOffset < 2 || sectorCount <= 0) continue;
-
-				long byteOffset = (long) sectorOffset * SECTOR_BYTES;
-				if (byteOffset + CHUNK_HEADER_BYTES > fileSize) continue;
-
-				chunkHeader.clear();
-				if (!readFully(channel, chunkHeader, byteOffset)) continue;
-				chunkHeader.flip();
-
-				int length = chunkHeader.getInt();
-				byte versionByte = chunkHeader.get();
-				boolean external = (versionByte & EXTERNAL_STREAM_FLAG) != 0;
-				int compressionId = versionByte & ~EXTERNAL_STREAM_FLAG;
-
-				if (external) {
-					Path extFile = regionDir.resolve("c." + pos.x() + "." + pos.z() + ".mcc");
-					if (Files.isRegularFile(extFile)) {
-						byte[] extBytes = Files.readAllBytes(extFile);
-						if (extBytes.length > 0) {
-							result.put(pos, new RawChunk(compressionId, extBytes));
-						}
-					}
-					continue;
-				}
-
-				int payloadLen = length - 1;
-				long maxLen = Math.min((long) sectorCount * SECTOR_BYTES - CHUNK_HEADER_BYTES, fileSize - (byteOffset + CHUNK_HEADER_BYTES));
-				if (payloadLen <= 0 || payloadLen > maxLen) continue;
-
-				ByteBuffer payload = ByteBuffer.allocate(payloadLen);
-				if (!readFully(channel, payload, byteOffset + CHUNK_HEADER_BYTES)) continue;
-				result.put(pos, new RawChunk(compressionId, payload.array()));
-			}
-		} catch (IOException e) {
-			NoLoadingScreen.LOGGER.debug("[preload] failed to read region r.{}.{}.mca", regionX, regionZ, e);
-		}
-		return result;
+	public static Object createDecoderContext(final WorldStemSettings settings) {
+		return PalettedContainerFactory.create(settings.registries());
 	}
 
-	private static boolean readFully(final FileChannel channel, final ByteBuffer buffer, final long position) throws IOException {
-		long offset = position;
-		while (buffer.hasRemaining()) {
-			int read = channel.read(buffer, offset);
-			if (read < 0) return false;
-			offset += read;
-		}
-		return true;
+	public static @Nullable DecodedChunk decodeChunk(
+		final int chunkX,
+		final int chunkZ,
+		final AnvilRegionReader.RawChunk raw,
+		final WorldStemSettings settings,
+		final Object decoderContext,
+		final int expectedDataVersion
+	) {
+		return decodeChunk(
+			chunkX,
+			chunkZ,
+			raw.compressionId,
+			raw.compressedBytes,
+			settings.registries(),
+			settings.dimensionType().value(),
+			(PalettedContainerFactory) decoderContext,
+			expectedDataVersion
+		);
 	}
 
 	public static @Nullable DecodedChunk decodeChunk(
@@ -426,6 +417,7 @@ public final class WorldPreloadPlatform {
 		final int chunkZ,
 		final int compressionId,
 		final byte[] compressedBytes,
+		final RegistryAccess registries,
 		final DimensionType dimensionType,
 		final PalettedContainerFactory containerFactory,
 		final int expectedDataVersion
@@ -510,6 +502,20 @@ public final class WorldPreloadPlatform {
 			chunkX, chunkZ, heightAccessor, parsed.blockEntities()
 		);
 
+		DecodedChunk decoded = new DecodedChunk(
+			chunkX,
+			chunkZ,
+			sectionBytes,
+			heightmaps,
+			minLightSection,
+			skyLight,
+			blockLight,
+			blockEntities,
+			null
+		);
+		ClientboundLevelChunkWithLightPacket packet = buildChunkPacket(
+			registries, dimensionType.hasSkyLight(), decoded, true
+		);
 		return new DecodedChunk(
 			chunkX,
 			chunkZ,
@@ -518,7 +524,8 @@ public final class WorldPreloadPlatform {
 			minLightSection,
 			skyLight,
 			blockLight,
-			blockEntities
+			blockEntities,
+			packet
 		);
 	}
 
@@ -611,8 +618,10 @@ public final class WorldPreloadPlatform {
 			buf.writeBitSet(blockYMask);
 			buf.writeBitSet(emptySkyYMask);
 			buf.writeBitSet(emptyBlockYMask);
-			buf.writeCollection(skyUpdates, (out, bytes) -> out.writeByteArray(bytes));
-			buf.writeCollection(blockUpdates, (out, bytes) -> out.writeByteArray(bytes));
+			buf.writeVarInt(skyUpdates.size());
+			for (byte[] bytes : skyUpdates) buf.writeByteArray(bytes);
+			buf.writeVarInt(blockUpdates.size());
+			for (byte[] bytes : blockUpdates) buf.writeByteArray(bytes);
 
 			return ClientboundLevelChunkWithLightPacket.STREAM_CODEC.decode(buf);
 		} finally {
@@ -627,20 +636,180 @@ public final class WorldPreloadPlatform {
 		final boolean includeBlockEntities
 	) {
 		if (listener == null) return false;
-		ClientboundLevelChunkWithLightPacket packet = buildChunkPacket(
-			level.registryAccess(),
-			level.dimensionType().hasSkyLight(),
-			chunk,
-			includeBlockEntities
-		);
+		ClientboundLevelChunkWithLightPacket packet = includeBlockEntities && chunk.prebuiltPacket() != null
+			? chunk.prebuiltPacket()
+			: buildChunkPacket(level.registryAccess(), level.dimensionType().hasSkyLight(), chunk, includeBlockEntities);
 		WorldPreload.beginPacketInjection();
 		try {
 			listener.handleLevelChunkWithLight(packet);
 		} finally {
 			WorldPreload.endPacketInjection();
 		}
+		return level.getChunkSource().hasChunk(chunk.chunkX(), chunk.chunkZ());
+	}
+
+	public static void flushLightUpdates(final ClientLevel level) {
 		level.pollLightUpdates();
 		level.getChunkSource().getLightEngine().runLightUpdates();
-		return level.getChunkSource().hasChunk(chunk.chunkX(), chunk.chunkZ());
+	}
+
+	public static boolean isUnverifiedSeed(final ChunkPos pos, final WorldPreload.SeedChecker checker) {
+		return checker.contains(pos.x(), pos.z());
+	}
+
+	public static boolean matchesLoginMetadata(
+		final ClientLevel candidate,
+		final WorldStemSettings settings,
+		final Object packetObj
+	) {
+		if (!(packetObj instanceof ClientboundLoginPacket packet)) return false;
+		var spawn = packet.commonPlayerSpawnInfo();
+		boolean matches = candidate.dimension().equals(spawn.dimension())
+			&& candidate.dimensionType().minY() == spawn.dimensionType().value().minY()
+			&& candidate.dimensionType().height() == spawn.dimensionType().value().height()
+			&& candidate.dimensionType().hasSkyLight() == spawn.dimensionType().value().hasSkyLight()
+			&& candidate.isDebug() == spawn.isDebug()
+			&& settings.isFlat() == spawn.isFlat()
+			&& settings.seaLevel() == spawn.seaLevel()
+			&& settings.hardcore() == packet.hardcore()
+			&& settings.biomeZoomSeed() == spawn.seed();
+		if (!matches) {
+			NoLoadingScreen.LOGGER.info(
+				"[preload] login metadata diverged (dim={} minY={} height={} sky={} debug={} flat={} sea={} hardcore={} seed={}); rebuilding",
+				Boolean.valueOf(candidate.dimension().equals(spawn.dimension())),
+				Boolean.valueOf(candidate.dimensionType().minY() == spawn.dimensionType().value().minY()),
+				Boolean.valueOf(candidate.dimensionType().height() == spawn.dimensionType().value().height()),
+				Boolean.valueOf(candidate.dimensionType().hasSkyLight() == spawn.dimensionType().value().hasSkyLight()),
+				Boolean.valueOf(candidate.isDebug() == spawn.isDebug()),
+				Boolean.valueOf(settings.isFlat() == spawn.isFlat()),
+				Boolean.valueOf(settings.seaLevel() == spawn.seaLevel()),
+				Boolean.valueOf(settings.hardcore() == packet.hardcore()),
+				Boolean.valueOf(settings.biomeZoomSeed() == spawn.seed())
+			);
+		}
+		return matches;
+	}
+
+	public static boolean applyServerMotionSync(
+		final ServerPlayer player,
+		final PreloadMotionState snap,
+		final double maxHorizontalDistance
+	) {
+		if (!snap.isFinite()
+			|| !dimensionId(player.level()).equals(snap.dimensionId)
+			|| player.isSleeping()
+			|| player.isDeadOrDying()
+			|| player.isPassenger()) {
+			return false;
+		}
+		if (!snap.movementAllowed) {
+			player.absSnapTo(player.getX(), player.getY(), player.getZ(), snap.yRot, snap.xRot);
+			player.setYHeadRot(snap.yRot);
+			return true;
+		}
+		double dx = snap.x - player.getX();
+		double dz = snap.z - player.getZ();
+		if (dx * dx + dz * dz > maxHorizontalDistance * maxHorizontalDistance
+			|| !player.level().getWorldBorder().isWithinBounds(snap.x, snap.z)) {
+			player.absSnapTo(player.getX(), player.getY(), player.getZ(), snap.yRot, snap.xRot);
+			player.setYHeadRot(snap.yRot);
+			return true;
+		}
+		player.absSnapTo(snap.x, snap.y, snap.z, snap.yRot, snap.xRot);
+		player.setYHeadRot(snap.yRot);
+		player.setSprinting(snap.sprinting);
+		player.setShiftKeyDown(snap.crouching);
+		player.setOnGround(snap.onGround);
+		player.setDeltaMovement(snap.vx, snap.vy, snap.vz);
+		if (snap.flying || snap.onGround || snap.vy >= -0.08) {
+			player.resetFallDistance();
+		}
+		return true;
+	}
+
+	public static PreloadMotionState captureClientMotionState(
+		final LocalPlayer player,
+		final String dimensionId,
+		final @Nullable PlaceholderMovement movement,
+		final @Nullable PlaceholderControls controls,
+		final boolean movementAllowed
+	) {
+		double x = movement != null ? movement.currentX() : player.getX();
+		double y = movement != null ? movement.currentY() : player.getY();
+		double z = movement != null ? movement.currentZ() : player.getZ();
+		double oldX = movement != null ? movement.oldX() : player.xo;
+		double oldY = movement != null ? movement.oldY() : player.yo;
+		double oldZ = movement != null ? movement.oldZ() : player.zo;
+		Vec3 delta = player.getDeltaMovement();
+		double vx = movement != null ? movement.velocityX() : delta.x;
+		double vy = movement != null ? movement.velocityY() : delta.y;
+		double vz = movement != null ? movement.velocityZ() : delta.z;
+		boolean sprinting = controls != null ? controls.sprinting() : player.isSprinting();
+		boolean flying = controls != null ? controls.flying() : player.getAbilities().flying;
+		boolean onGround = movement != null ? movement.onGround() : player.onGround();
+		return new PreloadMotionState(
+			dimensionId,
+			x, y, z,
+			oldX, oldY, oldZ,
+			vx, vy, vz,
+			player.getYRot(), player.getXRot(),
+			0.0F, 0.0F,
+			player.xBob, player.yBob, player.xBobO, player.yBobO,
+			sprinting,
+			player.isCrouching(),
+			onGround,
+			player.getAbilities().mayfly,
+			flying,
+			movementAllowed
+		);
+	}
+
+	public static void applyClientMotionState(
+		final LocalPlayer player,
+		final PreloadMotionState state,
+		final boolean keepPosition,
+		final boolean applyAbilities
+	) {
+		if (!state.isFinite()) return;
+		if (keepPosition && state.movementAllowed) {
+			player.setPos(state.x, state.y, state.z);
+			player.xo = state.oldX;
+			player.yo = state.oldY;
+			player.zo = state.oldZ;
+			player.xOld = state.oldX;
+			player.yOld = state.oldY;
+			player.zOld = state.oldZ;
+			player.setDeltaMovement(state.vx, state.vy, state.vz);
+			player.setOnGround(state.onGround);
+		}
+		if (applyAbilities) {
+			player.getAbilities().mayfly = state.mayFly;
+			player.getAbilities().flying = state.mayFly && state.flying;
+		}
+		player.setYRot(state.yRot);
+		player.setXRot(state.xRot);
+		player.yRotO = state.yRot;
+		player.xRotO = state.xRot;
+		player.yHeadRot = state.yRot;
+		player.yHeadRotO = state.yRot;
+		player.yBodyRot = state.yRot;
+		player.yBodyRotO = state.yRot;
+		player.xBob = state.xBob;
+		player.yBob = state.yBob;
+		player.xBobO = state.xBobO;
+		player.yBobO = state.yBobO;
+		player.setSprinting(state.sprinting);
+		player.setShiftKeyDown(state.crouching);
+		((LocalPlayerAccessor) player).nls$setCrouching(state.crouching);
+		player.setPose(state.crouching && !player.getAbilities().flying ? Pose.CROUCHING : Pose.STANDING);
+		if (player.input != null) {
+			player.input.tick();
+		}
+	}
+
+	public static void ensureSprintingModifierAfterAttributes(final LocalPlayer player) {
+		if (player.isSprinting()) {
+			player.setSprinting(true);
+		}
 	}
 }

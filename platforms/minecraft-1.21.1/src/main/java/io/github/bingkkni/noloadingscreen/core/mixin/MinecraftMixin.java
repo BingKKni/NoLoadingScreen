@@ -251,7 +251,7 @@ public abstract class MinecraftMixin {
 		final WorldStem stem,
 		final boolean newWorld
 	) {
-		NoLoadingScreen.onSingleplayerLoadStart(stem.registries().compositeAccess(), (LevelLoadingScreen) screen);
+		NoLoadingScreen.onSingleplayerLoadStartWithStem(stem, (LevelLoadingScreen) screen);
 		original.call(gui, screen);
 	}
 

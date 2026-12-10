@@ -2,6 +2,7 @@ package io.github.bingkkni.noloadingscreen.core.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.serialization.Dynamic;
 import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import java.util.function.BooleanSupplier;
@@ -29,8 +30,14 @@ public abstract class WorldOpenFlowsMixin {
 			shift = At.Shift.AFTER
 		)
 	)
-	private void nls$preparingResources(final CallbackInfo ci) {
-		NoLoadingScreen.onPreparingResources();
+	private void nls$preparingResources(
+		final LevelStorageSource.LevelStorageAccess access,
+		final Dynamic<?> levelDataTag,
+		final boolean safeMode,
+		final Runnable onCancel,
+		final CallbackInfo ci
+	) {
+		NoLoadingScreen.onPreparingResources(access, levelDataTag);
 	}
 
 	@WrapOperation(

@@ -2,6 +2,7 @@ package io.github.bingkkni.noloadingscreen.core;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.annotations.SerializedName;
 import io.github.bingkkni.noloadingscreen.core.platform.LoaderServices;
 import java.io.IOException;
 import java.io.Reader;
@@ -28,7 +29,8 @@ public final class NoLoadingScreenConfig {
 	public boolean loadWorld = true;
 
 	/** Preload nearby singleplayer world chunks before the integrated server finishes booting; requires {@link #loadWorld}. */
-	public boolean immersiveMode = false;
+	@SerializedName(value = "preloadMode", alternate = {"immersiveMode"})
+	public boolean preloadMode = true;
 
 	/** Remove the loading screen when entering a new singleplayer dimension. */
 	public boolean loadNewDimension = true;
@@ -46,8 +48,8 @@ public final class NoLoadingScreenConfig {
 		return this.enabled && this.loadWorld;
 	}
 
-	public boolean singleplayerImmersive() {
-		return this.enabled && this.loadWorld && this.immersiveMode;
+	public boolean singleplayerPreload() {
+		return this.enabled && this.loadWorld && this.preloadMode;
 	}
 
 	public boolean singleplayerDimension() {
@@ -107,19 +109,19 @@ public final class NoLoadingScreenConfig {
 
 	public void normalize() {
 		if (!this.loadWorld) {
-			this.immersiveMode = false;
+			this.preloadMode = false;
 		}
 	}
 
 	public void setLoadWorld(final boolean value) {
 		this.loadWorld = value;
 		if (!value) {
-			this.immersiveMode = false;
+			this.preloadMode = false;
 		}
 	}
 
-	public void setImmersiveMode(final boolean value) {
-		this.immersiveMode = this.loadWorld && value;
+	public void setPreloadMode(final boolean value) {
+		this.preloadMode = this.loadWorld && value;
 	}
 
 	private NoLoadingScreenConfig snapshot() {
@@ -127,7 +129,7 @@ public final class NoLoadingScreenConfig {
 		copy.enabled = this.enabled;
 		copy.loadingOverlay = this.loadingOverlay;
 		copy.loadWorld = this.loadWorld;
-		copy.immersiveMode = this.immersiveMode;
+		copy.preloadMode = this.preloadMode;
 		copy.loadNewDimension = this.loadNewDimension;
 		copy.saveWorld = this.saveWorld;
 		copy.joinServer = this.joinServer;

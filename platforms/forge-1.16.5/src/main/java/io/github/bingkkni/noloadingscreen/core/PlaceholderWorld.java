@@ -8,8 +8,10 @@ import io.github.bingkkni.noloadingscreen.core.mixin.EntityAccessor;
 import io.github.bingkkni.noloadingscreen.core.mixin.LivingEntityAccessor;
 import io.github.bingkkni.noloadingscreen.core.mixin.PlayerEntityAccessor;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
+import io.github.bingkkni.noloadingscreen.core.platform.LevelAccess;
 import io.github.bingkkni.noloadingscreen.core.platform.SceneFactory;
 import io.github.bingkkni.noloadingscreen.core.platform.SceneRenderer;
+import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
 import javax.annotation.Nullable;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.GameSettings;
@@ -36,7 +38,9 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.Hand;
 import net.minecraft.util.MovementInputFromOptions;
 import net.minecraft.util.RegistryKey;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.vector.Vector3d;
 import net.minecraft.util.registry.DynamicRegistries;
 import net.minecraft.world.DimensionType;
@@ -57,6 +61,11 @@ public final class PlaceholderWorld {
 	@Nullable private static PlayerController gameMode;
 	private static boolean installed;
 	private static boolean synthetic;
+	private static boolean preloadedTerrain;
+	private static boolean promotable;
+	private static boolean preloadMovementAllowed;
+	@Nullable private static String preloadDimensionId;
+	private static int syntheticRadius = CHUNK_RADIUS;
 	private static boolean building;
 	private static boolean uninstalling;
 	private static Vector3d adoptedView = Vector3d.ZERO;
@@ -82,12 +91,13 @@ public final class PlaceholderWorld {
 
 	private static void applyFlightPolicy(final ClientPlayerEntity localPlayer) {
 		PlayerAbilities abilities = localPlayer.abilities;
+		// Strictly inherit server-granted flight abilities; only vanilla spectator allows noclip.
 		controls.restrictFlight(abilities.mayfly);
 		if (abilities.mayfly && gameMode != null && gameMode.getPlayerMode() == GameType.SPECTATOR) {
 			controls.setFlying(true);
 		}
 		abilities.flying = controls.flying();
-		localPlayer.noPhysics = localMode == GameType.SPECTATOR;
+		localPlayer.noPhysics = !promotable && localMode == GameType.SPECTATOR;
 	}
 
 	public static void captureCape() {
@@ -99,6 +109,24 @@ public final class PlaceholderWorld {
 
 	public static boolean syntheticActive() {
 		return installed && synthetic;
+	}
+
+	public static boolean hasPreloadedTerrain() {
+		return installed && synthetic && preloadedTerrain;
+	}
+
+	public static boolean isPromotable() {
+		return installed && synthetic && promotable && level != null && player != null;
+	}
+
+	@Nullable
+	public static ClientWorld currentLevel() {
+		return installed ? level : null;
+	}
+
+	public static int syntheticViewRadius(final int original) {
+		if (promotable) return original;
+		return preloadedTerrain ? Math.min(original, syntheticRadius) : Math.min(original, CHUNK_RADIUS);
 	}
 
 	public static boolean active() {
@@ -196,6 +224,73 @@ public final class PlaceholderWorld {
 		final float xRot,
 		final boolean dismissScreen
 	) {
+		return synthesiseInternal(
+			registries, dimensionType, dimension, null, pos, yRot, xRot,
+			dismissScreen, CHUNK_RADIUS, false, false, false, 0L,
+			null, null, false, false, false, false, false
+		);
+	}
+
+	public static boolean synthesisePromotable(
+		final WorldPreloadPlatform.WorldStemSettings settings,
+		final RegistryKey<World> dimension,
+		final String dimensionId,
+		final Vector3d pos,
+		final float yRot,
+		final float xRot,
+		final int chunkRadius,
+		final GameType gameType,
+		final boolean mayFly,
+		final boolean flying,
+		final boolean movementAllowed,
+		@Nullable final WorldPreloadPlatform.WorldEnvironment environment
+	) {
+		return synthesiseInternal(
+			settings.registries(),
+			settings.dimensionType(),
+			dimension,
+			dimensionId,
+			pos,
+			yRot,
+			xRot,
+			true,
+			chunkRadius,
+			settings.hardcore(),
+			settings.isFlat(),
+			settings.isDebug(),
+			settings.biomeZoomSeed(),
+			environment,
+			gameType,
+			mayFly,
+			flying,
+			movementAllowed,
+			true,
+			true
+		);
+	}
+
+	private static boolean synthesiseInternal(
+		final DynamicRegistries.Impl registries,
+		@Nullable final DimensionType dimensionType,
+		@Nullable final RegistryKey<World> dimension,
+		@Nullable final String dimensionId,
+		final Vector3d pos,
+		final float yRot,
+		final float xRot,
+		final boolean dismissScreen,
+		final int chunkRadius,
+		final boolean hardcore,
+		final boolean isFlat,
+		final boolean isDebug,
+		final long biomeZoomSeed,
+		@Nullable final WorldPreloadPlatform.WorldEnvironment environment,
+		@Nullable final GameType preloadedMode,
+		final boolean mayFly,
+		final boolean flying,
+		final boolean movementAllowed,
+		final boolean preload,
+		final boolean isPromotable
+	) {
 		if (installed) return true;
 		if (!allowed()) return false;
 
@@ -204,7 +299,10 @@ public final class PlaceholderWorld {
 
 		building = true;
 		try {
-			build(minecraft, registries, dimensionType, dimension, pos, yRot, xRot);
+			build(
+				minecraft, registries, dimensionType, dimension, pos, yRot, xRot,
+				chunkRadius, hardcore, isFlat, isDebug, biomeZoomSeed, environment, flying
+			);
 		} catch (Throwable t) {
 			NoLoadingScreen.LOGGER.warn("Could not build the placeholder world, keeping the vanilla loading screen", t);
 			level = null;
@@ -216,11 +314,16 @@ public final class PlaceholderWorld {
 		}
 
 		synthetic = true;
+		preloadedTerrain = preload;
+		promotable = isPromotable;
+		preloadMovementAllowed = isPromotable && movementAllowed;
+		preloadDimensionId = isPromotable ? dimensionId : null;
+		syntheticRadius = preload ? chunkRadius : CHUNK_RADIUS;
 		installed = true;
 
 		try {
 			adoptedView = pos;
-			initializeMovement();
+			initializeMovement(preloadedMode, mayFly, flying);
 			SceneRenderer.setLevel(minecraft, level);
 			minecraft.particleEngine.setLevel(level);
 			restoreView(dismissScreen);
@@ -239,11 +342,19 @@ public final class PlaceholderWorld {
 		@Nullable final RegistryKey<World> dimension,
 		final Vector3d pos,
 		final float yRot,
-		final float xRot
+		final float xRot,
+		final int chunkRadius,
+		final boolean hardcore,
+		final boolean isFlat,
+		final boolean isDebug,
+		final long biomeZoomSeed,
+		@Nullable final WorldPreloadPlatform.WorldEnvironment environment,
+		final boolean flying
 	) {
 		PlaceholderConnection placeholderConnection = new PlaceholderConnection();
 		SceneFactory.Scene scene = SceneFactory.createLevel(
-			minecraft, placeholderConnection, registries, dimensionType, dimension, CHUNK_RADIUS
+			minecraft, placeholderConnection, registries, dimensionType, dimension,
+			chunkRadius, hardcore, isFlat, isDebug, biomeZoomSeed, environment
 		);
 		level = scene.level();
 		ClientPlayNetHandler listener = scene.listener();
@@ -253,11 +364,87 @@ public final class PlaceholderWorld {
 		localPlayer.input = new MovementInputFromOptions(minecraft.options);
 		localPlayer.setId(PLACEHOLDER_ENTITY_ID);
 		localPlayer.absMoveTo(pos.x, pos.y, pos.z, yRot, xRot);
+		level.getChunkSource().updateViewCenter(MathHelper.floor(pos.x) >> 4, MathHelper.floor(pos.z) >> 4);
 		syncOldPos(localPlayer);
 		level.addPlayer(PLACEHOLDER_ENTITY_ID, localPlayer);
 		player = localPlayer;
 		syntheticFloor = pos.y;
-		localPlayer.setOnGround(true);
+		localPlayer.setOnGround(!flying);
+	}
+
+	@Nullable
+	public static ClientWorld releaseForPromotion() {
+		if (!isPromotable()) return null;
+		ClientWorld detached = level;
+		if (detached == null) return null;
+		uninstalling = true;
+		try (CleanupTasks cleanup = new CleanupTasks()) {
+			final Minecraft client = Minecraft.getInstance();
+			cleanup.run(new Runnable() {
+				@Override
+				public void run() {
+					client.options.keyAttack.setDown(false);
+				}
+			});
+			cleanup.run(new Runnable() {
+				@Override
+				public void run() {
+					client.options.keyUse.setDown(false);
+				}
+			});
+			cleanup.run(new Runnable() {
+				@Override
+				public void run() {
+					discardQueuedClicks();
+				}
+			});
+			cleanup.run(new Runnable() {
+				@Override
+				public void run() {
+					if (ScreenTransitions.isLocalScreen(ClientUi.screen(client))) {
+						ClientUi.setScreen(client, null);
+					}
+				}
+			});
+			cleanup.run(new Runnable() {
+				@Override
+				public void run() {
+					releaseAll();
+				}
+			});
+		} finally {
+			try {
+				if (player != null) {
+					detached.removeEntity(player.getId());
+				}
+				Minecraft client = Minecraft.getInstance();
+				if (client.level == null) {
+					client.setCameraEntity(null);
+					client.particleEngine.setLevel(null);
+				}
+			} finally {
+				resetStateFields();
+				level = null;
+				player = null;
+				gameMode = null;
+				savedLevel = null;
+				savedPlayer = null;
+				savedGameMode = null;
+				bindDepth = 0;
+				uninstalling = false;
+			}
+		}
+		return detached;
+	}
+
+	private static void resetStateFields() {
+		installed = false;
+		synthetic = false;
+		preloadedTerrain = false;
+		promotable = false;
+		preloadMovementAllowed = false;
+		preloadDimensionId = null;
+		syntheticRadius = CHUNK_RADIUS;
 	}
 
 	public static void restoreView(final boolean dismissScreen) {
@@ -353,8 +540,7 @@ public final class PlaceholderWorld {
 					}
 				});
 			} finally {
-				installed = false;
-				synthetic = false;
+				resetStateFields();
 				level = null;
 				player = null;
 				gameMode = null;
@@ -453,10 +639,27 @@ public final class PlaceholderWorld {
 	}
 
 	private static void initializeMovement() {
+		initializeMovement(null, false, false);
+	}
+
+	private static void initializeMovement(
+		@Nullable final GameType preloadedMode,
+		final boolean mayFly,
+		final boolean flying
+	) {
 		if (!bind()) throw new IllegalStateException("Cannot initialize an unbound placeholder");
 		try {
+			if (preloadedMode != null && gameMode != null && player != null) {
+				gameMode.setLocalMode(preloadedMode);
+				player.abilities.mayfly = mayFly;
+				player.abilities.flying = mayFly && flying;
+				player.setOnGround(!flying);
+			}
 			syncAppearance(player);
 			resetMovement(player);
+			if (promotable && player != null) {
+				publishPreloadState(player);
+			}
 		} finally {
 			unbind();
 		}
@@ -500,6 +703,7 @@ public final class PlaceholderWorld {
 			minecraft.options.keyUp.isDown(),
 			minecraft.options.keyJump.isDown()
 		);
+		controls.setFlightToggleLocked(promotable);
 		applyFlightPolicy(localPlayer);
 		if (localPlayer.isFallFlying()) localPlayer.stopFallFlying();
 		localPlayer.stopUsingItem();
@@ -532,6 +736,7 @@ public final class PlaceholderWorld {
 		boolean backwardDown = inputEnabled && minecraft.options.keyDown.isDown();
 		boolean jumpDown = inputEnabled && minecraft.options.keyJump.isDown();
 		boolean shiftDown = inputEnabled && minecraft.options.keyShift.isDown();
+		boolean movementControlsEnabled = inputEnabled && (!promotable || preloadMovementAllowed);
 		controls.tick(
 			forwardDown,
 			backwardDown,
@@ -539,7 +744,7 @@ public final class PlaceholderWorld {
 			shiftDown,
 			inputEnabled && minecraft.options.keySprint.isDown(),
 			DEFAULT_SPRINT_WINDOW,
-			inputEnabled
+			movementControlsEnabled
 		);
 		applyFlightPolicy(localPlayer);
 		boolean flying = controls.flying();
@@ -584,6 +789,12 @@ public final class PlaceholderWorld {
 		double forward = axis(forwardDown, backwardDown);
 		double strafe = inputEnabled ? axis(minecraft.options.keyLeft.isDown(), minecraft.options.keyRight.isDown()) : 0.0;
 		double inputScale = sneakScale / Math.max(1.0, Math.hypot(forward, strafe));
+		final boolean playerChunkLoaded = LevelAccess.hasChunk(
+			placeholderLevel,
+			MathHelper.floor(localPlayer.getX()) >> 4,
+			MathHelper.floor(localPlayer.getZ()) >> 4
+		);
+		boolean movementEnabled = !promotable || (preloadMovementAllowed && playerChunkLoaded);
 		movement.tick(
 			forward * inputScale,
 			strafe * inputScale,
@@ -593,8 +804,10 @@ public final class PlaceholderWorld {
 			flying,
 			controls.sprinting(),
 			jumpDown,
-			true,
-			synthetic ? syntheticFloor : 0.0,
+			movementEnabled,
+			synthetic && (!preloadedTerrain || !playerChunkLoaded)
+				? syntheticFloor
+				: 0.0,
 			placeholderLevel.getMaxBuildHeight(),
 			localPlayer.noPhysics,
 			new PlaceholderMovement.Collision() {
@@ -603,6 +816,9 @@ public final class PlaceholderWorld {
 					Vector3d delta = new Vector3d(requested.x(), requested.y(), requested.z());
 					delta = ((PlayerEntityAccessor) localPlayer).nls$backOffFromEdge(delta, MoverType.SELF);
 					delta = ((EntityAccessor) localPlayer).nls$collide(delta);
+					if (promotable) {
+						delta = clampToMountedChunks(placeholderLevel, localPlayer, delta);
+					}
 					return new PlaceholderMovement.Motion(delta.x, delta.y, delta.z);
 				}
 			}
@@ -620,6 +836,9 @@ public final class PlaceholderWorld {
 		((LivingEntityAccessor) localPlayer).nls$updateSwimAmount();
 		PlaceholderVisuals.tick(localPlayer, motion);
 		tickArmRotation(localPlayer);
+		if (promotable) {
+			publishPreloadState(localPlayer);
+		}
 		SceneRenderer.tickCamera(minecraft);
 		SceneRenderer.tickHands(minecraft);
 	}
@@ -678,7 +897,54 @@ public final class PlaceholderWorld {
 		float localTick = LoadingWaitLoop.partialTick(partialTick);
 		localPlayer.setPos(movement.x(localTick), movement.y(localTick), movement.z(localTick));
 		syncOldPos(localPlayer);
+		if (promotable) {
+			publishPreloadState(localPlayer);
+		}
 		return localTick;
+	}
+
+	@Nullable
+	public static PreloadMotionState capturePromotedMotionState() {
+		if (!isPromotable() || player == null || preloadDimensionId == null) return null;
+		return WorldPreloadPlatform.captureClientMotionState(
+			player, preloadDimensionId, movement, controls, preloadMovementAllowed
+		);
+	}
+
+	private static void publishPreloadState(final ClientPlayerEntity localPlayer) {
+		if (preloadDimensionId == null) return;
+		WorldPreload.publishClientState(
+			WorldPreloadPlatform.captureClientMotionState(
+				localPlayer, preloadDimensionId, movement, controls, preloadMovementAllowed
+			)
+		);
+	}
+
+	private static Vector3d clampToMountedChunks(
+		final ClientWorld targetLevel,
+		final ClientPlayerEntity localPlayer,
+		final Vector3d delta
+	) {
+		AxisAlignedBB box = localPlayer.getBoundingBox();
+		if (areChunksMounted(targetLevel, box.move(delta.x, delta.y, delta.z))) {
+			return delta;
+		}
+		double dx = areChunksMounted(targetLevel, box.move(delta.x, delta.y, 0.0)) ? delta.x : 0.0;
+		double dz = areChunksMounted(targetLevel, box.move(dx, delta.y, delta.z)) ? delta.z : 0.0;
+		return new Vector3d(dx, delta.y, dz);
+	}
+
+	private static boolean areChunksMounted(final ClientWorld targetLevel, final AxisAlignedBB box) {
+		int minCX = MathHelper.floor(box.minX) >> 4;
+		int maxCX = MathHelper.floor(box.maxX) >> 4;
+		int minCZ = MathHelper.floor(box.minZ) >> 4;
+		int maxCZ = MathHelper.floor(box.maxZ) >> 4;
+		for (int cx = minCX; cx <= maxCX; cx++) {
+			for (int cz = minCZ; cz <= maxCZ; cz++) {
+				if (!LevelAccess.hasChunk(targetLevel, cx, cz)) return false;
+			}
+		}
+		return true;
 	}
 
 	public static boolean retainsForRendering(@Nullable final Object candidate) {
@@ -749,7 +1015,7 @@ public final class PlaceholderWorld {
 			}
 		}
 
-		if (minecraft.options.keyInventory.consumeClick() && ClientUi.screen(minecraft) == null && bind()) {
+		if (!promotable && minecraft.options.keyInventory.consumeClick() && ClientUi.screen(minecraft) == null && bind()) {
 			try {
 				if (player != null && !player.isSpectator()) {
 					ClientUi.setScreen(
@@ -764,7 +1030,7 @@ public final class PlaceholderWorld {
 			}
 		}
 
-		if (ClientUi.screen(minecraft) == null && ClientUi.overlay(minecraft) == null && bind()) {
+		if (!promotable && ClientUi.screen(minecraft) == null && ClientUi.overlay(minecraft) == null && bind()) {
 			try {
 				if (player != null && !player.isSpectator()) {
 					for (int slot = 0; slot < 9; slot++) {

@@ -8,12 +8,14 @@ public final class PlaceholderControls {
 	private int flightTicks;
 	private boolean sprinting;
 	private boolean flying;
+	private boolean flightToggleLocked;
 
 	public void reset(final boolean sprinting, final boolean flying, final boolean forwardHeld, final boolean jumpHeld) {
 		this.sprinting = sprinting;
 		this.forwardHeld = forwardHeld;
 		this.jumpHeld = jumpHeld;
 		this.flying = flying;
+		this.flightToggleLocked = false;
 		this.sprintTicks = this.flightTicks = 0;
 	}
 
@@ -42,7 +44,7 @@ public final class PlaceholderControls {
 				this.sprintTicks = sprintWindow;
 			}
 		}
-		if (jumpPressed) {
+		if (!this.flightToggleLocked && jumpPressed) {
 			if (this.flightTicks > 0) {
 				this.flying = !this.flying;
 				this.flightTicks = 0;
@@ -61,6 +63,11 @@ public final class PlaceholderControls {
 	public boolean flying() { return this.flying; }
 	public void stopSprinting() { this.sprinting = false; }
 	public void setFlying(final boolean flying) { this.flying = flying; this.flightTicks = 0; }
+	public void setFlightToggleLocked(final boolean locked) {
+		this.flightToggleLocked = locked;
+		if (locked) this.flightTicks = 0;
+	}
+	public boolean flightToggleLocked() { return this.flightToggleLocked; }
 	public void restrictFlight(final boolean mayfly) {
 		if (!mayfly) setFlying(false);
 	}

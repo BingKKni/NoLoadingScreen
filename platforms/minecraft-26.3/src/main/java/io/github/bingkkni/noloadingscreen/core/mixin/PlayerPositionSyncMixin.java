@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-/** Keeps immersive handoff inside vanilla's one-position-per-client-tick cadence. */
+/** Keeps preloaded handoff inside vanilla's one-position-per-client-tick cadence. */
 @Mixin(LocalPlayer.class)
 public abstract class PlayerPositionSyncMixin implements PlayerPositionSync {
 	@Unique private boolean nls$positionSyncRequested;

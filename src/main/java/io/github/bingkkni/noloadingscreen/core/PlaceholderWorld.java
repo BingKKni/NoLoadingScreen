@@ -65,6 +65,8 @@ public final class PlaceholderWorld {
 	private static boolean synthetic;
 	private static boolean preloadedTerrain;
 	private static boolean promotable;
+	private static boolean preloadMovementAllowed;
+	private static @Nullable String preloadDimensionId;
 	private static int syntheticRadius = CHUNK_RADIUS;
 	private static boolean building;
 	private static boolean uninstalling;
@@ -242,15 +244,16 @@ public final class PlaceholderWorld {
 		final boolean dismissScreen
 	) {
 		return synthesiseInternal(
-			registries, features, dimensionType, dimension, pos, yRot, xRot,
+			registries, features, dimensionType, dimension, null, pos, yRot, xRot,
 			dismissScreen, CHUNK_RADIUS, CHUNK_RADIUS, false, false, false, 0L, SEA_LEVEL,
-			null, null, false, false, false, false
+			null, null, false, false, false, false, false
 		);
 	}
 
 	public static boolean synthesisePromotable(
 		final WorldPreloadPlatform.WorldStemSettings settings,
 		final ResourceKey<Level> dimension,
+		final String dimensionId,
 		final Vec3 pos,
 		final float yRot,
 		final float xRot,
@@ -259,6 +262,7 @@ public final class PlaceholderWorld {
 		final GameType gameType,
 		final boolean mayFly,
 		final boolean flying,
+		final boolean movementAllowed,
 		final WorldPreloadPlatform.@Nullable WorldEnvironment environment
 	) {
 		Minecraft.getInstance().options.setServerRenderDistance(0);
@@ -267,6 +271,7 @@ public final class PlaceholderWorld {
 			settings.features(),
 			settings.dimensionType(),
 			dimension,
+			dimensionId,
 			pos,
 			yRot,
 			xRot,
@@ -282,6 +287,7 @@ public final class PlaceholderWorld {
 			gameType,
 			mayFly,
 			flying,
+			movementAllowed,
 			true,
 			true
 		);
@@ -292,6 +298,7 @@ public final class PlaceholderWorld {
 		final @Nullable FeatureFlagSet features,
 		final @Nullable Holder<DimensionType> dimensionType,
 		final @Nullable ResourceKey<Level> dimension,
+		final @Nullable String dimensionId,
 		final Vec3 pos,
 		final float yRot,
 		final float xRot,
@@ -307,6 +314,7 @@ public final class PlaceholderWorld {
 		final @Nullable GameType preloadedMode,
 		final boolean mayFly,
 		final boolean flying,
+		final boolean movementAllowed,
 		final boolean preload,
 		final boolean isPromotable
 	) {
@@ -336,6 +344,8 @@ public final class PlaceholderWorld {
 		synthetic = true;
 		preloadedTerrain = preload;
 		promotable = isPromotable;
+		preloadMovementAllowed = isPromotable && movementAllowed;
+		preloadDimensionId = isPromotable ? dimensionId : null;
 		syntheticRadius = preload ? chunkRadius : CHUNK_RADIUS;
 		installed = true;
 
@@ -620,6 +630,8 @@ public final class PlaceholderWorld {
 		synthetic = false;
 		preloadedTerrain = false;
 		promotable = false;
+		preloadMovementAllowed = false;
+		preloadDimensionId = null;
 		syntheticRadius = CHUNK_RADIUS;
 	}
 
@@ -643,7 +655,7 @@ public final class PlaceholderWorld {
 			syncAppearance(player);
 			resetMovement(player);
 			if (promotable) {
-				WorldPreload.publishLookAngles(player.getYRot(), player.getXRot());
+				publishPreloadState(player);
 			}
 		} finally {
 			unbind();
@@ -690,6 +702,7 @@ public final class PlaceholderWorld {
 			minecraft.options.keyUp.isDown(),
 			minecraft.options.keyJump.isDown()
 		);
+		controls.setFlightToggleLocked(promotable);
 		applyFlightPolicy(localPlayer);
 		if (localPlayer.isFallFlying()) localPlayer.stopFallFlying();
 		localPlayer.stopUsingItem();
@@ -715,14 +728,14 @@ public final class PlaceholderWorld {
 	private static void tickBound(final LocalPlayer localPlayer, final ClientLevel placeholderLevel) {
 		Minecraft minecraft = Minecraft.getInstance();
 		syncAppearance(localPlayer);
-		boolean inputEnabled = !promotable
-			&& ClientUi.screen(minecraft) == null
+		boolean inputEnabled = ClientUi.screen(minecraft) == null
 			&& ClientUi.overlay(minecraft) == null
 			&& minecraft.isWindowActive();
 		boolean forwardDown = inputEnabled && minecraft.options.keyUp.isDown();
 		boolean backwardDown = inputEnabled && minecraft.options.keyDown.isDown();
 		boolean jumpDown = inputEnabled && minecraft.options.keyJump.isDown();
 		boolean shiftDown = inputEnabled && minecraft.options.keyShift.isDown();
+		boolean movementControlsEnabled = inputEnabled && (!promotable || preloadMovementAllowed);
 		controls.tick(
 			forwardDown,
 			backwardDown,
@@ -730,7 +743,7 @@ public final class PlaceholderWorld {
 			shiftDown,
 			inputEnabled && minecraft.options.keySprint.isDown(),
 			minecraft.options.sprintWindow().get(),
-			inputEnabled
+			movementControlsEnabled
 		);
 		applyFlightPolicy(localPlayer);
 		boolean flying = controls.flying();
@@ -767,7 +780,12 @@ public final class PlaceholderWorld {
 		double forward = axis(forwardDown, backwardDown);
 		double strafe = inputEnabled ? axis(minecraft.options.keyLeft.isDown(), minecraft.options.keyRight.isDown()) : 0.0;
 		double inputScale = sneakScale / Math.max(1.0, Math.hypot(forward, strafe));
-		boolean movementEnabled = !promotable;
+		boolean playerChunkLoaded = LevelAccess.hasChunk(
+			placeholderLevel,
+			Mth.floor(localPlayer.getX()) >> 4,
+			Mth.floor(localPlayer.getZ()) >> 4
+		);
+		boolean movementEnabled = !promotable || (preloadMovementAllowed && playerChunkLoaded);
 		movement.tick(
 			forward * inputScale,
 			strafe * inputScale,
@@ -778,7 +796,7 @@ public final class PlaceholderWorld {
 			controls.sprinting(),
 			jumpDown,
 			movementEnabled,
-			synthetic && (!preloadedTerrain || !LevelAccess.hasChunk(placeholderLevel, localPlayer.chunkPosition()))
+			synthetic && (!preloadedTerrain || !playerChunkLoaded)
 				? syntheticFloor
 				: placeholderLevel.getMinY(),
 			placeholderLevel.getMaxY(),
@@ -787,6 +805,9 @@ public final class PlaceholderWorld {
 				Vec3 delta = new Vec3(requested.x(), requested.y(), requested.z());
 				delta = ((PlayerAccessor) localPlayer).nls$backOffFromEdge(delta, MoverType.SELF);
 				delta = ((EntityAccessor) localPlayer).nls$collide(delta);
+				if (promotable) {
+					delta = clampToMountedChunks(placeholderLevel, localPlayer, delta);
+				}
 				return new PlaceholderMovement.Motion(delta.x, delta.y, delta.z);
 			}
 		);
@@ -800,12 +821,12 @@ public final class PlaceholderWorld {
 		);
 		localPlayer.setDeltaMovement(motion);
 		updatePose(localPlayer);
-		if (promotable && !WorldPreload.isLookFrozen()) {
-			WorldPreload.publishLookAngles(localPlayer.getYRot(), localPlayer.getXRot());
-		}
 		((LivingEntityAccessor) localPlayer).nls$updateSwimAmount();
 		PlaceholderVisuals.tick(localPlayer, motion);
 		tickArmRotation(localPlayer);
+		if (promotable) {
+			publishPreloadState(localPlayer);
+		}
 		SceneRenderer.tickCamera(minecraft);
 		SceneRenderer.tickHands(minecraft, localPlayer);
 		interaction.tick();
@@ -830,8 +851,7 @@ public final class PlaceholderWorld {
 		localPlayer.updateSwimming();
 		PlayerAccessor pose = (PlayerAccessor) localPlayer;
 		((LocalPlayerAccessor) localPlayer).nls$setCrouching(
-			!promotable
-				&& !localPlayer.getAbilities().flying
+			!localPlayer.getAbilities().flying
 				&& !localPlayer.isSwimming()
 				&& !localPlayer.isPassenger()
 				&& pose.nls$canFit(Pose.CROUCHING)
@@ -861,11 +881,50 @@ public final class PlaceholderWorld {
 		float partialTick = localTime.getGameTimeDeltaPartialTick(true);
 		localPlayer.setPos(movement.x(partialTick), movement.y(partialTick), movement.z(partialTick));
 		localPlayer.setOldPosAndRot();
-		if (promotable && !WorldPreload.isLookFrozen()) {
-			WorldPreload.publishLookAngles(localPlayer.getYRot(), localPlayer.getXRot());
+		if (promotable) {
+			publishPreloadState(localPlayer);
 		}
 		renderClock.source = localTime;
 		return renderClock;
+	}
+
+	public static @Nullable PreloadMotionState capturePromotedMotionState() {
+		if (!isPromotable() || player == null || preloadDimensionId == null) return null;
+		return WorldPreloadPlatform.captureClientMotionState(
+			player, preloadDimensionId, movement, controls, preloadMovementAllowed
+		);
+	}
+
+	private static void publishPreloadState(final LocalPlayer localPlayer) {
+		if (preloadDimensionId == null) return;
+		WorldPreload.publishClientState(
+			WorldPreloadPlatform.captureClientMotionState(
+				localPlayer, preloadDimensionId, movement, controls, preloadMovementAllowed
+			)
+		);
+	}
+
+	private static Vec3 clampToMountedChunks(final ClientLevel targetLevel, final LocalPlayer localPlayer, final Vec3 delta) {
+		var box = localPlayer.getBoundingBox();
+		if (areChunksMounted(targetLevel, box.move(delta.x, delta.y, delta.z))) {
+			return delta;
+		}
+		double dx = areChunksMounted(targetLevel, box.move(delta.x, delta.y, 0.0)) ? delta.x : 0.0;
+		double dz = areChunksMounted(targetLevel, box.move(dx, delta.y, delta.z)) ? delta.z : 0.0;
+		return new Vec3(dx, delta.y, dz);
+	}
+
+	private static boolean areChunksMounted(final ClientLevel targetLevel, final net.minecraft.world.phys.AABB box) {
+		int minCX = Mth.floor(box.minX) >> 4;
+		int maxCX = Mth.floor(box.maxX) >> 4;
+		int minCZ = Mth.floor(box.minZ) >> 4;
+		int maxCZ = Mth.floor(box.maxZ) >> 4;
+		for (int cx = minCX; cx <= maxCX; cx++) {
+			for (int cz = minCZ; cz <= maxCZ; cz++) {
+				if (!LevelAccess.hasChunk(targetLevel, cx, cz)) return false;
+			}
+		}
+		return true;
 	}
 
 	public static DeltaTracker renderDelta(final DeltaTracker deltaTracker) {
@@ -966,7 +1025,7 @@ public final class PlaceholderWorld {
 			}
 		}
 
-		if (minecraft.options.keyInventory.consumeClick() && ClientUi.screen(minecraft) == null && bind()) {
+		if (!promotable && minecraft.options.keyInventory.consumeClick() && ClientUi.screen(minecraft) == null && bind()) {
 			try {
 				if (!player.isSpectator()) {
 					ClientUi.setScreen(
@@ -981,7 +1040,7 @@ public final class PlaceholderWorld {
 			}
 		}
 
-		if (ClientUi.screen(minecraft) == null && ClientUi.overlay(minecraft) == null && bind()) {
+		if (!promotable && ClientUi.screen(minecraft) == null && ClientUi.overlay(minecraft) == null && bind()) {
 			try {
 				for (int slot = 0; slot < 9; slot++) {
 					while (minecraft.options.keyHotbarSlots[slot].consumeClick()) {

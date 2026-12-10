@@ -45,10 +45,7 @@
 		"ConnectionAccessor",
 		"ConnectScreenAccessor",
 		"PendingConnectionAccessor",
-		"LevelChunkMixin",
-		"LevelAccessor",
-		"ImmersiveSkyMixin",
-		"ImmersiveMovementMixin"
+		"LevelAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

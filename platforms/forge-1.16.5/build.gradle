@@ -42,10 +42,10 @@ def sourceLayers = [
     fileTree('src/main/java'),
     fileTree('../../src/main/java') {
         include '**/core/NoLoadingScreenConfig.java',
+            '**/core/AnvilRegionReader.java',
+            '**/core/PreloadMotionState.java',
             '**/core/JoinPhase.java',
             '**/core/LoadingScenario.java',
-            '**/core/ImmersiveStage.java',
-            '**/core/ImmersiveChunkQueue.java',
             '**/core/InventoryClick.java',
             '**/core/CleanupTasks.java',
             '**/core/PlaceholderControls.java',
@@ -63,7 +63,10 @@ sourceLayers.each { layer ->
     }
 }
 sourceSets.main.java.setSrcDirs([])
-tasks.named('compileJava', JavaCompile) { source selected.values() }
+tasks.named('compileJava', JavaCompile) {
+    source selected.values()
+    options.incremental = false
+}
 tasks.named('sourcesJar', Jar) {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     selected.each { path, sourceFile ->
@@ -81,7 +84,7 @@ sourceSets.test.java.setSrcDirs(['../../tests/platforms/forge-1.16.5/test/java']
 sourceSets.test.resources.setSrcDirs(['../../tests/platforms/forge-1.16.5/test/resources'])
 tasks.named('compileTestJava', JavaCompile) {
     source fileTree('../../tests/shared/test/java') {
-        include '**/PlaceholderMovementTest.java', '**/ImmersiveChunkQueueTest.java'
+        include '**/PlaceholderMovementTest.java'
     }
 }
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
@@ -286,6 +289,6 @@ tasks.matching { it.name == 'runGpuSmoke' }.configureEach {
 
 tasks.register('verifyGpuSmoke') {
     group = 'verification'
-    description = 'Run isolated real-GPU Java 8 UI and 7-stage immersive world closed-loop smoke verification.'
+    description = 'Run isolated real-GPU Java 8 UI and Preload Mode world closed-loop smoke verification.'
     dependsOn 'runGpuSmoke'
 }

@@ -81,6 +81,7 @@ public class NoLoadingScreenOptionsScreen extends SettingsScreen {
 			)
 		);
 
+		config.normalize();
 		addCategoryHeader("singleplayer");
 		this.list.addSmall(
 			toggle(
@@ -94,22 +95,22 @@ public class NoLoadingScreenOptionsScreen extends SettingsScreen {
 				new Consumer<Boolean>() {
 					@Override
 					public void accept(final Boolean value) {
-						config.loadWorld = value.booleanValue();
+						config.setLoadWorld(value.booleanValue());
 					}
 				}
 			),
 			toggle(
-				"immersiveMode",
+				"preloadMode",
 				new BooleanSupplier() {
 					@Override
 					public boolean getAsBoolean() {
-						return config.immersiveMode;
+						return config.loadWorld && config.preloadMode;
 					}
 				},
 				new Consumer<Boolean>() {
 					@Override
 					public void accept(final Boolean value) {
-						config.immersiveMode = value.booleanValue();
+						config.setPreloadMode(value.booleanValue());
 					}
 				}
 			)

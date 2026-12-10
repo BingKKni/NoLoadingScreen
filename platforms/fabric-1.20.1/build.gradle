@@ -85,7 +85,7 @@ sourceSets {
 
 tasks.register('verifyGpuSmoke', JavaExec) {
     group = 'verification'
-    description = 'Run isolated JDK 17 real-GPU client smoke test verifying window rendering, 2-column settings UI, and 7-stage immersive world loading.'
+    description = 'Run isolated JDK 17 real-GPU client smoke test verifying window rendering, 2-column settings UI, and Preload Mode world loading.'
     dependsOn classes, gpuSmokeClasses
     def loomCache = new File(gradle.gradleUserHomeDir, 'caches/fabric-loom/assets')
     def mcAppDataAssets = new File(System.getenv('APPDATA') ?: gradle.gradleUserHomeDir.absolutePath, '.minecraft/assets')

@@ -37,10 +37,11 @@ public class NoLoadingScreenOptionsScreen extends OptionsSubScreen {
 			toggle("loadingOverlay", config.loadingOverlay, value -> config.loadingOverlay = value.booleanValue())
 		);
 
+		config.normalize();
 		addCategoryHeader("singleplayer");
 		addTogglePair(
-			toggle("loadWorld", config.loadWorld, value -> config.loadWorld = value.booleanValue()),
-			toggle("immersiveMode", config.immersiveMode, value -> config.immersiveMode = value.booleanValue())
+			toggle("loadWorld", config.loadWorld, value -> config.setLoadWorld(value.booleanValue())),
+			toggle("preloadMode", config.loadWorld && config.preloadMode, value -> config.setPreloadMode(value.booleanValue()))
 		);
 		addTogglePair(
 			toggle("loadNewDimension", config.loadNewDimension, value -> config.loadNewDimension = value.booleanValue()),

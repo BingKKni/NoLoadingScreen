@@ -1,0 +1,623 @@
+package io.github.bingkkni.noloadingscreen.core;
+
+import io.github.bingkkni.noloadingscreen.core.platform.ClientRuntime;
+import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReferenceArray;
+import java.util.function.BooleanSupplier;
+import javax.annotation.Nullable;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.player.ClientPlayerEntity;
+import net.minecraft.client.network.play.ClientPlayNetHandler;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.RegistryKey;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.registry.DynamicRegistries;
+import net.minecraft.world.World;
+import net.minecraft.world.storage.IServerConfiguration;
+import net.minecraft.world.storage.SaveFormat;
+
+/** Pipelined singleplayer save preloading, in-place promotion, and seamless motion/pose handoff (1.16.5). */
+public final class WorldPreload {
+	public static final int MAX_PRELOAD_RADIUS = 4;
+	private static final int MAX_MOUNTS_PER_FRAME = 6;
+	private static final long FRAME_BUDGET_NS = 4_000_000L;
+	private static final double MAX_PRELOAD_TRAVEL_DIST = 64.0;
+	private static final double TELEPORT_MATCH_SQR = 0.05 * 0.05;
+	private static final double LIVE_POS_KEEP_SQR = 2.0 * 2.0;
+
+	private static final AtomicInteger sessionCounter = new AtomicInteger();
+	private static volatile int activeSessionId;
+	@Nullable private static volatile WorldPreloadPlatform.SpawnTarget target;
+	@Nullable private static volatile WorldPreloadPlatform.WorldStemSettings stemSettings;
+	@Nullable private static volatile long[] prefetchKeys;
+	@Nullable private static volatile AtomicReferenceArray<AnvilRegionReader.RawChunk> prefetchRawArray;
+	private static volatile boolean prefetchDone;
+	private static final Object PREFETCH_SIGNAL = new Object();
+	private static volatile boolean workerStarted;
+	private static volatile int createdChunkRadius;
+
+	@Nullable private static volatile ClientWorld promotingLevel;
+	private static volatile boolean promotionPendingConsume;
+	private static volatile boolean promotedSession;
+	private static volatile boolean pendingInitialTeleportPreserve;
+	private static volatile int postPromotionAttributeGuardTicks;
+
+	private static final ConcurrentLinkedQueue<WorldPreloadPlatform.DecodedChunk> readyQueue =
+		new ConcurrentLinkedQueue<WorldPreloadPlatform.DecodedChunk>();
+	private static final Map<Long, WorldPreloadPlatform.DecodedChunk> handoffCache =
+		new HashMap<Long, WorldPreloadPlatform.DecodedChunk>();
+	private static final Set<Long> preloadedChunks = new HashSet<Long>();
+	private static final Set<Long> seededRealChunks = new HashSet<Long>();
+
+	private static long startMs = -1L;
+	private static long firstChunkMs = -1L;
+	private static int mountedCount;
+	private static boolean playerChunkMounted;
+	private static boolean injectingPacket;
+
+	private static final Object STATE_LOCK = new Object();
+	@Nullable private static PreloadMotionState latestClientState;
+	private static boolean serverSyncClaimed;
+	private static volatile boolean serverSyncApplied;
+	private static double serverSyncedX;
+	private static double serverSyncedY;
+	private static double serverSyncedZ;
+	@Nullable private static volatile PreloadMotionState promotedClientState;
+
+	private WorldPreload() {}
+
+	public static boolean isInjectingPacket() {
+		return injectingPacket;
+	}
+
+	public static void beginPacketInjection() {
+		injectingPacket = true;
+	}
+
+	public static void endPacketInjection() {
+		injectingPacket = false;
+	}
+
+	public static void begin(@Nullable final SaveFormat.LevelSave access) {
+		reset();
+		final int sessionId = sessionCounter.incrementAndGet();
+		activeSessionId = sessionId;
+		Minecraft client = Minecraft.getInstance();
+		final WorldPreloadPlatform.SpawnTarget resolved = WorldPreloadPlatform.readSpawnTarget(access, client);
+		if (resolved == null) {
+			activeSessionId = sessionCounter.incrementAndGet();
+			return;
+		}
+		target = resolved;
+		startMs = ClientRuntime.millis();
+
+		int preloadRad = preloadRadius(WorldPreloadPlatform.renderDistance(client));
+		final long[] spiral = AnvilRegionReader.spiralChunks(resolved.chunkX(), resolved.chunkZ(), preloadRad);
+		final AtomicReferenceArray<AnvilRegionReader.RawChunk> rawArray =
+			new AtomicReferenceArray<AnvilRegionReader.RawChunk>(spiral.length);
+		prefetchKeys = spiral;
+		prefetchRawArray = rawArray;
+		prefetchDone = false;
+
+		CompletableFuture.runAsync(
+			new Runnable() {
+				@Override
+				public void run() {
+					rawPrefetchWorker(sessionId, resolved, spiral, rawArray);
+				}
+			},
+			ClientRuntime.backgroundExecutor()
+		);
+	}
+
+	public static boolean hasTarget() {
+		return target != null;
+	}
+
+	public static boolean active() {
+		return target != null || !handoffCache.isEmpty() || promotingLevel != null;
+	}
+
+	public static int preloadRadius(final int renderDistance) {
+		return Math.max(2, Math.min(MAX_PRELOAD_RADIUS, renderDistance));
+	}
+
+	private static void rawPrefetchWorker(
+		final int sessionId,
+		final WorldPreloadPlatform.SpawnTarget currentTarget,
+		final long[] spiral,
+		final AtomicReferenceArray<AnvilRegionReader.RawChunk> rawArray
+	) {
+		BooleanSupplier aborted = () -> activeSessionId != sessionId;
+		try {
+			List<AnvilRegionReader.RegionBatch> batches = AnvilRegionReader.groupByRegion(spiral);
+			for (AnvilRegionReader.RegionBatch batch : batches) {
+				if (activeSessionId != sessionId) return;
+				AnvilRegionReader.readRegionBatch(
+					currentTarget.regionDir(),
+					batch,
+					spiral,
+					rawArray,
+					aborted,
+					PREFETCH_SIGNAL
+				);
+			}
+		} finally {
+			if (activeSessionId == sessionId) {
+				prefetchDone = true;
+			}
+			synchronized (PREFETCH_SIGNAL) {
+				PREFETCH_SIGNAL.notifyAll();
+			}
+		}
+	}
+
+	public static boolean tryInstallFromWorldStem(
+		@Nullable final DynamicRegistries.Impl registries,
+		@Nullable final IServerConfiguration worldData
+	) {
+		final WorldPreloadPlatform.SpawnTarget currentTarget = target;
+		if (currentTarget == null || registries == null || worldData == null) return false;
+
+		final WorldPreloadPlatform.WorldStemSettings settings = WorldPreloadPlatform.extractWorldStemSettings(
+			registries, worldData, currentTarget.dimension()
+		);
+		if (settings == null) {
+			NoLoadingScreen.LOGGER.debug("[preload] unsupported dimension {}, keeping standard placeholder", currentTarget.dimensionId());
+			return false;
+		}
+
+		Minecraft client = Minecraft.getInstance();
+		int renderDistance = Math.max(2, WorldPreloadPlatform.renderDistance(client));
+		final int preloadRad = preloadRadius(renderDistance);
+		WorldPreloadPlatform.WorldEnvironment env = WorldPreloadPlatform.readEnvironment(currentTarget.access());
+
+		if (!PlaceholderWorld.synthesisePromotable(
+			settings,
+			currentTarget.dimension(),
+			currentTarget.dimensionId(),
+			currentTarget.pos(),
+			currentTarget.yRot(),
+			currentTarget.xRot(),
+			renderDistance,
+			currentTarget.gameType(),
+			currentTarget.mayFly(),
+			currentTarget.flying(),
+			currentTarget.movementAllowed(),
+			env
+		)) {
+			return false;
+		}
+
+		stemSettings = settings;
+		createdChunkRadius = renderDistance;
+
+		if (!workerStarted) {
+			workerStarted = true;
+			NoLoadingScreen.LOGGER.info(
+				"[preload] started promotable target={} chunk={},{} renderDistance={} preloadRadius={}",
+				currentTarget.dimensionId(),
+				Integer.valueOf(currentTarget.chunkX()),
+				Integer.valueOf(currentTarget.chunkZ()),
+				Integer.valueOf(renderDistance),
+				Integer.valueOf(preloadRad)
+			);
+			final int sessionId = activeSessionId;
+			CompletableFuture.runAsync(
+				new Runnable() {
+					@Override
+					public void run() {
+						decodeWorker(sessionId, currentTarget, settings, preloadRad);
+					}
+				},
+				ClientRuntime.backgroundExecutor()
+			);
+		}
+		return true;
+	}
+
+	private static void decodeWorker(
+		final int sessionId,
+		final WorldPreloadPlatform.SpawnTarget currentTarget,
+		final WorldPreloadPlatform.WorldStemSettings settings,
+		final int radius
+	) {
+		long[] spiral = prefetchKeys;
+		AtomicReferenceArray<AnvilRegionReader.RawChunk> rawArray = prefetchRawArray;
+		if (spiral == null || rawArray == null) {
+			spiral = AnvilRegionReader.spiralChunks(currentTarget.chunkX(), currentTarget.chunkZ(), radius);
+			rawArray = new AtomicReferenceArray<AnvilRegionReader.RawChunk>(spiral.length);
+			BooleanSupplier aborted = () -> activeSessionId != sessionId;
+			for (AnvilRegionReader.RegionBatch batch : AnvilRegionReader.groupByRegion(spiral)) {
+				if (activeSessionId != sessionId) return;
+				AnvilRegionReader.readRegionBatch(currentTarget.regionDir(), batch, spiral, rawArray, aborted, null);
+			}
+			prefetchDone = true;
+		}
+
+		Object decoderContext = WorldPreloadPlatform.createDecoderContext(settings);
+		int expectedDataVersion = WorldPreloadPlatform.currentDataVersion();
+
+		for (int i = 0; i < spiral.length; i++) {
+			if (activeSessionId != sessionId) return;
+			AnvilRegionReader.RawChunk raw = awaitRawChunk(sessionId, rawArray, i);
+			if (activeSessionId != sessionId) return;
+			if (raw == null) continue;
+
+			long key = spiral[i];
+			WorldPreloadPlatform.DecodedChunk decoded = WorldPreloadPlatform.decodeChunk(
+				AnvilRegionReader.unpackX(key),
+				AnvilRegionReader.unpackZ(key),
+				raw,
+				settings,
+				decoderContext,
+				expectedDataVersion
+			);
+			if (decoded != null && activeSessionId == sessionId) {
+				readyQueue.add(decoded);
+			}
+		}
+	}
+
+	@Nullable
+	private static AnvilRegionReader.RawChunk awaitRawChunk(
+		final int sessionId,
+		final AtomicReferenceArray<AnvilRegionReader.RawChunk> rawArray,
+		final int index
+	) {
+		AnvilRegionReader.RawChunk raw = rawArray.get(index);
+		if (raw != null || prefetchDone || activeSessionId != sessionId) {
+			return raw;
+		}
+		synchronized (PREFETCH_SIGNAL) {
+			while ((raw = rawArray.get(index)) == null && !prefetchDone && activeSessionId == sessionId) {
+				try {
+					PREFETCH_SIGNAL.wait(50L);
+				} catch (InterruptedException ignored) {
+					Thread.currentThread().interrupt();
+					return rawArray.get(index);
+				}
+			}
+		}
+		return raw;
+	}
+
+	public static void pump(final Minecraft client) {
+		if (!PlaceholderWorld.hasPreloadedTerrain() || readyQueue.isEmpty()) return;
+		if (!PlaceholderWorld.bind()) return;
+		try {
+			ClientWorld level = client.level;
+			ClientPlayNetHandler listener = client.player != null ? client.player.connection : null;
+			if (level == null || listener == null) return;
+			WorldPreloadPlatform.SpawnTarget currentTarget = target;
+			long deadline = System.nanoTime() + FRAME_BUDGET_NS;
+			int mountedThisFrame = 0;
+			while (mountedThisFrame < MAX_MOUNTS_PER_FRAME) {
+				if (mountedThisFrame > 0 && System.nanoTime() >= deadline) break;
+				WorldPreloadPlatform.DecodedChunk chunk = readyQueue.poll();
+				if (chunk == null) break;
+				if (WorldPreloadPlatform.mountChunk(listener, level, chunk, true)) {
+					long key = AnvilRegionReader.packKey(chunk.chunkX(), chunk.chunkZ());
+					preloadedChunks.add(Long.valueOf(key));
+					handoffCache.put(Long.valueOf(key), chunk);
+					mountedCount++;
+					mountedThisFrame++;
+					if (firstChunkMs < 0L && startMs >= 0L) {
+						firstChunkMs = ClientRuntime.millis() - startMs;
+					}
+					if (currentTarget != null
+						&& !playerChunkMounted
+						&& chunk.chunkX() == currentTarget.chunkX()
+						&& chunk.chunkZ() == currentTarget.chunkZ()) {
+						playerChunkMounted = true;
+					}
+				}
+			}
+			if (mountedThisFrame > 0) {
+				WorldPreloadPlatform.flushLightUpdates(level);
+			}
+		} finally {
+			PlaceholderWorld.unbind();
+		}
+	}
+
+	public static boolean tryBeginPromotion(@Nullable final Object loginPacket) {
+		WorldPreloadPlatform.WorldStemSettings settings = stemSettings;
+		if (loginPacket == null || settings == null || !PlaceholderWorld.isPromotable()) return false;
+
+		ClientWorld candidate = PlaceholderWorld.currentLevel();
+		if (candidate == null) return false;
+		if (!WorldPreloadPlatform.matchesLoginMetadata(candidate, settings, loginPacket)) {
+			return false;
+		}
+
+		PreloadMotionState captured = PlaceholderWorld.capturePromotedMotionState();
+		if (captured == null) {
+			synchronized (STATE_LOCK) {
+				captured = latestClientState;
+			}
+		}
+
+		activeSessionId = sessionCounter.incrementAndGet();
+		readyQueue.clear();
+		handoffCache.clear();
+		prefetchKeys = null;
+		prefetchRawArray = null;
+		prefetchDone = true;
+
+		ClientWorld promoted = PlaceholderWorld.releaseForPromotion();
+		if (promoted == null) return false;
+
+		promotedClientState = captured;
+		promotedSession = true;
+		pendingInitialTeleportPreserve = serverSyncApplied;
+		postPromotionAttributeGuardTicks = 4;
+
+		seededRealChunks.clear();
+		seededRealChunks.addAll(preloadedChunks);
+		preloadedChunks.clear();
+		promotingLevel = promoted;
+		promotionPendingConsume = true;
+
+		long totalMs = startMs >= 0L ? ClientRuntime.millis() - startMs : -1L;
+		NoLoadingScreen.LOGGER.info(
+			"[preload] promoting in-place level mountedChunks={} firstChunk={}ms total={}ms playerChunk={}",
+			Integer.valueOf(mountedCount),
+			Long.valueOf(firstChunkMs),
+			Long.valueOf(totalMs),
+			Boolean.valueOf(playerChunkMounted)
+		);
+		return true;
+	}
+
+	public static boolean hasPendingPromotion() {
+		return promotionPendingConsume && promotingLevel != null;
+	}
+
+	public static ClientWorld consumePromotedLevel(
+		final ClientPlayNetHandler realListener,
+		final ClientWorld.ClientWorldInfo levelData,
+		final int serverChunkRadius
+	) {
+		ClientWorld promoted = promotingLevel;
+		if (promoted == null) {
+			throw new IllegalStateException("No promotable ClientWorld pending");
+		}
+		promotionPendingConsume = false;
+		int renderDistance = Math.max(2, WorldPreloadPlatform.renderDistance(Minecraft.getInstance()));
+		int targetRadius = Math.max(serverChunkRadius, renderDistance);
+		int resizeArg = targetRadius != createdChunkRadius ? targetRadius : 0;
+		((PromotableClientWorld) promoted).nls$promote(realListener, levelData, resizeArg);
+		return promoted;
+	}
+
+	public static boolean isPromotingLevel(@Nullable final ClientWorld candidate) {
+		return candidate != null && candidate == promotingLevel;
+	}
+
+	public static boolean isPromotedSession() {
+		return promotedSession;
+	}
+
+	public static void finishPromotion() {
+		promotingLevel = null;
+		promotionPendingConsume = false;
+		stemSettings = null;
+		target = null;
+	}
+
+	public static void publishClientState(@Nullable final PreloadMotionState state) {
+		if (state == null || !state.isFinite()) return;
+		synchronized (STATE_LOCK) {
+			if (serverSyncClaimed || target == null) return;
+			latestClientState = state;
+		}
+	}
+
+	public static void applyServerSync(final MinecraftServer server, final ServerPlayerEntity player) {
+		if (!WorldPreloadPlatform.isSingleplayerOwner(server, player)) {
+			return;
+		}
+		PreloadMotionState snap;
+		synchronized (STATE_LOCK) {
+			if (serverSyncClaimed || latestClientState == null) return;
+			serverSyncClaimed = true;
+			snap = latestClientState;
+		}
+		if (WorldPreloadPlatform.applyServerMotionSync(player, snap, MAX_PRELOAD_TRAVEL_DIST)) {
+			serverSyncedX = player.getX();
+			serverSyncedY = player.getY();
+			serverSyncedZ = player.getZ();
+			serverSyncApplied = true;
+		}
+	}
+
+	public static void applyPromotedClientState(@Nullable final ClientPlayerEntity player) {
+		PreloadMotionState state = promotedClientState;
+		promotedClientState = null;
+		if (player == null || state == null) return;
+		boolean keepPosition = serverSyncApplied;
+		WorldPreloadPlatform.applyClientMotionState(player, state, keepPosition, true);
+	}
+
+	public static void preserveAcrossInitialTeleport(
+		@Nullable final ClientPlayerEntity player,
+		final double packetX,
+		final double packetY,
+		final double packetZ,
+		final Runnable vanillaHandleMovePlayer
+	) {
+		if (!pendingInitialTeleportPreserve || player == null) {
+			vanillaHandleMovePlayer.run();
+			return;
+		}
+		pendingInitialTeleportPreserve = false;
+		double dxPacket = packetX - serverSyncedX;
+		double dyPacket = packetY - serverSyncedY;
+		double dzPacket = packetZ - serverSyncedZ;
+		if (dxPacket * dxPacket + dyPacket * dyPacket + dzPacket * dzPacket > TELEPORT_MATCH_SQR) {
+			vanillaHandleMovePlayer.run();
+			return;
+		}
+
+		boolean keepPos = !player.isPassenger();
+		PreloadMotionState live = WorldPreloadPlatform.captureClientMotionState(
+			player, WorldPreloadPlatform.dimensionId(player), null, null, keepPos
+		);
+		vanillaHandleMovePlayer.run();
+
+		double dxLive = live.x - serverSyncedX;
+		double dyLive = live.y - serverSyncedY;
+		double dzLive = live.z - serverSyncedZ;
+		boolean keepLivePos = dxLive * dxLive + dyLive * dyLive + dzLive * dzLive <= LIVE_POS_KEEP_SQR;
+		if (!keepLivePos) {
+			live = new PreloadMotionState(
+				live.dimensionId,
+				serverSyncedX, serverSyncedY, serverSyncedZ,
+				serverSyncedX, serverSyncedY, serverSyncedZ,
+				live.vx, live.vy, live.vz,
+				live.yRot, live.xRot,
+				live.bob, live.oBob,
+				live.xBob, live.yBob, live.xBobO, live.yBobO,
+				live.sprinting, live.crouching, live.onGround,
+				live.mayFly, live.flying, keepPos
+			);
+		}
+		WorldPreloadPlatform.applyClientMotionState(player, live, keepPos, false);
+	}
+
+	public static void onUpdateAttributes(@Nullable final ClientPlayerEntity player) {
+		if (postPromotionAttributeGuardTicks > 0 && player != null) {
+			WorldPreloadPlatform.ensureSprintingModifierAfterAttributes(player);
+		}
+	}
+
+	public static void tickPostPromotion() {
+		if (postPromotionAttributeGuardTicks > 0) {
+			postPromotionAttributeGuardTicks--;
+		}
+	}
+
+	public static void endPromotedSession() {
+		promotedSession = false;
+		promotedClientState = null;
+	}
+
+	public static void prepareHandoff() {
+		activeSessionId = sessionCounter.incrementAndGet();
+		WorldPreloadPlatform.DecodedChunk chunk;
+		while ((chunk = readyQueue.poll()) != null) {
+			handoffCache.put(Long.valueOf(AnvilRegionReader.packKey(chunk.chunkX(), chunk.chunkZ())), chunk);
+		}
+		prefetchKeys = null;
+		prefetchRawArray = null;
+		prefetchDone = true;
+		if (workerStarted || mountedCount > 0 || !handoffCache.isEmpty()) {
+			long totalMs = startMs >= 0L ? ClientRuntime.millis() - startMs : -1L;
+			NoLoadingScreen.LOGGER.info(
+				"[preload] mountedChunks={} cachedForHandoff={} firstChunk={}ms total={}ms playerChunk={}",
+				Integer.valueOf(mountedCount),
+				Integer.valueOf(handoffCache.size()),
+				Long.valueOf(firstChunkMs),
+				Long.valueOf(totalMs),
+				Boolean.valueOf(playerChunkMounted)
+			);
+		}
+	}
+
+	public static void seedRealLevel(
+		final Minecraft client,
+		final ClientPlayNetHandler listener,
+		@Nullable final ClientWorld realLevel,
+		final int serverChunkRadius
+	) {
+		if (isPromotingLevel(realLevel)) {
+			handoffCache.clear();
+			target = null;
+			return;
+		}
+		WorldPreloadPlatform.SpawnTarget currentTarget = target;
+		if (realLevel == null || currentTarget == null || handoffCache.isEmpty()) {
+			handoffCache.clear();
+			target = null;
+			return;
+		}
+		try {
+			RegistryKey<World> targetDim = currentTarget.dimension();
+			if (!realLevel.dimension().equals(targetDim)) {
+				return;
+			}
+			int centerX = currentTarget.chunkX();
+			int centerZ = currentTarget.chunkZ();
+			realLevel.getChunkSource().updateViewCenter(centerX, centerZ);
+			for (WorldPreloadPlatform.DecodedChunk chunk : handoffCache.values()) {
+				int dist = Math.max(Math.abs(chunk.chunkX() - centerX), Math.abs(chunk.chunkZ() - centerZ));
+				if (dist <= serverChunkRadius && WorldPreloadPlatform.mountChunk(listener, realLevel, chunk, false)) {
+					seededRealChunks.add(Long.valueOf(AnvilRegionReader.packKey(chunk.chunkX(), chunk.chunkZ())));
+				}
+			}
+			if (!seededRealChunks.isEmpty()) {
+				WorldPreloadPlatform.flushLightUpdates(realLevel);
+				NoLoadingScreen.LOGGER.info("[preload] seededRealChunks={}", Integer.valueOf(seededRealChunks.size()));
+			}
+		} finally {
+			handoffCache.clear();
+			target = null;
+		}
+	}
+
+	public static void onAuthoritativeChunk(final int chunkX, final int chunkZ) {
+		seededRealChunks.remove(Long.valueOf(AnvilRegionReader.packKey(chunkX, chunkZ)));
+	}
+
+	public static boolean isUnverifiedSeed(final int chunkX, final int chunkZ) {
+		return !seededRealChunks.isEmpty() && seededRealChunks.contains(Long.valueOf(AnvilRegionReader.packKey(chunkX, chunkZ)));
+	}
+
+	public static void reset() {
+		activeSessionId = sessionCounter.incrementAndGet();
+		target = null;
+		stemSettings = null;
+		prefetchKeys = null;
+		prefetchRawArray = null;
+		prefetchDone = true;
+		synchronized (PREFETCH_SIGNAL) {
+			PREFETCH_SIGNAL.notifyAll();
+		}
+		workerStarted = false;
+		createdChunkRadius = 0;
+		promotingLevel = null;
+		promotionPendingConsume = false;
+		promotedSession = false;
+		pendingInitialTeleportPreserve = false;
+		postPromotionAttributeGuardTicks = 0;
+		readyQueue.clear();
+		handoffCache.clear();
+		preloadedChunks.clear();
+		seededRealChunks.clear();
+		startMs = -1L;
+		firstChunkMs = -1L;
+		mountedCount = 0;
+		playerChunkMounted = false;
+		injectingPacket = false;
+		synchronized (STATE_LOCK) {
+			latestClientState = null;
+			serverSyncClaimed = false;
+			serverSyncApplied = false;
+			serverSyncedX = 0.0;
+			serverSyncedY = 0.0;
+			serverSyncedZ = 0.0;
+			promotedClientState = null;
+		}
+	}
+}

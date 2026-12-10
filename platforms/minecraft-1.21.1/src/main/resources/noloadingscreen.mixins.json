@@ -9,6 +9,8 @@
 		"ClientPacketListenerMixin",
 		"ClientPacketListenerStatusAccessor",
 		"ClientLevelMixin",
+		"LevelAccessor",
+		"PlayerListMixin",
 		"ChatScreenMixin",
 		"CommandSuggestionsMixin",
 		"KeyboardHandlerMixin",
@@ -46,10 +48,6 @@
 		"ConnectionAccessor",
 		"ConnectScreenAccessor",
 		"PendingConnectionAccessor",
-		"LevelChunkMixin",
-		"ImmersiveSkyMixin",
-		"ImmersiveMovementMixin",
-		"FogRendererImmersiveMixin",
 		"FogRendererAccessor"
 	],
 	"injectors": {

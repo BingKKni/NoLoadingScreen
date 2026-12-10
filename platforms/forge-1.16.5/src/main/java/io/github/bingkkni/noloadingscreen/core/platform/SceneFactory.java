@@ -2,6 +2,7 @@ package io.github.bingkkni.noloadingscreen.core.platform;
 
 import com.mojang.authlib.GameProfile;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderConnection;
+import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
 import io.github.bingkkni.noloadingscreen.core.mixin.ClientPlayNetHandlerAccessor;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
@@ -56,6 +57,25 @@ public final class SceneFactory {
 		@Nullable final RegistryKey<World> dimension,
 		final int radius
 	) {
+		return createLevel(
+			minecraft, connection, registries, dimensionType, dimension,
+			radius, false, false, false, 0L, null
+		);
+	}
+
+	public static Scene createLevel(
+		final Minecraft minecraft,
+		final PlaceholderConnection connection,
+		final DynamicRegistries.Impl registries,
+		@Nullable final DimensionType dimensionType,
+		@Nullable final RegistryKey<World> dimension,
+		final int chunkRadius,
+		final boolean hardcore,
+		final boolean isFlat,
+		final boolean isDebug,
+		final long biomeZoomSeed,
+		@Nullable final WorldPreloadPlatform.WorldEnvironment environment
+	) {
 		ensureClientTagsBound();
 		GameProfile profile = minecraft.getUser().getGameProfile();
 		if (profile.getId() == null) {
@@ -70,16 +90,17 @@ public final class SceneFactory {
 			: registries.registryOrThrow(Registry.DIMENSION_TYPE_REGISTRY).getOrThrow(DimensionType.OVERWORLD_LOCATION);
 
 		ClientWorld.ClientWorldInfo levelData =
-			new ClientWorld.ClientWorldInfo(Difficulty.NORMAL, false, false);
-		levelData.setGameTime(NOON);
-		levelData.setDayTime(NOON);
+			new ClientWorld.ClientWorldInfo(Difficulty.NORMAL, hardcore, isFlat);
+		long initialTicks = environment != null ? environment.overworldTicks() : NOON;
+		levelData.setGameTime(initialTicks);
+		levelData.setDayTime(initialTicks);
 
 		ClientWorld level = new ClientWorld(
 			listener,
 			levelData,
 			dimension != null ? dimension : World.OVERWORLD,
 			type,
-			radius,
+			chunkRadius,
 			new Supplier<IProfiler>() {
 				@Override
 				public IProfiler get() {
@@ -87,9 +108,14 @@ public final class SceneFactory {
 				}
 			},
 			minecraft.levelRenderer,
-			false,
-			0L
+			isDebug,
+			biomeZoomSeed
 		);
+		if (environment != null) {
+			level.setRainLevel(environment.rainLevel());
+			level.setThunderLevel(environment.thunderLevel());
+		}
+		((PreloadLevelTarget) listener).nls$bindLevel(level);
 		return new Scene(level, listener);
 	}
 

@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core.platform;
 
+import io.github.bingkkni.noloadingscreen.core.mixin.FogRendererAccessor;
 import io.github.bingkkni.noloadingscreen.core.mixin.GameRendererAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -31,6 +32,10 @@ public final class SceneRenderer {
 
 	public static void refreshEnvironment(final Minecraft client, final ClientLevel level) {
 		// 1.21.1 computes fog and sky colors directly per frame without a cached attribute probe.
+	}
+
+	public static void resetEnvironmentProbe(final Minecraft client, final ClientLevel level) {
+		FogRendererAccessor.nls$setBiomeChangedTime(-1L);
 	}
 
 	public static int countRenderedSections(final Minecraft client) {

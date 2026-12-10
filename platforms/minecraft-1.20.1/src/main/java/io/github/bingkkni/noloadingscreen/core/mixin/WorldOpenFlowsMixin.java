@@ -7,19 +7,55 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
+import net.minecraft.core.LayeredRegistryAccess;
+import net.minecraft.server.RegistryLayer;
+import net.minecraft.server.ReloadableServerResources;
+import net.minecraft.world.level.storage.LevelStorageSource;
+import net.minecraft.world.level.storage.WorldData;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(WorldOpenFlows.class)
 public abstract class WorldOpenFlowsMixin {
+	@Inject(method = "createFreshLevel", at = @At("HEAD"))
+	private void nls$preparingFreshResources(final CallbackInfo ci) {
+		NoLoadingScreen.onPreparingResources(null, null);
+	}
+
+	@Inject(method = "createLevelFromExistingSettings", at = @At("HEAD"))
+	private void nls$preparingExistingResources(
+		final LevelStorageSource.LevelStorageAccess access,
+		final ReloadableServerResources resources,
+		final LayeredRegistryAccess<RegistryLayer> registries,
+		final WorldData worldData,
+		final CallbackInfo ci
+	) {
+		NoLoadingScreen.onPreparingResources(access, null);
+	}
+
 	@Inject(
-		method = {"doLoadLevel", "createFreshLevel", "createLevelFromExistingSettings"},
+		method = "doLoadLevel(Lnet/minecraft/client/gui/screens/Screen;Ljava/lang/String;ZZ)V",
 		at = @At("HEAD")
 	)
-	private void nls$preparingResources(final CallbackInfo ci) {
-		NoLoadingScreen.onPreparingResources();
+	private void nls$preparingLoadedResources(final CallbackInfo ci) {
+		NoLoadingScreen.onPreparingResources(null, null);
+	}
+
+	@Inject(
+		method = "createWorldAccess(Ljava/lang/String;)Lnet/minecraft/world/level/storage/LevelStorageSource$LevelStorageAccess;",
+		at = @At("RETURN")
+	)
+	private void nls$beginPreloadFromAccess(
+		final String levelId,
+		final CallbackInfoReturnable<LevelStorageSource.LevelStorageAccess> cir
+	) {
+		LevelStorageSource.LevelStorageAccess access = cir.getReturnValue();
+		if (access != null && NoLoadingScreen.preparingWorld()) {
+			NoLoadingScreen.beginSingleplayerPreload(access, null);
+		}
 	}
 
 	@WrapOperation(

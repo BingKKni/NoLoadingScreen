@@ -60,6 +60,7 @@ public final class LoadingWaitLoop {
 				minecraft.stop();
 			}
 			NoLoadingScreen.tryResourcePlaceholder();
+			WorldPreload.pump(minecraft);
 			long now = ClientRuntime.millis();
 			int ticks = clock != null ? Math.min(10, clock.advanceTime(now)) : 0;
 			try {

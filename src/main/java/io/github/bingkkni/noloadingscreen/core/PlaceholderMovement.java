@@ -196,6 +196,15 @@ public final class PlaceholderMovement {
 
 	public boolean onGround() { return this.onGround; }
 	public boolean horizontalCollision() { return this.horizontalCollision; }
+	public double currentX() { return this.x; }
+	public double currentY() { return this.y; }
+	public double currentZ() { return this.z; }
+	public double oldX() { return this.oldX; }
+	public double oldY() { return this.oldY; }
+	public double oldZ() { return this.oldZ; }
+	public double velocityX() { return this.velocityX; }
+	public double velocityY() { return this.velocityY; }
+	public double velocityZ() { return this.velocityZ; }
 	public double x(final float partialTick) { return interpolate(this.oldX, this.x, partialTick); }
 	public double y(final float partialTick) { return interpolate(this.oldY, this.y, partialTick); }
 	public double z(final float partialTick) { return interpolate(this.oldZ, this.z, partialTick); }

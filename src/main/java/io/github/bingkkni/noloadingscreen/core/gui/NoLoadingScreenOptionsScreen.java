@@ -19,7 +19,7 @@ public class NoLoadingScreenOptionsScreen extends OptionsSubScreen {
 	private static final int HEADER_HEIGHT = 20;
 
 	private final NoLoadingScreenConfig config = NoLoadingScreenConfig.get();
-	private OptionInstance<Boolean> immersiveOption;
+	private OptionInstance<Boolean> preloadOption;
 
 	public NoLoadingScreenOptionsScreen(final Screen lastScreen) {
 		super(lastScreen, Minecraft.getInstance().options, Component.translatable("noloadingscreen.options.title"));
@@ -38,15 +38,15 @@ public class NoLoadingScreenOptionsScreen extends OptionsSubScreen {
 		addCategoryHeader("singleplayer");
 		OptionInstance<Boolean> loadWorldOption = toggle("loadWorld", config.loadWorld, value -> {
 			config.setLoadWorld(value);
-			syncImmersiveOption();
+			syncPreloadOption();
 		});
-		this.immersiveOption = toggle(
-			"immersiveMode",
-			config.loadWorld && config.immersiveMode,
-			value -> config.setImmersiveMode(value)
+		this.preloadOption = toggle(
+			"preloadMode",
+			config.loadWorld && config.preloadMode,
+			value -> config.setPreloadMode(value)
 		);
-		this.list.addSmall(loadWorldOption, this.immersiveOption);
-		syncImmersiveOption();
+		this.list.addSmall(loadWorldOption, this.preloadOption);
+		syncPreloadOption();
 		this.list.addSmall(
 			toggle("loadNewDimension", config.loadNewDimension, value -> config.loadNewDimension = value),
 			toggle("saveWorld", config.saveWorld, value -> config.saveWorld = value)
@@ -60,14 +60,14 @@ public class NoLoadingScreenOptionsScreen extends OptionsSubScreen {
 	}
 
 	@SuppressWarnings("unchecked")
-	private void syncImmersiveOption() {
-		if (this.immersiveOption == null) return;
+	private void syncPreloadOption() {
+		if (this.preloadOption == null) return;
 		if (!config.loadWorld) {
-			config.immersiveMode = false;
-			this.immersiveOption.set(Boolean.FALSE);
+			config.preloadMode = false;
+			this.preloadOption.set(Boolean.FALSE);
 		}
 		if (this.list == null) return;
-		AbstractWidget widget = this.list.findOption(this.immersiveOption);
+		AbstractWidget widget = this.list.findOption(this.preloadOption);
 		if (widget != null) {
 			if (!config.loadWorld && widget instanceof CycleButton<?> cycleButton) {
 				((CycleButton<Boolean>) cycleButton).setValue(Boolean.FALSE);

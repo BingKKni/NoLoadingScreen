@@ -13,15 +13,21 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Syncs the preloaded player's look direction onto the IntegratedServer player before login packets flush. */
+/** Syncs the preloaded player's motion, pose, and look direction onto the IntegratedServer player before login packets flush. */
 @Mixin(PlayerList.class)
 public abstract class PlayerListMixin {
 	@Shadow @Final private MinecraftServer server;
 
-	@Inject(method = "placeNewPlayer", at = @At("HEAD"))
-	private void nls$syncPreloadLook(
+	@Inject(
+		method = "placeNewPlayer",
+		at = @At(
+			value = "NEW",
+			target = "net/minecraft/server/network/ServerGamePacketListenerImpl"
+		)
+	)
+	private void nls$syncPreloadMotion(
 		final Connection connection, final ServerPlayer player, final CommonListenerCookie cookie, final CallbackInfo ci
 	) {
-		WorldPreload.applyServerLookSync(this.server, player);
+		WorldPreload.applyServerSync(this.server, player);
 	}
 }

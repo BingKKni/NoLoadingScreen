@@ -268,6 +268,17 @@ public abstract class MinecraftMixin {
 		}
 	}
 
+	@Inject(method = "doWorldLoad", at = @At("HEAD"))
+	private void nls$beginPreloadFromDoWorldLoad(
+		final String levelId,
+		final LevelStorageAccess access,
+		final PackRepository packs,
+		final WorldStem stem,
+		final CallbackInfo ci
+	) {
+		NoLoadingScreen.beginSingleplayerPreload(access, null);
+	}
+
 	@WrapOperation(
 		method = "doWorldLoad",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V")
@@ -282,7 +293,7 @@ public abstract class MinecraftMixin {
 		final WorldStem stem
 	) {
 		if (screen instanceof LevelLoadingScreen loadingScreen) {
-			NoLoadingScreen.onSingleplayerLoadStart(stem.registryAccess(), loadingScreen);
+			NoLoadingScreen.onSingleplayerLoadStartWithStem(stem, loadingScreen);
 		}
 		original.call(minecraft, screen);
 	}

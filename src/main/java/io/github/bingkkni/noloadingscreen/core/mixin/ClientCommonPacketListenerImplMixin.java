@@ -2,7 +2,6 @@ package io.github.bingkkni.noloadingscreen.core.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderConnection;
 import net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl;
@@ -28,9 +27,6 @@ public abstract class ClientCommonPacketListenerImplMixin {
 
 	@WrapMethod(method = "send")
 	private void nls$blockLoadingMessage(final Packet<?> packet, final Operation<Void> original) {
-		if (ImmersiveLoading.blocksOutgoingPacket(packet)) {
-			return;
-		}
 		boolean command = packet instanceof ServerboundChatCommandPacket
 			|| packet instanceof ServerboundChatCommandSignedPacket;
 		if ((command || packet instanceof ServerboundChatPacket)

@@ -37,6 +37,10 @@ public final class LevelAccess {
 		return level.getChunkSource().hasChunk(pos.x, pos.z);
 	}
 
+	public static boolean hasChunk(final ClientLevel level, final int chunkX, final int chunkZ) {
+		return level.getChunkSource().hasChunk(chunkX, chunkZ);
+	}
+
 	public static boolean hasChunk(final ClientLevel level, final Vec3 pos) {
 		return level.getChunkSource().hasChunk(((int) Math.floor(pos.x)) >> 4, ((int) Math.floor(pos.z)) >> 4);
 	}

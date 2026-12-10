@@ -215,9 +215,12 @@ public abstract class MinecraftMixin {
 		original.call(minecraft, progressScreen);
 	}
 
+	@Unique
+	private @Nullable WorldStem nls$preparedStem;
+
 	@Inject(method = {"loadLevel", "createLevel"}, at = @At("HEAD"))
 	private void nls$preparingResources(final CallbackInfo ci) {
-		NoLoadingScreen.onPreparingResources();
+		NoLoadingScreen.onPreparingResources(null, null);
 	}
 
 	@WrapOperation(
@@ -281,7 +284,10 @@ public abstract class MinecraftMixin {
 			} catch (Exception ignored) {
 			}
 			ci.cancel();
+			return;
 		}
+		this.nls$preparedStem = stem;
+		NoLoadingScreen.beginSingleplayerPreload(access, null);
 	}
 
 	@Redirect(
@@ -298,6 +304,7 @@ public abstract class MinecraftMixin {
 	@Inject(method = "doLoadLevel", at = @At("HEAD"), remap = false)
 	private void nls$beginBootWaitClock(final CallbackInfo ci) {
 		this.nls$preparedStemRegistries = null;
+		this.nls$preparedStem = null;
 		this.nls$bootWaitActive = NoLoadingScreenConfig.effective().singleplayerLoadWorld();
 		if (this.nls$bootWaitActive) {
 			LoadingWaitLoop.begin();
@@ -307,6 +314,7 @@ public abstract class MinecraftMixin {
 	@Inject(method = "doLoadLevel", at = @At("RETURN"), remap = false)
 	private void nls$endBootWaitClock(final CallbackInfo ci) {
 		this.nls$preparedStemRegistries = null;
+		this.nls$preparedStem = null;
 		if (this.nls$bootWaitActive) {
 			this.nls$bootWaitActive = false;
 			LoadingWaitLoop.end();
@@ -349,10 +357,14 @@ public abstract class MinecraftMixin {
 		final Operation<Void> original
 	) {
 		if (screen instanceof LevelLoadingScreen loadingScreen) {
-			RegistryAccess.Frozen registries = this.nls$preparedStemRegistries != null
-				? this.nls$preparedStemRegistries
-				: RegistryLoader.load();
-			NoLoadingScreen.onSingleplayerLoadStart(registries, loadingScreen);
+			if (this.nls$preparedStem != null) {
+				NoLoadingScreen.onSingleplayerLoadStartWithStem(this.nls$preparedStem, loadingScreen);
+			} else {
+				RegistryAccess.Frozen registries = this.nls$preparedStemRegistries != null
+					? this.nls$preparedStemRegistries
+					: RegistryLoader.load();
+				NoLoadingScreen.onSingleplayerLoadStart(registries, loadingScreen);
+			}
 		}
 		original.call(minecraft, screen);
 	}

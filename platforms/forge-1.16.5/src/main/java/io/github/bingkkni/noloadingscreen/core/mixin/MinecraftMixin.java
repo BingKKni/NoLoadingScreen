@@ -58,6 +58,8 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 	@Shadow @Nullable public Screen screen;
 	@Shadow @Nullable private IntegratedServer singleplayerServer;
 	@Shadow @Nullable private NetworkManager pendingConnection;
+	@Unique @Nullable private DynamicRegistries.Impl nls$preparedRegistries;
+	@Unique @Nullable private IServerConfiguration nls$preparedWorldData;
 	@Shadow @Final private Session user;
 
 	@Shadow private int getFramerateLimit() { throw new AssertionError(); }
@@ -289,6 +291,8 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 
 	@Inject(method = "loadWorld", at = @At("HEAD"), remap = false)
 	private void nls$onLoadWorldHead(final CallbackInfo ci) {
+		this.nls$preparedRegistries = null;
+		this.nls$preparedWorldData = null;
 		NoLoadingScreen.onPreparingResources();
 	}
 
@@ -333,6 +337,7 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 	)
 	private void nls$abortCancelledPreparation(
 		final CallbackInfo ci,
+		@Local(index = 10) final DynamicRegistries.Impl dynamicRegistries,
 		@Local(ordinal = 0) final SaveFormat.LevelSave access,
 		@Local(index = 9) final Minecraft.PackManager stem
 	) {
@@ -343,14 +348,21 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 			} catch (Exception ignored) {
 			}
 			ci.cancel();
+			return;
 		}
+		this.nls$preparedRegistries = dynamicRegistries;
+		this.nls$preparedWorldData = stem.worldData();
+		NoLoadingScreen.beginSingleplayerPreload(access);
 	}
 
 	@Redirect(
 		method = "loadWorld",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;clearLevel()V")
+		remap = false,
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;clearLevel()V", remap = true)
 	)
 	private void nls$keepPreparedPlaceholderScene(final Minecraft minecraft) {
+		// Resource preparation may leave the placeholder bound across nested screen updates.
+		PlaceholderWorld.releaseAll();
 		if (!(NoLoadingScreen.preparingWorld()
 			&& this.level == null
 			&& this.player == null
@@ -362,14 +374,16 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 
 	@Redirect(
 		method = "loadWorld",
+		remap = false,
 		at = @At(
 			value = "INVOKE",
-			target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screen/Screen;)V"
+			target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screen/Screen;)V",
+			remap = true
 		)
 	)
 	private void nls$interceptLoadWorldScreens(final Minecraft minecraft, @Nullable final Screen screen) {
 		if (screen instanceof WorldLoadProgressScreen) {
-			NoLoadingScreen.onSingleplayerLoadStart(null, (WorldLoadProgressScreen) screen);
+			NoLoadingScreen.onSingleplayerLoadStart(this.nls$preparedRegistries, this.nls$preparedWorldData, (WorldLoadProgressScreen) screen);
 			if (NoLoadingScreenConfig.effective().singleplayerLoadWorld()) {
 				LoadingWaitLoop.begin();
 			}
@@ -379,6 +393,8 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 
 	@Inject(method = "loadWorld", at = @At("RETURN"), remap = false)
 	private void nls$endServerBootWaitLoop(final CallbackInfo ci) {
+		this.nls$preparedRegistries = null;
+		this.nls$preparedWorldData = null;
 		while (LoadingWaitLoop.active() && !SavingWorldView.saving()) {
 			LoadingWaitLoop.end();
 		}
@@ -386,7 +402,8 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 
 	@Redirect(
 		method = "loadWorld",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runTick(Z)V")
+		remap = false,
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runTick(Z)V", remap = true)
 	)
 	private void nls$bootWaitFrame(final Minecraft minecraft, final boolean renderLevel) {
 		if (LoadingWaitLoop.active() && PlaceholderWorld.active()) {

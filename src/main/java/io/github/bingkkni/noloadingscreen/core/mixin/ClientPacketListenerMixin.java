@@ -3,16 +3,15 @@ package io.github.bingkkni.noloadingscreen.core.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.JoinPhase;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.core.PlaceholderVisuals;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
 import io.github.bingkkni.noloadingscreen.core.SettingsCommand;
 import io.github.bingkkni.noloadingscreen.core.TransferHud;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
+import io.github.bingkkni.noloadingscreen.core.platform.SceneFactory;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.components.ChatComponent;
@@ -23,8 +22,6 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.core.Holder;
-import net.minecraft.network.PacketListener;
-import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
 import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
@@ -32,6 +29,7 @@ import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -201,12 +199,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		try {
 			original.call(packet);
 			if (onClientThread && this.level != null) {
-				WorldPreload.SyncedClientView synced = WorldPreload.consumeSyncedClientView();
-				if (synced != null && minecraft.player != null) {
-					minecraft.player.snapTo(synced.pos().x, synced.pos().y, synced.pos().z, synced.yRot(), synced.xRot());
-					minecraft.player.setOldPosAndRot();
-					PlaceholderVisuals.resetView(minecraft.player);
-				}
+				WorldPreload.applyPromotedClientState(minecraft.player);
 				WorldPreload.seedRealLevel(minecraft, (ClientPacketListener) (Object) this, this.level, this.serverChunkRadius);
 			}
 		} finally {
@@ -244,20 +237,23 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		NoLoadingScreen.onRespawnStarting(dimensionChanged);
 	}
 
-	@WrapOperation(
-		method = "handleBundlePacket",
-		at = @At(
-			value = "INVOKE",
-			target = "Lnet/minecraft/network/protocol/Packet;handle(Lnet/minecraft/network/PacketListener;)V"
-		)
-	)
-	private void nls$interceptBundledSubPacket(
-		final Packet<?> subPacket, final PacketListener listener, final Operation<Void> original
+	@WrapMethod(method = "handleMovePlayer")
+	private void nls$preservePreloadAcrossTeleport(
+		final ClientboundPlayerPositionPacket packet, final Operation<Void> original
 	) {
-		if (ImmersiveLoading.interceptClientboundPacket(subPacket, listener)) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if (minecraft == null || !minecraft.isSameThread()) {
+			original.call(packet);
 			return;
 		}
-		original.call(subPacket, listener);
+		var pos = packet.change().position();
+		WorldPreload.preserveAcrossInitialTeleport(
+			minecraft.player,
+			pos.x,
+			pos.y,
+			pos.z,
+			() -> original.call(packet)
+		);
 	}
 
 	@Inject(method = "handleMovePlayer", at = @At("RETURN"))
@@ -265,6 +261,13 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		final ClientboundPlayerPositionPacket packet, final CallbackInfo ci
 	) {
 		NoLoadingScreen.onPlayerPositionReceived();
+	}
+
+	@Inject(method = "handleUpdateAttributes", at = @At("RETURN"))
+	private void nls$preserveSprintAcrossAttributes(
+		final ClientboundUpdateAttributesPacket packet, final CallbackInfo ci
+	) {
+		WorldPreload.onUpdateAttributes(Minecraft.getInstance().player);
 	}
 
 	@Inject(method = "startWaitingForNewLevel", at = @At("RETURN"))
@@ -279,7 +282,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		final ClientboundLevelChunkWithLightPacket packet, final CallbackInfo ci
 	) {
 		if (!WorldPreload.isInjectingPacket()) {
-			WorldPreload.onAuthoritativeChunk(packet.getX(), packet.getZ());
+			WorldPreload.onAuthoritativeChunk(SceneFactory.chunkX(packet), SceneFactory.chunkZ(packet));
 		}
 	}
 

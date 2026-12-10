@@ -74,7 +74,7 @@ sourceSets {
 
 tasks.register('verifyWorldGpu', JavaExec) {
 	group = 'verification'
-	description = 'Isolated real-GPU smoke test on JDK 21: Options UI, world create/save, and 7-stage immersive reopen.'
+	description = 'Isolated real-GPU smoke test on JDK 21: Options UI, world create/save, and Preload Mode reopen.'
 	dependsOn worldSmokeClasses
 	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 	classpath = sourceSets.worldSmoke.runtimeClasspath
@@ -114,8 +114,8 @@ tasks.register('verifyWorldGpu', JavaExec) {
 	doLast {
 		def log = new File(workingDir, 'logs/latest.log')
 		def text = log.isFile() ? log.getText('UTF-8') : ''
-		if (!text.contains('WorldImmersiveGpuSmoke PASSED') || !text.contains('[immersive] stages=1:')) {
-			throw new GradleException('Real-GPU world/immersive smoke test did not complete all assertions')
+		if (!text.contains('WorldPreloadGpuSmoke PASSED') || !text.contains('[world-gpu] preload verified')) {
+			throw new GradleException('Real-GPU world/preload smoke test did not complete all assertions')
 		}
 	}
 }

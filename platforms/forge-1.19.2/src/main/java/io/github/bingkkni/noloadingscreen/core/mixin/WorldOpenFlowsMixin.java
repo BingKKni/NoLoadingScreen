@@ -19,7 +19,7 @@ public abstract class WorldOpenFlowsMixin {
 		at = @At("HEAD")
 	)
 	private void nls$preparingResources(final CallbackInfo ci) {
-		NoLoadingScreen.onPreparingResources();
+		NoLoadingScreen.onPreparingResources(null, null);
 	}
 
 	@WrapOperation(

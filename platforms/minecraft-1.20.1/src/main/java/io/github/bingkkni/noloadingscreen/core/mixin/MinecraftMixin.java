@@ -279,7 +279,7 @@ public abstract class MinecraftMixin {
 		final boolean newWorld
 	) {
 		if (screen instanceof LevelLoadingScreen loadingScreen) {
-			NoLoadingScreen.onSingleplayerLoadStart(stem.registries().compositeAccess(), loadingScreen);
+			NoLoadingScreen.onSingleplayerLoadStartWithStem(stem, loadingScreen);
 		}
 		original.call(minecraft, screen);
 	}

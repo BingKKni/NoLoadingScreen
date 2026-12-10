@@ -2,7 +2,6 @@ package io.github.bingkkni.noloadingscreen.core.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderBlockEffects;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
@@ -45,7 +44,7 @@ public abstract class LevelExtractorMixin {
 		final Entity entity, final Frustum frustum, final double camX, final double camY, final double camZ
 	) {
 		return entity instanceof LocalPlayer player
-			&& (PlaceholderWorld.owns(player) || ImmersiveLoading.showsLocalPlayerWithoutTerrain(player))
+			&& PlaceholderWorld.owns(player)
 			|| original.call(renderer, pos);
 	}
 
