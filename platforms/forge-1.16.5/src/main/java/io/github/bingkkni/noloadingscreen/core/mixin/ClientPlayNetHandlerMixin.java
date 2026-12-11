@@ -9,9 +9,11 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
 import io.github.bingkkni.noloadingscreen.core.TransferHud;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
+import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.player.ClientPlayerEntity;
+import net.minecraft.client.multiplayer.ClientChunkProvider;
 import net.minecraft.client.network.play.ClientPlayNetHandler;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.world.ClientWorld;
@@ -83,6 +85,22 @@ public abstract class ClientPlayNetHandlerMixin implements PreloadLevelTarget {
 		);
 	}
 
+	@WrapOperation(
+		method = "handleSetChunkCacheRadius",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/multiplayer/ClientChunkProvider;updateViewRadius(I)V"
+		)
+	)
+	private void nls$keepPromotedRenderDistance(
+		final ClientChunkProvider chunkSource, final int radius, final Operation<Void> original
+	) {
+		int effective = WorldPreload.isPromotingLevel(this.level) || WorldPreload.keepsPromotedRenderDistance()
+			? Math.max(radius, WorldPreloadPlatform.renderDistance(this.minecraft))
+			: radius;
+		original.call(chunkSource, Integer.valueOf(effective));
+	}
+
 	@WrapMethod(method = "handleLogin")
 	private void nls$measureLogin(final SJoinGamePacket packet, final Operation<Void> original) {
 		final ClientPlayNetHandler self = (ClientPlayNetHandler) (Object) this;
@@ -116,6 +134,7 @@ public abstract class ClientPlayNetHandlerMixin implements PreloadLevelTarget {
 
 	@Inject(method = "handleLogin", at = @At("RETURN"))
 	private void nls$loginFinished(final SJoinGamePacket packet, final CallbackInfo ci) {
+		WorldPreload.applyPromotedClientState(this.minecraft.player);
 		NoLoadingScreen.onWaitingForNewLevel();
 	}
 
@@ -144,6 +163,10 @@ public abstract class ClientPlayNetHandlerMixin implements PreloadLevelTarget {
 	private void nls$followServerPosition(
 		final SPlayerPositionLookPacket packet, final Operation<Void> original
 	) {
+		if (this.minecraft == null || !this.minecraft.isSameThread()) {
+			original.call(packet);
+			return;
+		}
 		WorldPreload.preserveAcrossInitialTeleport(
 			this.minecraft.player,
 			packet.getX(),
@@ -168,9 +191,8 @@ public abstract class ClientPlayNetHandlerMixin implements PreloadLevelTarget {
 
 	@Inject(method = "handleLevelChunk", at = @At("RETURN"))
 	private void nls$afterChunkHandled(final SChunkDataPacket packet, final CallbackInfo ci) {
-		if (!WorldPreload.isInjectingPacket()) {
-			WorldPreload.onAuthoritativeChunk(packet.getX(), packet.getZ());
-		}
+		if (WorldPreload.isInjectingPacket()) return;
+		WorldPreload.onAuthoritativeChunk(packet.getX(), packet.getZ());
 		if (NoLoadingScreen.isLoading()) {
 			NoLoadingScreen.tickPlaceholder();
 		}

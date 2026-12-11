@@ -352,10 +352,13 @@ public final class NoLoadingScreen {
 			if (!activeScenario.isSingleplayerWorldLoad()) selectSingleplayerWorld(false);
 			if (!singleplayerPreload(NoLoadingScreenConfig.effective())) {
 				WorldPreload.reset();
-			} else if (loginPacket != null && WorldPreload.tryBeginPromotion(loginPacket)) {
-				promoted = true;
 			} else {
-				WorldPreload.prepareHandoff();
+				WorldPreload.pump(minecraft);
+				if (loginPacket != null && WorldPreload.tryBeginPromotion(loginPacket)) {
+					promoted = true;
+				} else {
+					WorldPreload.prepareHandoff();
+				}
 			}
 		} else if (initialRemoteJoin) {
 			activeScenario = LoadingScenario.MULTIPLAYER_JOIN_SERVER;
@@ -380,6 +383,9 @@ public final class NoLoadingScreen {
 		resourceScreen = null;
 		resourcePlaceholderAttempted = false;
 		if (!promoted) {
+			if (local) {
+				WorldPreload.captureLookBeforeUninstall(PlaceholderWorld.currentLook());
+			}
 			PlaceholderWorld.captureCape();
 			PlaceholderWorld.uninstall();
 		}

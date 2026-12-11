@@ -292,6 +292,18 @@ public final class WorldPreloadPlatform {
 		return ((IntegratedServer) server).isSingleplayerOwner(player.getGameProfile());
 	}
 
+	public static boolean isSingleplayerOwner(final ServerPlayerEntity player) {
+		return isSingleplayerOwner(player.getLevel().getServer(), player);
+	}
+
+	public static void applyCreationSpawnAnchor(
+		final ServerPlayerEntity player, final double x, final double y, final double z
+	) {
+		if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+		player.absMoveTo(x, y, z, player.yRot, player.xRot);
+		player.fallDistance = 0.0F;
+	}
+
 	@Nullable
 	public static SpawnTarget readSpawnTarget(
 		@Nullable final SaveFormat.LevelSave access,
@@ -511,6 +523,9 @@ public final class WorldPreloadPlatform {
 		if (statusName.isEmpty() || !ChunkStatus.byName(statusName).isOrAfter(ChunkStatus.FULL)) {
 			return null;
 		}
+		if (!levelTag.getBoolean("isLightOn")) {
+			return null;
+		}
 
 		DecoderContext context = (DecoderContext) decoderContext;
 		int[] biomes = sanitizeBiomes(levelTag.getIntArray("Biomes"), context);
@@ -717,7 +732,7 @@ public final class WorldPreloadPlatform {
 					if (skyLayer != null && !isAllZero(skyLayer)) {
 						skyMask |= (1 << i);
 						skyUpdates.add(skyLayer);
-					} else if (skyLayer != null || i < highestSkyIndex) {
+					} else if (skyLayer != null) {
 						emptySkyMask |= (1 << i);
 					}
 				}
@@ -782,6 +797,7 @@ public final class WorldPreloadPlatform {
 	}
 
 	public static void flushLightUpdates(final ClientWorld level) {
+		((io.github.bingkkni.noloadingscreen.core.RetainedLightQueue) level).nls$flushLightQueue();
 		level.getChunkSource().getLightEngine().runUpdates(Integer.MAX_VALUE, true, true);
 	}
 
@@ -930,6 +946,41 @@ public final class WorldPreloadPlatform {
 		if (player.input != null) {
 			player.input.tick(player.isMovingSlowly());
 		}
+	}
+
+	public static void applyClientLook(
+		final ClientPlayerEntity player,
+		final float yRot,
+		final float xRot,
+		final float xBob,
+		final float yBob,
+		final float xBobO,
+		final float yBobO
+	) {
+		if (!Float.isFinite(yRot) || !Float.isFinite(xRot)) return;
+		player.yRot = yRot;
+		player.xRot = xRot;
+		player.yRotO = yRot;
+		player.xRotO = xRot;
+		player.yHeadRot = yRot;
+		player.yHeadRotO = yRot;
+		player.yBodyRot = yRot;
+		player.yBodyRotO = yRot;
+		player.xBob = xBob;
+		player.yBob = yBob;
+		player.xBobO = xBobO;
+		player.yBobO = yBobO;
+	}
+
+	public static void applyClientPosition(final ClientPlayerEntity player, final double x, final double y, final double z) {
+		if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+		player.setPos(x, y, z);
+		player.xo = x;
+		player.yo = y;
+		player.zo = z;
+		player.xOld = x;
+		player.yOld = y;
+		player.zOld = z;
 	}
 
 	public static void ensureSprintingModifierAfterAttributes(final ClientPlayerEntity player) {

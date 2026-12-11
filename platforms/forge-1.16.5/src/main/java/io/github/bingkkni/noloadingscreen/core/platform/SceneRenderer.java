@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core.platform;
 
+import io.github.bingkkni.noloadingscreen.core.mixin.GameRendererAccessor;
 import io.github.bingkkni.noloadingscreen.core.mixin.WorldRendererAccessor;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
@@ -21,7 +22,20 @@ public final class SceneRenderer {
 	}
 
 	public static void tickCamera(final Minecraft client) {
+		((GameRendererAccessor) client.gameRenderer).nls$tickFov();
+		client.gameRenderer.lightTexture().tick();
 		client.gameRenderer.getMainCamera().tick();
+	}
+
+	public static void prepareView(final Minecraft client) {
+		GameRendererAccessor accessor = (GameRendererAccessor) client.gameRenderer;
+		if (accessor.nls$getFov() <= 0.0F) accessor.nls$setFov(1.0F);
+		if (accessor.nls$getOldFov() <= 0.0F) accessor.nls$setOldFov(1.0F);
+		accessor.nls$tickFov();
+		client.gameRenderer.lightTexture().tick();
+		if (client.levelRenderer != null) {
+			markCloudsForRebuild(client);
+		}
 	}
 
 	public static void tickHands(final Minecraft client) {

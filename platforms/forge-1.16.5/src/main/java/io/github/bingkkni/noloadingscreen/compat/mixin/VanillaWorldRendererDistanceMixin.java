@@ -24,7 +24,7 @@ public abstract class VanillaWorldRendererDistanceMixin {
 	private int nls$smallVanillaSyntheticViewDistance(final GameSettings settings) {
 		int actual = settings.renderDistance;
 		return NoLoadingScreenConfig.effective().enabled && PlaceholderWorld.syntheticActive()
-			? Math.min(actual, 2)
+			? PlaceholderWorld.syntheticViewRadius(actual)
 			: actual;
 	}
 }

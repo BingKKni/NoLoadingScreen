@@ -3,6 +3,7 @@ package io.github.bingkkni.noloadingscreen.core.gui;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import java.util.function.BooleanSupplier;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.player.ClientPlayerEntity;
 import net.minecraft.client.gui.screen.inventory.CreativeScreen;
 
@@ -30,6 +31,17 @@ public final class LoadingCreativeInventoryScreen extends CreativeScreen {
 			@Override
 			public boolean getAsBoolean() {
 				LoadingCreativeInventoryScreen.super.init();
+				return true;
+			}
+		});
+	}
+
+	@Override
+	public void resize(final Minecraft minecraft, final int width, final int height) {
+		bound(new BooleanSupplier() {
+			@Override
+			public boolean getAsBoolean() {
+				LoadingCreativeInventoryScreen.super.resize(minecraft, width, height);
 				return true;
 			}
 		});

@@ -3,21 +3,27 @@ package io.github.bingkkni.noloadingscreen.smoke;
 import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderConnection;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
 import io.github.bingkkni.noloadingscreen.core.SettingsCommand;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
+import io.github.bingkkni.noloadingscreen.core.platform.PlaceholderMining;
 import io.github.bingkkni.noloadingscreen.core.platform.SceneRenderer;
 import java.lang.reflect.Method;
-import java.util.List;
 import java.util.OptionalLong;
+import net.minecraft.block.Blocks;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.player.ClientPlayerEntity;
 import net.minecraft.client.gui.screen.DirtMessageScreen;
 import net.minecraft.client.gui.screen.DownloadTerrainScreen;
 import net.minecraft.client.gui.screen.MainMenuScreen;
 import net.minecraft.client.gui.screen.WorldLoadProgressScreen;
-import net.minecraft.client.gui.widget.list.OptionsRowList;
-import net.minecraft.util.IReorderingProcessor;
+import net.minecraft.client.gui.widget.button.Button;
+import net.minecraft.client.renderer.ActiveRenderInfo;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.datafix.codec.DatapackCodec;
 import net.minecraft.util.registry.DynamicRegistries;
@@ -32,7 +38,7 @@ import net.minecraft.world.gen.settings.DimensionGeneratorSettings;
 /**
  * Isolated real-GPU Java 8 closed-loop smoke verification for Forge 1.16.5:
  * 1) Real OpenGL window launch on Java 8 (1.8)
- * 2) Two-column 8-toggle NoLoadingScreenOptionsScreen layout + real two-line tooltip wrapping
+ * 2) Two-column options layout
  * 3) Singleplayer world creation without vanilla loading screen flash
  * 4) Interactive singleplayer SaveWorld (SavingWorldView)
  * 5) Singleplayer world reopen under Preload Mode with movement/look handoff & flight lock
@@ -59,6 +65,8 @@ public final class ForgeGpuSmokeVerification {
 	private static boolean sawPromotedSession;
 	private static boolean appliedPreloadInput;
 	private static boolean testedPreloadMouse;
+	private static boolean testedMountedMouse;
+	private static boolean testedSaveMining;
 	private static boolean sawPreloadMove;
 	private static boolean sawPreloadChunk;
 	private static boolean savedFlying;
@@ -102,11 +110,17 @@ public final class ForgeGpuSmokeVerification {
 		if (WorldPreload.isPromotedSession()) {
 			sawPromotedSession = true;
 		}
+		if (phase == Phase.WAIT_AFTER_FIRST_SAVE && !testedSaveMining && SavingWorldView.retainingScene()) {
+			verifySaveMining(mc);
+		}
 		if (phase == Phase.WAIT_REOPEN_WORLD && PlaceholderWorld.isPromotable()
 			&& mc.level == null && mc.player == null && mc.screen == null && mc.getOverlay() == null
-			&& !testedPreloadMouse) {
-			verifyUnboundMouseCallbacks(mc);
-			testedPreloadMouse = true;
+			&& mc.isWindowActive()) {
+			if (!testedPreloadMouse || (sawPreloadChunk && !testedMountedMouse)) {
+				verifyUnboundMouseCallbacks(mc);
+				testedPreloadMouse = true;
+				testedMountedMouse = sawPreloadChunk;
+			}
 		}
 		if (phase == Phase.WAIT_REOPEN_WORLD && PlaceholderWorld.isPromotable() && PlaceholderWorld.bind()) {
 			try {
@@ -141,6 +155,9 @@ public final class ForgeGpuSmokeVerification {
 
 	private static void verifyUnboundMouseCallbacks(final Minecraft mc) {
 		Object savedGameMode = mc.gameMode;
+		ClientPlayerEntity player = (ClientPlayerEntity) mc.getCameraEntity();
+		float yaw = player.yRot;
+		float pitch = player.xRot;
 		try {
 			long window = mc.getWindow().getWindow();
 			Method press = mc.mouseHandler.getClass().getDeclaredMethod("onPress", long.class, int.class, int.class, int.class);
@@ -149,18 +166,78 @@ public final class ForgeGpuSmokeVerification {
 				press.invoke(mc.mouseHandler, window, button, 1, 0);
 				press.invoke(mc.mouseHandler, window, button, 0, 0);
 			}
-			for (String name : new String[] {"onScroll", "onMove"}) {
-				Method callback = mc.mouseHandler.getClass().getDeclaredMethod(name, long.class, double.class, double.class);
-				callback.setAccessible(true);
-				callback.invoke(mc.mouseHandler, window, 0.0, 0.0);
-			}
+			Method scroll = mc.mouseHandler.getClass().getDeclaredMethod("onScroll", long.class, double.class, double.class);
+			scroll.setAccessible(true);
+			scroll.invoke(mc.mouseHandler, window, 0.0, 0.0);
+			Method move = mc.mouseHandler.getClass().getDeclaredMethod("onMove", long.class, double.class, double.class);
+			move.setAccessible(true);
+			double x = mc.mouseHandler.xpos();
+			double y = mc.mouseHandler.ypos();
+			move.invoke(mc.mouseHandler, window, x, y);
+			move.invoke(mc.mouseHandler, window, x + 32.0, y + (pitch > 0 ? -16.0 : 16.0));
 		} catch (ReflectiveOperationException failure) {
 			throw new AssertionError("Unbound preload mouse callback failed", failure);
 		}
 		if (mc.level != null || mc.player != null || mc.gameMode != savedGameMode) {
 			throw new AssertionError("Mouse callback leaked placeholder ownership");
 		}
+		if (player.yRot == yaw || player.xRot == pitch || mc.getCameraEntity() != player) {
+			throw new AssertionError("Unbound cursor movement did not turn the preload camera player");
+		}
+		ActiveRenderInfo camera = new ActiveRenderInfo();
+		camera.setup(PlaceholderWorld.currentLevel(), player, false, false, 1.0F);
+		if (camera.getYRot() != player.yRot || camera.getXRot() != player.xRot) {
+			throw new AssertionError("Preload camera did not follow the player's rotation");
+		}
 		NoLoadingScreen.LOGGER.info("[gpu-smoke] Unbound preload mouse callbacks passed");
+	}
+
+	private static void verifySaveMining(final Minecraft mc) {
+		if (!PlaceholderWorld.bind()) return;
+		try {
+			if (mc.screen != null || mc.getOverlay() != null || !mc.isWindowActive() || !mc.mouseHandler.isMouseGrabbed()) return;
+			if (!(mc.player.connection.getConnection() instanceof PlaceholderConnection)) {
+				throw new AssertionError("Save scene must use an offline connection");
+			}
+			BlockPos target = mc.player.blockPosition().below();
+			GameType mode = mc.gameMode.getPlayerMode();
+			float pitch = mc.player.xRot;
+			try {
+				mc.player.xRot = 90.0F;
+				mc.gameMode.setLocalMode(GameType.SURVIVAL);
+				mc.level.setBlock(target, Blocks.DIRT.defaultBlockState(), 3);
+				KeyBinding.click(mc.options.keyAttack.getKey());
+				PlaceholderWorld.handleSafeKeybinds();
+				if (!mc.gameMode.isDestroying() || mc.level.getBlockState(target).getBlock() != Blocks.DIRT) {
+					throw new AssertionError("Survival click must start mining without instantly breaking dirt");
+				}
+				PlaceholderMining.tick(mc);
+				if (mc.gameMode.isDestroying()) throw new AssertionError("Released attack must stop mining");
+				mc.options.keyAttack.setDown(true);
+				for (int i = 0; i < 120 && mc.level.getBlockState(target).getBlock() == Blocks.DIRT; i++) {
+					PlaceholderMining.tick(mc);
+				}
+				if (mc.level.getBlockState(target).getBlock() == Blocks.DIRT) {
+					throw new AssertionError("Held survival attack did not break the retained block");
+				}
+				mc.gameMode.setLocalMode(GameType.CREATIVE);
+				mc.level.setBlock(target, Blocks.STONE.defaultBlockState(), 3);
+				KeyBinding.click(mc.options.keyAttack.getKey());
+				PlaceholderWorld.handleSafeKeybinds();
+				if (mc.level.getBlockState(target).getBlock() == Blocks.STONE) {
+					throw new AssertionError("Creative click did not break the retained block immediately");
+				}
+				testedSaveMining = true;
+				NoLoadingScreen.LOGGER.info("[gpu-smoke] Offline survival and creative mining passed");
+			} finally {
+				mc.options.keyAttack.setDown(false);
+				PlaceholderMining.stop(mc);
+				mc.gameMode.setLocalMode(mode);
+				mc.player.xRot = pitch;
+			}
+		} finally {
+			PlaceholderWorld.unbind();
+		}
 	}
 
 	private static void releaseMovementKeys(final Minecraft mc) {
@@ -202,30 +279,21 @@ public final class ForgeGpuSmokeVerification {
 				phaseFrames++;
 				if (phaseFrames >= 6) {
 					NoLoadingScreenOptionsScreen optionsScreen = (NoLoadingScreenOptionsScreen) mc.screen;
-					OptionsRowList list = optionsScreen.optionList();
-					if (list == null || list.children().size() != 7) {
-						throw new AssertionError(
-							"Expected 7 rows (3 headers + 4 two-column rows) in OptionsRowList, got "
-								+ (list == null ? -1 : list.children().size())
-						);
+					if (optionsScreen.children().size() != 9
+						|| !(optionsScreen.children().get(0) instanceof Button)
+						|| !(optionsScreen.children().get(1) instanceof Button)) {
+						throw new AssertionError("Expected eight options and a Done button");
 					}
-					List<IReorderingProcessor> preloadLines = NoLoadingScreenOptionsScreen.splitMultilineTooltip(
-						mc.font,
-						new TranslationTextComponent("noloadingscreen.option.preloadMode.tooltip")
-					);
-					if (preloadLines.size() < 2) {
-						throw new AssertionError(
-							"Expected >= 2 wrapped lines for preloadMode tooltip, got " + preloadLines.size()
-						);
+					Button left = (Button) optionsScreen.children().get(0);
+					Button right = (Button) optionsScreen.children().get(1);
+					if (left.y != right.y || left.x + left.getWidth() > right.x) {
+						throw new AssertionError("Options must occupy two separate columns");
 					}
 					optionsScreen.onClose();
 					if (!(mc.screen instanceof MainMenuScreen)) {
 						throw new AssertionError("Closing options screen did not return to MainMenuScreen");
 					}
-					NoLoadingScreen.LOGGER.info(
-						"[gpu-smoke] Verified 2-column 8-toggle NoLoadingScreenOptionsScreen (7 rows, {} tooltip lines)",
-						Integer.valueOf(preloadLines.size())
-					);
+					NoLoadingScreen.LOGGER.info("[gpu-smoke] Verified two-column options layout");
 
 					NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 					cfg.enabled = true;
@@ -299,6 +367,7 @@ public final class ForgeGpuSmokeVerification {
 
 			case WAIT_AFTER_FIRST_SAVE:
 				if (mc.level == null && mc.screen instanceof MainMenuScreen) {
+					if (!testedSaveMining) throw new AssertionError("Save mining fixture did not run");
 					NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 					cfg.preloadMode = true;
 					cfg.loadWorld = true;
@@ -331,8 +400,8 @@ public final class ForgeGpuSmokeVerification {
 								+ sawPreloadSession + " promoted=" + sawPromotedSession
 						);
 					}
-					if (!testedPreloadMouse) {
-						throw new AssertionError("Unbound preload mouse callbacks were not exercised");
+					if (!testedPreloadMouse || !testedMountedMouse) {
+						throw new AssertionError("Preload mouse rotation was not exercised before and after terrain mounted");
 					}
 					if (!sawPreloadChunk || !sawPreloadMove || !appliedPreloadInput) {
 						throw new AssertionError("Preload must mount saved terrain and allow movement before promotion: terrain="

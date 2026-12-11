@@ -3,6 +3,7 @@ package io.github.bingkkni.noloadingscreen.core.gui;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import java.util.function.BooleanSupplier;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.player.ClientPlayerEntity;
 import net.minecraft.client.gui.screen.inventory.InventoryScreen;
 
@@ -22,6 +23,17 @@ public final class LoadingInventoryScreen extends InventoryScreen {
 		} finally {
 			PlaceholderWorld.unbind();
 		}
+	}
+
+	@Override
+	public void resize(final Minecraft minecraft, final int width, final int height) {
+		this.withPlayer(new BooleanSupplier() {
+			@Override
+			public boolean getAsBoolean() {
+				LoadingInventoryScreen.super.resize(minecraft, width, height);
+				return true;
+			}
+		});
 	}
 
 	@Override

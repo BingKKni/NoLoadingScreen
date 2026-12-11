@@ -11,6 +11,7 @@ import io.github.bingkkni.noloadingscreen.core.mixin.PlayerEntityAccessor;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import io.github.bingkkni.noloadingscreen.core.platform.LevelAccess;
 import io.github.bingkkni.noloadingscreen.core.platform.SceneFactory;
+import io.github.bingkkni.noloadingscreen.core.platform.PlaceholderMining;
 import io.github.bingkkni.noloadingscreen.core.platform.SceneRenderer;
 import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
 import javax.annotation.Nullable;
@@ -326,6 +327,8 @@ public final class PlaceholderWorld {
 		try {
 			adoptedView = pos;
 			initializeMovement(preloadedMode, mayFly, flying);
+			minecraft.setCameraEntity(player);
+			SceneRenderer.prepareView(minecraft);
 			SceneRenderer.setLevel(minecraft, level);
 			minecraft.particleEngine.setLevel(level);
 			restoreView(dismissScreen);
@@ -453,22 +456,16 @@ public final class PlaceholderWorld {
 		if (!installed || !bind()) return;
 		try {
 			Minecraft minecraft = Minecraft.getInstance();
+			SceneRenderer.prepareView(minecraft);
 			minecraft.setCameraEntity(player);
-			if (dismissScreen) dropScreen(minecraft);
+			if (dismissScreen) {
+				if (ClientUi.screen(minecraft) != null) ClientUi.setScreen(minecraft, null);
+				if (ClientUi.screen(minecraft) == null && ClientUi.overlay(minecraft) == null) {
+					minecraft.mouseHandler.grabMouse();
+				}
+			}
 		} finally {
 			unbind();
-		}
-	}
-
-	private static void dropScreen(final Minecraft minecraft) {
-		if (bind()) {
-			try {
-				if (ClientUi.screen(minecraft) != null) {
-					ClientUi.setScreen(minecraft, null);
-				}
-			} finally {
-				unbind();
-			}
 		}
 	}
 
@@ -489,6 +486,15 @@ public final class PlaceholderWorld {
 		try (CleanupTasks cleanup = new CleanupTasks()) {
 			try {
 				final Minecraft client = Minecraft.getInstance();
+				cleanup.run(() -> {
+					if (SavingWorldView.saving() && bind()) {
+						try {
+							PlaceholderMining.stop(client);
+						} finally {
+							unbind();
+						}
+					}
+				});
 				cleanup.run(new Runnable() {
 					@Override
 					public void run() {
@@ -731,6 +737,7 @@ public final class PlaceholderWorld {
 
 	private static void tickBound(final ClientPlayerEntity localPlayer, final ClientWorld placeholderLevel) {
 		Minecraft minecraft = Minecraft.getInstance();
+		PlaceholderMining.tick(minecraft);
 		syncAppearance(localPlayer);
 		boolean lookOnly = WorldPreload.isNewWorldPreview();
 		boolean inputEnabled = !lookOnly && ClientUi.screen(minecraft) == null
@@ -915,6 +922,22 @@ public final class PlaceholderWorld {
 		);
 	}
 
+	@Nullable
+	public static float[] currentLook() {
+		ClientPlayerEntity localPlayer = player;
+		if (!installed || localPlayer == null) return null;
+		return new float[] {
+			localPlayer.yRot, localPlayer.xRot,
+			localPlayer.xBob, localPlayer.yBob, localPlayer.xBobO, localPlayer.yBobO
+		};
+	}
+
+	public static void applyLook(@Nullable final float[] look) {
+		ClientPlayerEntity localPlayer = player;
+		if (!installed || localPlayer == null || look == null || look.length < 6) return;
+		WorldPreloadPlatform.applyClientLook(localPlayer, look[0], look[1], look[2], look[3], look[4], look[5]);
+	}
+
 	private static void publishPreloadState(final ClientPlayerEntity localPlayer) {
 		if (preloadDimensionId == null) return;
 		WorldPreload.publishClientState(
@@ -1055,6 +1078,7 @@ public final class PlaceholderWorld {
 						player.inventory.offhand.set(0, main);
 					}
 					while (minecraft.options.keyAttack.consumeClick()) {
+						PlaceholderMining.attack(minecraft);
 						player.swing(Hand.MAIN_HAND);
 					}
 				}

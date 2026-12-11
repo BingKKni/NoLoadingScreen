@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Preserves promoted ClientWorlds across WorldRenderer.setLevel and routes loading chunks async (1.16.5). */
-@Mixin(WorldRenderer.class)
+@Mixin(value = WorldRenderer.class, priority = 500)
 public abstract class WorldRendererMixin {
 	@Shadow
 	@Nullable

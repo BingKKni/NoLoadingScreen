@@ -50,7 +50,7 @@ abstract class ScenarioOptionsScreen extends Screen {
 		int buttonWidth = buttonWidth();
 		int x = columnX(column, buttonWidth);
 		ITextComponent tooltip = text("option." + key + ".tooltip");
-		BooleanToggle widget = new BooleanToggle(x, y, buttonWidth, key, tooltip, value, change);
+		BooleanToggle widget = new BooleanToggle(this, x, y, buttonWidth, key, tooltip, value, change);
 		widget.active = active;
 		this.addButton(widget);
 	}
@@ -95,15 +95,28 @@ abstract class ScenarioOptionsScreen extends Screen {
 		return new TranslationTextComponent("noloadingscreen." + key);
 	}
 
-	private final class BooleanToggle extends Button {
+	private static Button.ITooltip tooltipRenderer(
+		final ScenarioOptionsScreen owner, final ITextComponent tooltip
+	) {
+		return new Button.ITooltip() {
+			@Override
+			public void onTooltip(
+				final Button button, final MatrixStack graphics, final int mouseX, final int mouseY
+			) {
+				if (tooltip != null) owner.renderTooltip(graphics, tooltip, mouseX, mouseY);
+			}
+		};
+	}
+
+	private static final class BooleanToggle extends Button {
 		private final String key;
 		private final Consumer<Boolean> change;
 		private boolean value;
 
-		private BooleanToggle(final int x, final int y, final int width, final String key,
-			final ITextComponent tooltip, final boolean value, final Consumer<Boolean> change) {
+		private BooleanToggle(final ScenarioOptionsScreen owner, final int x, final int y, final int width,
+			final String key, final ITextComponent tooltip, final boolean value, final Consumer<Boolean> change) {
 			super(x, y, width, 20, net.minecraft.util.text.StringTextComponent.EMPTY, ignored -> {},
-				(ignored, graphics, mouseX, mouseY) -> renderTooltip(graphics, tooltip, mouseX, mouseY));
+				tooltipRenderer(owner, tooltip));
 			this.key = key;
 			this.value = value;
 			this.change = change;

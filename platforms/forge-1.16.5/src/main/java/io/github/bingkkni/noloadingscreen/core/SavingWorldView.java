@@ -44,7 +44,7 @@ public final class SavingWorldView {
 		OutgoingWorld snapshot = outgoing;
 		outgoing = null;
 		if (snapshot != null) {
-			ownsPlaceholder = snapshot.install(false);
+			ownsPlaceholder = snapshot.install(true);
 			if (ownsPlaceholder) {
 				ClientDiagnostics.begin("save");
 				LoadingWaitLoop.begin();
