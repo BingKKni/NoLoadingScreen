@@ -6,11 +6,15 @@ import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
+import io.github.bingkkni.noloadingscreen.smoke.platform.ScreenshotTarget;
 import io.github.bingkkni.noloadingscreen.verification.ReleaseArtifactVerification;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -24,6 +28,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 
 /** Shared real integrated-server creation, save ownership, and Preload Mode reopen acceptance. */
@@ -40,10 +45,24 @@ public final class WorldImmersiveGpuSmoke {
 		DONE
 	}
 
+	private static final boolean CREATE_PRELOAD = Boolean.getBoolean("nls.verify.createPreload");
+	private static final String SCREENSHOTS_DIR = System.getProperty("nls.verify.screenshotsDir", "");
+	private static final long SECOND_NS = 1_000_000_000L;
 	private static Stage stage = Stage.BOOT;
 	private static long startNs;
 	private static long attachmentWaitStartNs;
 	private static int optionFrames;
+	private static int joinFrames;
+	private static boolean capturedCreateLoading;
+	private static boolean capturedCreatePreview;
+	private static boolean sawCreationPreview;
+	private static boolean capturedCreateEntered;
+	private static boolean capturedReopenPreload;
+	private static long reopenTerrainMountedNs;
+	private static boolean capturedReopenEntered;
+	private static long reopenEnteredNs;
+	private static boolean requestedReopenSettled;
+	private static final AtomicBoolean reopenSettledComplete = new AtomicBoolean();
 	private static boolean nested;
 	private static String folder;
 	private static final AtomicBoolean markerApplied = new AtomicBoolean();
@@ -118,7 +137,7 @@ public final class WorldImmersiveGpuSmoke {
 					NoLoadingScreenConfig.get().loadWorld = true;
 					NoLoadingScreenConfig.get().saveWorld = true;
 					NoLoadingScreenConfig.get().overlayEnterWorld = true;
-					NoLoadingScreenConfig.get().preloadMode = false;
+					NoLoadingScreenConfig.get().preloadMode = CREATE_PRELOAD;
 					stage = Stage.CREATE;
 					CreateWorldScreen.openFresh(client, () -> {
 						throw new AssertionError("World creation cancelled");
@@ -137,11 +156,15 @@ public final class WorldImmersiveGpuSmoke {
 					create.invoke(screen);
 				}
 				case JOIN -> {
+					captureCreateLoading(client);
 					if (client.level == null || client.player == null || PlaceholderWorld.active()) return;
 					startNs = now;
 					stage = Stage.SETTLE;
 				}
 				case SETTLE -> {
+					if (!SCREENSHOTS_DIR.isBlank() && !capturedCreateEntered) {
+						capturedCreateEntered = capture(client, "02_create_entered.png", null);
+					}
 					if (now - startNs < 1_500_000_000L) return;
 					var server = client.getSingleplayerServer();
 					var id = client.player.getUUID();
@@ -206,12 +229,14 @@ public final class WorldImmersiveGpuSmoke {
 					observePreload(client);
 				}
 				case VERIFY_PRELOAD -> {
+					if (!SCREENSHOTS_DIR.isBlank()) captureReopen(client, now);
 					if (client.player == null || client.level == null || PlaceholderWorld.active()
 						|| WorldPreload.active()
 						|| !client.player.connection.hasClientLoaded() || client.player.tickCount < 25) {
 						return;
 					}
 					releaseMovementKeys(client);
+					if (!SCREENSHOTS_DIR.isBlank() && !reopenSettledComplete.get() && now - reopenEnteredNs < 2 * SECOND_NS) return;
 					if (attachmentWaitStartNs == 0L) attachmentWaitStartNs = now;
 					ItemStack inventory = client.player.getInventory().getItem(0);
 					if (!inventory.is(Items.DIAMOND) || inventory.getCount() != 7 || client.player.getHealth() != 13.0F) {
@@ -259,6 +284,127 @@ public final class WorldImmersiveGpuSmoke {
 			}
 		} finally {
 			nested = false;
+		}
+	}
+
+	public static void captureCreateLoading(final Minecraft client) {
+		if (stage != Stage.JOIN || SCREENSHOTS_DIR.isBlank() || capturedCreatePreview) return;
+		if (!sawCreationPreview && WorldPreload.isAwaitingNewWorld()) {
+			sawCreationPreview = true;
+			NoLoadingScreen.LOGGER.info("[world-gpu] new-world preview started");
+		}
+		if (hasMountedPlaceholderChunks()) {
+			capturedCreatePreview = capture(client, "01_create_loading.png", null);
+		} else if (!capturedCreateLoading && (client.level == null || client.player == null || PlaceholderWorld.active()) && ++joinFrames >= 15) {
+			capturedCreateLoading = capture(client, "01_create_loading.png", null);
+		}
+	}
+
+	private static boolean hasMountedPlaceholderChunks() {
+		var level = PlaceholderWorld.currentLevel();
+		return PlaceholderWorld.active() && PlaceholderWorld.hasPreloadedTerrain() && level != null
+			&& level.getChunkSource().getLoadedChunksCount() > 0;
+	}
+
+	private static void captureReopen(final Minecraft client, final long now) {
+		if (PlaceholderWorld.active()) {
+			if (!capturedReopenPreload && hasMountedPlaceholderChunks()) {
+				// Give the renderer time to compile the mounted chunks.
+				if (reopenTerrainMountedNs == 0L) reopenTerrainMountedNs = now;
+				if (now - reopenTerrainMountedNs >= 650_000_000L) {
+					capturedReopenPreload = capture(client, "03_reopen_preload.png", null);
+				}
+			}
+			return;
+		}
+		if (!sawPromotedSession || client.level == null || client.player == null || WorldPreload.active()) return;
+		if (reopenEnteredNs == 0L) reopenEnteredNs = now;
+		if (!capturedReopenEntered) capturedReopenEntered = capture(client, "04_reopen_entered.png", null);
+		if (!requestedReopenSettled && now - reopenEnteredNs >= SECOND_NS) {
+			requestedReopenSettled = capture(client, "05_reopen_settled.png", reopenSettledComplete);
+		}
+	}
+
+	private static boolean capture(final Minecraft client, final String name, final AtomicBoolean complete) {
+		try {
+			var target = ScreenshotTarget.get(client);
+			if (target == null || target.width <= 0 || target.height <= 0 || target.getColorTexture() == null) return false;
+			if (name.contains("_reopen_")) {
+				boolean bound = PlaceholderWorld.bind();
+				try {
+					logLighting(client, name);
+				} finally {
+					if (bound) PlaceholderWorld.unbind();
+				}
+			}
+			Path path = Path.of(SCREENSHOTS_DIR).resolve(name);
+			Screenshot.takeScreenshot(target, image -> {
+				try (image) {
+					Files.createDirectories(path.getParent());
+					image.writeToFile(path);
+					NoLoadingScreen.LOGGER.info("[world-gpu] screenshot saved: {}", path);
+				} catch (Exception failure) {
+					NoLoadingScreen.LOGGER.warn("[world-gpu] screenshot write failed for {}: {}", path, failure.toString());
+				} finally {
+					if (complete != null) complete.set(true);
+				}
+			});
+			return true;
+		} catch (RuntimeException failure) {
+			NoLoadingScreen.LOGGER.warn("[world-gpu] screenshot capture failed for {}: {}", name, failure.toString());
+			return false;
+		}
+	}
+
+	private static void logLighting(final Minecraft client, final String stage) {
+		if (SCREENSHOTS_DIR.isBlank() || client.level == null || client.player == null) return;
+		BlockPos pos = client.player.blockPosition();
+		int sky = client.level.getBrightness(LightLayer.SKY, pos);
+		int block = client.level.getBrightness(LightLayer.BLOCK, pos);
+		long gameTime = client.level.getGameTime();
+		String overworldClock = invokeValue(client.level, "getOverworldClockTime");
+		String skyFactor = "unavailable";
+		try {
+			Object renderer = client.gameRenderer;
+			Method cameraMethod = findMethod(renderer.getClass(), "mainCamera", "getMainCamera");
+			Object camera = cameraMethod.invoke(renderer);
+			Object probe = camera.getClass().getMethod("attributeProbe").invoke(camera);
+			Class<?> attributes = Class.forName("net.minecraft.world.attribute.EnvironmentAttributes");
+			Field skyLightFactor = attributes.getField("SKY_LIGHT_FACTOR");
+			Method getValue = findMethod(probe.getClass(), "getValue");
+			skyFactor = String.valueOf(getValue.invoke(probe, skyLightFactor.get(null), Float.valueOf(1.0F)));
+		} catch (ReflectiveOperationException ignored) {
+		}
+		String extracted = "unavailable";
+		try {
+			Object renderer = client.gameRenderer;
+			Object gameState = renderer.getClass().getMethod("gameRenderState").invoke(renderer);
+			Object lightmap = gameState.getClass().getField("lightmapRenderState").get(gameState);
+			Class<?> state = lightmap.getClass();
+			extracted = state.getField("needsUpdate").get(lightmap) + "/"
+				+ state.getField("skyFactor").get(lightmap) + "/" + state.getField("skyLightColor").get(lightmap);
+		} catch (ReflectiveOperationException ignored) {
+		}
+		NoLoadingScreen.LOGGER.info(
+			"[world-gpu] lighting stage={} pos={} skyLight={} blockLight={} skyFactor={} skyDarken={} gameTime={} overworldClock={} extracted(update/factor/color)={}",
+			stage, pos, sky, block, skyFactor, client.level.getSkyDarken(), gameTime, overworldClock, extracted
+		);
+	}
+
+	private static Method findMethod(final Class<?> type, final String... names) throws NoSuchMethodException {
+		for (String name : names) {
+			for (Method method : type.getMethods()) {
+				if (method.getName().equals(name)) return method;
+			}
+		}
+		throw new NoSuchMethodException(String.join("/", names));
+	}
+
+	private static String invokeValue(final Object target, final String name) {
+		try {
+			return String.valueOf(target.getClass().getMethod(name).invoke(target));
+		} catch (ReflectiveOperationException ignored) {
+			return "unavailable";
 		}
 	}
 

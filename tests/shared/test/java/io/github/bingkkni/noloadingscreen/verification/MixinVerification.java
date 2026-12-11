@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.verification;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.bingkkni.noloadingscreen.compat.CompatibilityMixinPlugin;
 import io.github.bingkkni.noloadingscreen.compat.EntityCullingCompatibility;
@@ -53,6 +54,14 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 	public void onPreLaunch() {
 		try {
 			if (Boolean.getBoolean("nls.verify.coldStartGpu")) return;
+			if (Boolean.getBoolean("nls.verify.replayCompatibility")) {
+				SharedConstants.tryDetectVersion();
+				Bootstrap.bootStrap();
+				ReplayCompatibilityVerification.run();
+				System.out.println("Replay compatibility verification passed.");
+				System.exit(0);
+				return;
+			}
 			if (Boolean.getBoolean("nls.verify.inputCompatibility")) {
 				InputCompatibilityVerification.run();
 				if (Boolean.getBoolean("nls.verify.loadingCompatibility")) LoadingCompatibilityVerification.run();
@@ -153,6 +162,14 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 			}
 			System.out.println("Verified Mixin target: " + entry.getKey());
 		}
+		Method keybindHook = Arrays.stream(Minecraft.class.getDeclaredMethods())
+			.filter(m -> m.getName().contains("nls$handlePlaceholderKeybinds")).findFirst().orElseThrow();
+		check(Arrays.asList(keybindHook.getParameterTypes()).contains(Operation.class),
+			"handleKeybinds must be wrapped at its tick() call site so HEAD injectors never see a null player");
+		Method stripScreenHook = Arrays.stream(Gui.class.getDeclaredMethods())
+			.filter(m -> m.getName().contains("nls$stripMountedScreen")).findFirst().orElseThrow();
+		check(Arrays.asList(stripScreenHook.getParameterTypes()).contains(Operation.class),
+			"Gui mounted-screen stripping must use WrapOperation to preserve Screen render targets");
 	}
 
 	private static void verifyConnectionOwnership() throws ReflectiveOperationException {
@@ -315,8 +332,39 @@ public final class MixinVerification implements PreLaunchEntrypoint {
 		check(Math.abs(player.xBob - 30) < .001 && Math.abs(player.yBob - 120) < .001, "Turning does not leave hands permanently tilted");
 		set(PlaceholderWorld.class, null, "installed", false);
 		set(PlaceholderWorld.class, null, "level", null);
+		verifyKeybindCallSiteGuard(minecraft, player);
 		check(!NoLoadingScreen.isLoading(), "Idle gameplay permits chat again");
 		System.out.println("Verified actual input/chat guards, transfer key retention, sky probe refresh and vanilla arm smoothing.");
+	}
+
+	private static void verifyKeybindCallSiteGuard(final Minecraft minecraft, final LocalPlayer livePlayer)
+		throws ReflectiveOperationException {
+		Method hook = Arrays.stream(Minecraft.class.getDeclaredMethods())
+			.filter(m -> m.getName().contains("nls$handlePlaceholderKeybinds")).findFirst().orElseThrow();
+		hook.setAccessible(true);
+		int[] vanillaCalls = {0};
+		Operation<Void> vanilla = args -> {
+			vanillaCalls[0]++;
+			return null;
+		};
+		LocalPlayer previousPlayer = minecraft.player;
+		try {
+			minecraft.player = null;
+			set(PlaceholderWorld.class, null, "installed", true);
+			hook.invoke(minecraft, minecraft, vanilla);
+			check(vanillaCalls[0] == 0, "Placeholder tick must not enter handleKeybinds()");
+
+			set(PlaceholderWorld.class, null, "installed", false);
+			hook.invoke(minecraft, minecraft, vanilla);
+			check(vanillaCalls[0] == 0, "Null player must not enter handleKeybinds()");
+
+			minecraft.player = livePlayer;
+			hook.invoke(minecraft, minecraft, vanilla);
+			check(vanillaCalls[0] == 1, "Live player must still reach vanilla handleKeybinds()");
+		} finally {
+			set(PlaceholderWorld.class, null, "installed", false);
+			minecraft.player = previousPlayer;
+		}
 	}
 
 	private static void verifyTransferHudContinuity() throws ReflectiveOperationException {

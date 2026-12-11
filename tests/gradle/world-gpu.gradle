@@ -8,10 +8,20 @@ if (!release.isFile()) throw new GradleException("Missing world verification rel
 def game = project.findProperty('minecraftVersion') ?: project.minecraft_version
 def minimumJava = game.startsWith('1.21.') ? 21 : 25
 def fixtureRoot = new File(repositoryRoot, 'tests/shared/worldSmoke')
+def handsMixin = new File(fixtureRoot, 'java/io/github/bingkkni/noloadingscreen/smoke/mixin/FeedbackHandsMixin.java')
+def screenshotTarget = new File(fixtureRoot, 'java/io/github/bingkkni/noloadingscreen/smoke/platform/ScreenshotTarget.java')
 def fixtureId = loaderName == 'Forge' ? 'nls_verification' : 'nls_world_smoke'
 sourceSets {
     worldAcceptance {
         java.setSrcDirs([new File(fixtureRoot, 'java')])
+        if (game == '26.3') {
+            java.exclude { it.file == handsMixin }
+            java.srcDir new File(repositoryRoot, 'tests/platforms/minecraft-26.3/worldSmoke/java')
+        }
+        if ((game =~ /^26\.[2-9]\d*(?:\.|$)/).find()) {
+            java.exclude { it.file == screenshotTarget }
+            java.srcDir new File(repositoryRoot, 'tests/platforms/minecraft-26.2/worldSmoke/java')
+        }
         resources.setSrcDirs([new File(fixtureRoot, 'resources')])
         compileClasspath = sourceSets.main.compileClasspath + files(release)
         runtimeClasspath = output + configurations.runtimeClasspath + files(release)
@@ -112,7 +122,7 @@ def runner = tasks.register('verifyWorldGpu', JavaExec) {
         if (loaderName == 'NeoForge') environment 'MOD_CLASSES', (['noloadingscreen%%' + release.absolutePath] + sourceSets.worldAcceptance.output.files.collect { fixtureId + '%%' + it.absolutePath }).join(File.pathSeparator)
         if (loaderName == 'Forge') project.sync { from release, fixtureJar.get().archiveFile; into new File(workingDir, 'mods') }
         def extra = providers.gradleProperty('worldJvmArgs').orNull
-        if (extra != null) jvmArgs extra.trim().split(/\s+/).toList()
+        if (extra != null) jvmArgs org.apache.tools.ant.types.Commandline.translateCommandline(extra).toList()
         args '--version', game, '--gameDir', workingDir.absolutePath, '--assetsDir', file(assets).absolutePath,
             '--assetIndex', index, '--accessToken', '0', '--username', 'NlsWorldSmoke', '--width', '854', '--height', '480'
         new File(workingDir, 'logs/latest.log').delete()
