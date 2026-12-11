@@ -108,6 +108,7 @@ public final class WorldImmersiveGpuSmoke {
 					NoLoadingScreenConfig.get().enabled = true;
 					NoLoadingScreenConfig.get().loadWorld = true;
 					NoLoadingScreenConfig.get().saveWorld = true;
+					NoLoadingScreenConfig.get().loadingOverlay = true;
 					NoLoadingScreenConfig.get().preloadMode = false;
 					stage = Stage.CREATE;
 					CreateWorldScreen.openFresh(client, client.screen);
@@ -140,6 +141,7 @@ public final class WorldImmersiveGpuSmoke {
 						ServerPlayer player = server.getPlayerList().getPlayer(id);
 						ServerLevel serverLevel = player.serverLevel();
 						BlockPos base = player.blockPosition();
+						NativeFeedbackSmoke.prepareMovementFloor(serverLevel, base);
 						serverLevel.setBlockAndUpdate(base.east(2).below(), Blocks.STONE.defaultBlockState());
 						serverLevel.setBlockAndUpdate(base.east(3).below(), Blocks.GRASS_BLOCK.defaultBlockState());
 						serverLevel.setBlockAndUpdate(base.east(4).below(), Blocks.GRASS_BLOCK.defaultBlockState());
@@ -276,6 +278,9 @@ public final class WorldImmersiveGpuSmoke {
 
 	private static void finish(final Minecraft client) {
 		LoadingPauseSmoke.verifyComplete();
+		NativeFeedbackSmoke.verify();
+		if (NativeFeedbackSmoke.reloads != 0) throw new AssertionError("Promoted world rebuilt all terrain");
+		if (NativeFeedbackSmoke.arms == 0) throw new AssertionError("Bare first-person arm was not rendered during saving");
 		// Discard marker notifications before the fixture's final teardown.
 		client.getToasts().clear();
 		stage = Stage.DONE;

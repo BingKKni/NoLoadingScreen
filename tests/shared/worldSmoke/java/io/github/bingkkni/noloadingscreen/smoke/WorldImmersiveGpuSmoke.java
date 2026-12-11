@@ -117,6 +117,7 @@ public final class WorldImmersiveGpuSmoke {
 					NoLoadingScreenConfig.get().enabled = true;
 					NoLoadingScreenConfig.get().loadWorld = true;
 					NoLoadingScreenConfig.get().saveWorld = true;
+					NoLoadingScreenConfig.get().loadingOverlay = true;
 					NoLoadingScreenConfig.get().preloadMode = false;
 					stage = Stage.CREATE;
 					CreateWorldScreen.openFresh(client, () -> {
@@ -148,6 +149,7 @@ public final class WorldImmersiveGpuSmoke {
 						var player = server.getPlayerList().getPlayer(id);
 						ServerLevel serverLevel = (ServerLevel) player.level();
 						BlockPos base = player.blockPosition();
+						NativeFeedbackSmoke.prepareMovementFloor(serverLevel, base);
 						serverLevel.setBlockAndUpdate(base.east(2).below(), Blocks.STONE.defaultBlockState());
 						serverLevel.setBlockAndUpdate(base.east(3).below(), Blocks.GRASS_BLOCK.defaultBlockState());
 						serverLevel.setBlockAndUpdate(base.east(4).below(), Blocks.GRASS_BLOCK.defaultBlockState());
@@ -299,6 +301,7 @@ public final class WorldImmersiveGpuSmoke {
 
 	private static void finish(final Minecraft client) {
 		LoadingPauseSmoke.verifyComplete();
+		NativeFeedbackSmoke.verify();
 		stage = Stage.DONE;
 		releaseMovementKeys(client);
 		NoLoadingScreenConfig.get().preloadMode = false;

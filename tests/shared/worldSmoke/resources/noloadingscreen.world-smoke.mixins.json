@@ -6,6 +6,12 @@
   "client": [
     "WorldSmokeFrameMixin",
     "LoadingPauseSmokeMixin",
+    "FeedbackHandsMixin",
+    "FeedbackSoundMixin",
+    "FeedbackOverlayMixin",
+    "FeedbackSaveMixin",
+    "FeedbackSyncDelayMixin",
+    "FeedbackTeleportMixin",
     "WorldSaveMixin",
     "WorldStagesMixin",
     "WorldConnectionTraceMixin"

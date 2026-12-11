@@ -6,6 +6,14 @@
 	"client": [
 		"WorldSmokeFrameMixin",
     "LoadingPauseSmokeMixin",
+    "FeedbackHandsMixin",
+    "FeedbackSoundMixin",
+    "FeedbackArmMixin",
+    "FeedbackViewAreaMixin",
+    "FeedbackOverlayMixin",
+    "FeedbackSaveMixin",
+    "FeedbackSyncDelayMixin",
+    "FeedbackTeleportMixin",
 		"PlaceholderHandsSmokeMixin"
 	],
 	"injectors": {

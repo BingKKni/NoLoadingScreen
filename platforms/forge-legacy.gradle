@@ -176,6 +176,8 @@ configurations {
 tasks.named('compileGpuSmokeJava', JavaCompile) {
     source selectFiles(gpuSmokeRoots)
     source file('../../tests/shared/worldSmoke/java/io/github/bingkkni/noloadingscreen/smoke/LoadingPauseSmoke.java')
+    source file('../../tests/shared/worldSmoke/java/io/github/bingkkni/noloadingscreen/smoke/NativeFeedbackSmoke.java')
+    source fileTree('../../tests/shared/worldSmoke/java') { include '**/Feedback*Mixin.java' }
     source file('../../tests/shared/worldSmoke/java/io/github/bingkkni/noloadingscreen/smoke/mixin/LoadingPauseSmokeMixin.java')
 }
 

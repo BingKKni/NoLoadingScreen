@@ -5,7 +5,15 @@
 	"compatibilityLevel": "JAVA_17",
 	"client": [
 		"WorldSmokeFrameMixin",
-		"LoadingPauseSmokeMixin"
+		"LoadingPauseSmokeMixin",
+    "FeedbackHandsMixin",
+    "FeedbackSoundMixin",
+    "FeedbackArmMixin",
+    "FeedbackViewAreaMixin",
+    "FeedbackOverlayMixin",
+        "FeedbackSaveMixin",
+    "FeedbackSyncDelayMixin",
+    "FeedbackTeleportMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

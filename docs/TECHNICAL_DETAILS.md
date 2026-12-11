@@ -93,6 +93,12 @@ For 1.18.2–1.20.1, synthetic scenes center chunk storage before mounting and r
 
 The loading pause menu follows the full accelerated loading state, not only placeholder lifetime. Escape and direct vanilla pause-screen requests remain guarded through promotion; the normal pause menu returns after readiness. Singleplayer loading menus expose only Resume, so the vanilla save-and-quit path cannot interrupt an unfinished load.
 
+Retained-scene mining uses native controller calls behind an offline connection, with API-specific reach and hit-context adapters. Action-scoped effects capture debris into the independently ticked/rendered local particle groups and retain native sound dispatch. Forge 1.19.2–1.20.1 registers the loading HUD through the public overlay event; promotion keeps the effective view distance stable and permits live motion within the existing 64-block preload bound after the server claims its login snapshot.
+
+Manual diagnostics are opt-in with the JVM argument `-Dnls.debug=true`. `[nls-debug]` lines in `latest.log` record promotion radius/position decisions, overlay visibility, and one save summary containing render, hand/arm, input, mining, sound, and particle counters. These hooks only observe native paths; they do not override third-party visibility decisions. Remove the argument after collecting a complete load/save cycle.
+
+Current feedback handoff: all 18 targets compile, but the final diagnostic hooks await manual runtime verification. Prioritize Forge 1.20.1 (47.3.0) and Forge 26.1 (62.0.9); regress 26.1.1/26.1.2 afterward. The reported first-person hand disappearance remains unconfirmed. Persistent empty terrain after quitting an unfinished preload is explicitly deferred; the menu guard is not proof that its root cause is fixed. GPU probes remain opt-in and were stopped at the user's request.
+
 ### Scheduling and continuity
 
 `LoadingWork` applies frame-aware budgets to packet and client-task drains and retains vanilla synchronous waits. `TransferHud`/`TitleAnimation` preserve chat and title continuity; skin/cape adapters carry local appearance across handoff. Retained-world input and cleanup use scoped bindings and exception-safe teardown.
