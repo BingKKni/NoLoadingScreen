@@ -226,6 +226,29 @@ final class LoadingWorkVerification {
 		set(PlaceholderWorld.class, null, "installed", false);
 	}
 
+	static void verifyReplayPacketDrain() throws ReflectiveOperationException {
+		Minecraft previous = Minecraft.getInstance();
+		Minecraft minecraft = allocate(Minecraft.class);
+		set(Minecraft.class, null, "instance", minecraft);
+		set(Minecraft.class, minecraft, "gameThread", Thread.currentThread());
+		try (PacketProcessor processor = new PacketProcessor(Thread.currentThread())) {
+			set(Minecraft.class, minecraft, "packetProcessor", processor);
+			Listener listener = new Listener();
+			AtomicInteger handled = new AtomicInteger();
+			for (int i = 0; i < 4_096; i++) {
+				processor.scheduleIfPossible(listener, new WorkPacket(() -> {
+					handled.incrementAndGet();
+					expireDrain(LoadingWork.PACKETS);
+				}));
+			}
+			processor.processQueuedPackets();
+			check(handled.get() == 4_096, "Replay drains the complete packet queue in one call");
+		} finally {
+			set(Minecraft.class, null, "instance", previous);
+			LoadingWork.PACKETS.end();
+		}
+	}
+
 	private static void expireDrain(final LoadingWork.Drain drain) {
 		try {
 			set(LoadingWork.Drain.class, drain, "start", System.nanoTime() - 1_000_000_000L);

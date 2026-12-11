@@ -40,6 +40,9 @@ public final class CompatibilityMixinPlugin implements IMixinConfigPlugin {
 			|| mixinClassName.endsWith(".RetainedBlockEntityVisibilityMixin")) {
 			return enableForMod(EntityCullingCompatibility.MOD_ID, mixinClassName);
 		}
+		if (mixinClassName.endsWith(".ReplayConnectionAccessor")) {
+			return ReplayProbe.loadedReplayId() != null;
+		}
 		if (mixinClassName.endsWith(".RendererWorldHandoffMixin")) {
 			return enableForRenderer(mixinClassName);
 		}

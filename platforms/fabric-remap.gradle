@@ -11,6 +11,7 @@ if (!project.ext.has('sharedExcludes')) ext.sharedExcludes = []
 if (!project.ext.has('compatMixinClasses')) {
     ext.compatMixinClasses = [
         'RendererWorldHandoffMixin',
+        'ReplayConnectionAccessor',
         'RetainedEntityVisibilityMixin',
         'RetainedBlockEntityVisibilityMixin'
     ]

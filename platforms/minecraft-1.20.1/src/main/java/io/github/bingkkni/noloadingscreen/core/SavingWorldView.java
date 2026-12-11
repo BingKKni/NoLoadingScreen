@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
+import io.github.bingkkni.noloadingscreen.compat.ReplayCompatibility;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.GenericDirtMessageScreen;
@@ -19,6 +20,7 @@ public final class SavingWorldView {
 	}
 
 	public static void capture() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		Minecraft minecraft = Minecraft.getInstance();
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.beginSaving();
 		try {

@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
+import io.github.bingkkni.noloadingscreen.compat.ReplayCompatibility;
 import io.github.bingkkni.noloadingscreen.core.mixin.NetworkManagerAccessor;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.DefaultChannelPromise;
@@ -31,7 +32,7 @@ public final class PlaceholderConnection extends NetworkManager {
 
 	public void attach(final INetHandler listener) {
 		NetworkManagerAccessor accessor = (NetworkManagerAccessor) (Object) this;
-		accessor.nls$setChannel(null);
+		accessor.nls$setChannel(ReplayCompatibility.isReplayModLoaded() ? CLOSED.channel() : null);
 		accessor.nls$setPacketListener(listener);
 	}
 

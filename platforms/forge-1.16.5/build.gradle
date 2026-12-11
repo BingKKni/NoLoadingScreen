@@ -44,6 +44,8 @@ def sourceLayers = [
     fileTree('../../src/main/java') {
         include '**/core/NoLoadingScreenConfig.java',
             '**/core/AnvilRegionReader.java',
+            '**/core/NewWorldPreview.java',
+            '**/core/mixin/MinecraftServerMixin.java',
             '**/core/PreloadMotionState.java',
             '**/core/JoinPhase.java',
             '**/core/LoadingScenario.java',
@@ -55,7 +57,8 @@ def sourceLayers = [
             '**/core/PlaceholderMovement.java',
             '**/core/TitleAnimation.java',
             '**/core/RetainedLightQueue.java',
-            '**/compat/CompatibilityMixinPlugin.java'
+            '**/compat/CompatibilityMixinPlugin.java',
+            '**/compat/ReplayProbe.java'
     }
 ]
 

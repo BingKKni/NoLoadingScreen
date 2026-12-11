@@ -92,6 +92,7 @@ def generateNeoForgeMixins = tasks.register('generateNeoForgeMixins') {
 			compatibilityLevel: 'JAVA_21',
 			client: [
 				'RendererWorldHandoffMixin',
+				'ReplayConnectionAccessor',
 				'RetainedEntityVisibilityMixin',
 				'RetainedBlockEntityVisibilityMixin'
 			],

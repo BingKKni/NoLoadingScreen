@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
+import io.github.bingkkni.noloadingscreen.compat.ReplayCompatibility;
 import io.github.bingkkni.noloadingscreen.core.mixin.ConnectionAccessor;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.function.Consumer;
@@ -16,6 +17,9 @@ public final class PlaceholderConnection extends Connection {
 
 	public PlaceholderConnection() {
 		super(PacketFlow.CLIENTBOUND);
+		if (ReplayCompatibility.isReplayModLoaded()) {
+			((ConnectionAccessor) (Object) this).nls$setChannel(CLOSED);
+		}
 	}
 
 	private static EmbeddedChannel closedChannel() {
@@ -33,7 +37,7 @@ public final class PlaceholderConnection extends Connection {
 			this.handleDisconnection();
 		} finally {
 			accessor.nls$setPacketListener(null);
-			accessor.nls$setChannel(null);
+			accessor.nls$setChannel(ReplayCompatibility.isReplayModLoaded() ? CLOSED : null);
 		}
 	}
 

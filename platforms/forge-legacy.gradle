@@ -11,6 +11,7 @@ if (!project.ext.has('targetJavaVersion')) ext.targetJavaVersion = 17
 if (!project.ext.has('compatMixinClasses')) {
     ext.compatMixinClasses = [
         'RendererWorldHandoffMixin',
+        'ReplayConnectionAccessor',
         'RetainedEntityVisibilityMixin',
         'RetainedBlockEntityVisibilityMixin'
     ]

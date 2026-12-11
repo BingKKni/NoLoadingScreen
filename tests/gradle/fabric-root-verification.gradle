@@ -175,4 +175,24 @@ tasks.register('verifyColdStartGpu', JavaExec) {
 	}
 }
 
-check.dependsOn movementTest, verifyMixins
+['verifyReplayCompatibility': true, 'verifyReplayAbsent': false].each { taskName, modsPresent ->
+	tasks.register(taskName, JavaExec) {
+		group = 'verification'
+		description = 'Verify replay playback yields through transformed client code.'
+		dependsOn testClasses
+		classpath = sourceSets.test.runtimeClasspath
+		mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotClient'
+		systemProperty 'fabric.development', 'true'
+		systemProperty 'java.awt.headless', 'true'
+		systemProperty 'nls.verify.replayCompatibility', 'true'
+		systemProperty 'nls.verify.replayModsPresent', modsPresent.toString()
+		systemProperty 'fabric.classPathGroups', [sourceSets.main.output, sourceSets.test.output]
+			.collect { it.files.collect { file -> file.absolutePath }.join(File.pathSeparator) }
+			.join(File.pathSeparator + File.pathSeparator)
+		if (modsPresent) systemProperty 'fabric.addMods', file('tests/replayCompatibility').absolutePath
+		workingDir layout.buildDirectory.dir(taskName)
+		doFirst { workingDir.mkdirs() }
+	}
+}
+
+check.dependsOn movementTest, verifyMixins, verifyReplayCompatibility, verifyReplayAbsent

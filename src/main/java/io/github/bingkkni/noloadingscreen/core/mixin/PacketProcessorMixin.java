@@ -3,6 +3,7 @@ package io.github.bingkkni.noloadingscreen.core.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import io.github.bingkkni.noloadingscreen.compat.ReplayCompatibility;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import java.util.Queue;
 import net.minecraft.client.Minecraft;
@@ -18,7 +19,8 @@ public abstract class PacketProcessorMixin {
 	@WrapMethod(method = "processQueuedPackets")
 	private void nls$loadingPacketBudget(final Operation<Void> original) {
 		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft == null || minecraft.packetProcessor() != (Object) this || !minecraft.isSameThread() || this.nls$clientDrain) {
+		if (minecraft == null || minecraft.packetProcessor() != (Object) this || !minecraft.isSameThread()
+			|| this.nls$clientDrain || ReplayCompatibility.isReplayPlaybackActive()) {
 			original.call();
 			return;
 		}

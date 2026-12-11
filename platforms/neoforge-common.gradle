@@ -39,7 +39,8 @@ def sharedJava = fileTree('../../src/main/java') {
 	exclude '**/mixin/MinecraftMixin.java', '**/mixin/GuiMixin.java', '**/mixin/HudMixin.java'
 	exclude '**/mixin/LevelRendererMixin.java', '**/mixin/LevelExtractorMixin.java', '**/mixin/LevelRendererAccessor.java'
 	exclude '**/mixin/LevelLoadTrackerMixin.java', '**/mixin/GameRendererMixin.java', '**/mixin/GameRendererAccessor.java', '**/mixin/LivingEntityAccessor.java'
-	exclude '**/compat/ModMenuIntegration.java', '**/compat/mixin/*.java'
+	exclude '**/compat/ModMenuIntegration.java', '**/compat/mixin/RendererWorldHandoffMixin.java',
+		'**/compat/mixin/RetainedEntityVisibilityMixin.java', '**/compat/mixin/RetainedBlockEntityVisibilityMixin.java'
 }
 sourceSets.main.java.setSrcDirs(['../neoforge-common/src/main/java', 'src/main/java'])
 tasks.named('compileJava', JavaCompile) { source sharedJava }
