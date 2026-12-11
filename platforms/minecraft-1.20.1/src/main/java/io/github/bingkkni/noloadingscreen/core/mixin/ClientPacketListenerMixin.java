@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.github.bingkkni.noloadingscreen.core.JoinPhase;
 import io.github.bingkkni.noloadingscreen.core.ClientDiagnostics;
+import io.github.bingkkni.noloadingscreen.core.LoadingScenario;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderConnection;
@@ -152,6 +153,13 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 			minecraft.options.setServerRenderDistance(this.serverChunkRadius);
 		}
 		original.call(minecraft, incoming);
+		LocalPlayer player = minecraft.player;
+		if (NoLoadingScreen.scenario() == LoadingScenario.MULTIPLAYER_LOAD_NEW_WORLD
+			&& NoLoadingScreen.acceleratesLoading() && minecraft.level == incoming
+			&& player != null && LevelAccess.entityLevel(player) != incoming) {
+			// Let vanilla create a player for the incoming level.
+			minecraft.player = null;
+		}
 	}
 
 	@WrapOperation(
@@ -159,7 +167,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Options;setServerRenderDistance(I)V")
 	)
 	private void nls$keepPromotedRenderDistance(final Options options, final int radius, final Operation<Void> original) {
-		int effective = WorldPreload.isPromotingLevel(this.level) || WorldPreload.isPromotedSession()
+		int effective = WorldPreload.isPromotingLevel(this.level) || WorldPreload.keepsPromotedRenderDistance()
 			? Math.max(radius, WorldPreloadPlatform.renderDistance(Minecraft.getInstance())) : radius;
 		if (ClientDiagnostics.ENABLED) {
 			ClientDiagnostics.changed("view-distance", "requested=" + radius + " effective=" + effective
@@ -202,7 +210,9 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 
 	@Inject(method = "handleLogin", at = @At("RETURN"))
 	private void nls$loginWaitingForLevel(final ClientboundLoginPacket packet, final CallbackInfo ci) {
-		NoLoadingScreen.onWaitingForNewLevel();
+		LocalPlayer player = Minecraft.getInstance().player;
+		WorldPreload.applyPromotedClientState(player);
+		NoLoadingScreen.onWaitingForNewLevel(player, this.level);
 	}
 
 	@Inject(
@@ -222,21 +232,30 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 
 	@Inject(method = "handleRespawn", at = @At("RETURN"))
 	private void nls$respawnWaitingForLevel(final ClientboundRespawnPacket packet, final CallbackInfo ci) {
-		NoLoadingScreen.onWaitingForNewLevel();
+		NoLoadingScreen.onWaitingForNewLevel(Minecraft.getInstance().player, this.level);
 	}
 
 	@WrapMethod(method = "handleMovePlayer")
 	private void nls$followServerPosition(
 		final ClientboundPlayerPositionPacket packet, final Operation<Void> original
 	) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if (minecraft == null || !minecraft.isSameThread()) {
+			original.call(packet);
+			return;
+		}
+		LocalPlayer player = minecraft.player;
+		ClientLevel level = this.level;
 		WorldPreload.preserveAcrossInitialTeleport(
-			Minecraft.getInstance().player,
+			player,
 			packet.getX(),
 			packet.getY(),
 			packet.getZ(),
 			() -> original.call(packet)
 		);
-		NoLoadingScreen.onPlayerPositionReceived();
+		if (player != null && player.connection == (Object) this && this.level == level) {
+			NoLoadingScreen.onPlayerPositionReceived(player, level);
+		}
 	}
 
 	@Inject(method = "handleUpdateAttributes", at = @At("RETURN"))
@@ -252,6 +271,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 	) {
 		if (!WorldPreload.isInjectingPacket()) {
 			WorldPreload.onAuthoritativeChunk(packet.getX(), packet.getZ());
+			NoLoadingScreen.onChunkReceived(this.level);
 		}
 	}
 

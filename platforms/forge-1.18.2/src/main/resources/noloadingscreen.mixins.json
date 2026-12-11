@@ -9,6 +9,7 @@
 		"LevelAccessor",
 		"MinecraftServerMixin",
 		"PlayerListMixin",
+		"ServerGamePacketListenerImplMixin",
 		"ClientPacketListenerAccessor",
 		"ClientPacketListenerMixin",
 		"CommandSuggestionsMixin",

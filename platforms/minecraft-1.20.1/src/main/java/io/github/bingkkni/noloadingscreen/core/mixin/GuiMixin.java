@@ -3,12 +3,14 @@ package io.github.bingkkni.noloadingscreen.core.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.ScreenTransitions;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingCreativeInventoryScreen;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingInventoryScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -55,7 +57,12 @@ public abstract class GuiMixin {
 
 	@WrapMethod(method = "setScreen")
 	private void nls$returnToPlaceholder(final Screen screen, final Operation<Void> original) {
+		Minecraft client = (Minecraft) (Object) this;
+		Screen previous = client.screen;
 		ScreenTransitions.setScreen(screen, original);
+		if (client.screen instanceof ReceivingLevelScreen receiving && (receiving != previous || receiving == screen)) {
+			NoLoadingScreen.onReceivingScreenMounted(receiving);
+		}
 	}
 
 	@ModifyVariable(method = "setScreen", at = @At("HEAD"), argsOnly = true)

@@ -15,6 +15,7 @@ import io.github.bingkkni.noloadingscreen.core.platform.LevelAccess;
 import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
@@ -135,6 +136,16 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		original.call(minecraft, incoming);
 	}
 
+	@WrapOperation(
+		method = {"handleLogin", "handleSetChunkCacheRadius"},
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Options;setServerRenderDistance(I)V")
+	)
+	private void nls$keepPromotedRenderDistance(final Options options, final int radius, final Operation<Void> original) {
+		int effective = WorldPreload.isPromotingLevel(this.level) || WorldPreload.keepsPromotedRenderDistance()
+			? Math.max(radius, WorldPreloadPlatform.renderDistance(Minecraft.getInstance())) : radius;
+		original.call(options, Integer.valueOf(effective));
+	}
+
 	@WrapMethod(method = "handleLogin")
 	private void nls$measureLogin(final ClientboundLoginPacket packet, final Operation<Void> original) {
 		Minecraft minecraft = Minecraft.getInstance();
@@ -168,6 +179,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 
 	@Inject(method = "handleLogin", at = @At("RETURN"))
 	private void nls$loginWaitingForLevel(final ClientboundLoginPacket packet, final CallbackInfo ci) {
+		WorldPreload.applyPromotedClientState(Minecraft.getInstance().player);
 		NoLoadingScreen.onWaitingForNewLevel();
 	}
 
@@ -195,8 +207,13 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 	private void nls$followServerPosition(
 		final ClientboundPlayerPositionPacket packet, final Operation<Void> original
 	) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if (minecraft == null || !minecraft.isSameThread()) {
+			original.call(packet);
+			return;
+		}
 		WorldPreload.preserveAcrossInitialTeleport(
-			Minecraft.getInstance().player,
+			minecraft.player,
 			packet.getX(),
 			packet.getY(),
 			packet.getZ(),

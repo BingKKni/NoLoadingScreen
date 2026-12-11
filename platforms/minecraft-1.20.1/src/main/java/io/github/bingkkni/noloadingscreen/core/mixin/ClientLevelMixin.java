@@ -45,6 +45,18 @@ public abstract class ClientLevelMixin implements RetainedLightQueue, Promotable
 	private boolean nls$retiredLightQueue;
 
 	@Override
+	public void nls$flushLightQueue() {
+		if (this.nls$retiredLightQueue) {
+			this.lightUpdateQueue.clear();
+			return;
+		}
+		Runnable task;
+		while ((task = this.lightUpdateQueue.poll()) != null) {
+			task.run();
+		}
+	}
+
+	@Override
 	public void nls$retireLightQueue() {
 		this.nls$retiredLightQueue = true;
 		this.lightUpdateQueue.clear();

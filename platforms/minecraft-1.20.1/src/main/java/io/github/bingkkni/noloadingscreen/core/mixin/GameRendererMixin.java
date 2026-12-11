@@ -49,6 +49,11 @@ public abstract class GameRendererMixin {
 		return PlaceholderWorld.localPartialTick(partialTick);
 	}
 
+	@ModifyVariable(method = {"bobView", "bobHurt"}, at = @At("HEAD"), argsOnly = true, ordinal = 0)
+	private float nls$interpolatePlaceholderCameraBob(final float partialTick) {
+		return PlaceholderWorld.localPartialTick(partialTick);
+	}
+
 	@ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
 	private float nls$preparePlaceholderCamera(final float partialTick) {
 		NoLoadingScreen.beforePlayerRender();

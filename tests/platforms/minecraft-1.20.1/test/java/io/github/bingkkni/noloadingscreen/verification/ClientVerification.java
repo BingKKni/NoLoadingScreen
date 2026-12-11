@@ -40,6 +40,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
+import net.minecraft.client.gui.screens.ReceivingLevelScreen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.resources.DefaultPlayerSkin;
@@ -91,6 +95,7 @@ public final class ClientVerification {
 		verifyConfigAndMigration();
 		verifyConfigurationLifecycle();
 		verifyPlaceholderMouseBinding();
+		verifyRemoteReadiness();
 		verifyLanguageResources();
 		verifyPlaceholderRegistries();
 		verifySettingsCommandAndTitleAnimation();
@@ -109,8 +114,8 @@ public final class ClientVerification {
 	}
 
 	private static void verifyPlaceholderMouseBinding() throws Exception {
-		var client = (net.minecraft.client.Minecraft) unsafe().allocateInstance(net.minecraft.client.Minecraft.class);
-		var mouse = unsafe().allocateInstance(net.minecraft.client.MouseHandler.class);
+		var client = (Minecraft) unsafe().allocateInstance(Minecraft.class);
+		var mouse = (MouseHandler) unsafe().allocateInstance(MouseHandler.class);
 		var level = (ClientLevel) unsafe().allocateInstance(ClientLevel.class);
 		var player = (net.minecraft.client.player.LocalPlayer) unsafe().allocateInstance(net.minecraft.client.player.LocalPlayer.class);
 		var mode = (net.minecraft.client.multiplayer.MultiPlayerGameMode) unsafe().allocateInstance(net.minecraft.client.multiplayer.MultiPlayerGameMode.class);
@@ -158,6 +163,18 @@ public final class ClientVerification {
 				client.level = null;
 			}
 			check(wrappers > 0, "Transformed mouse binding wrapper is present");
+			setField(MouseHandler.class, mouse, "minecraft", client);
+			setField(MouseHandler.class, mouse, "mouseGrabbed", true);
+			setField(Minecraft.class, client, "windowActive", true);
+			setField(MouseHandler.class, mouse, "accumulatedDX", 12.0);
+			setField(MouseHandler.class, mouse, "accumulatedDY", -8.0);
+			setField(PlaceholderWorld.class, null, "installed", false);
+			mouse.turnPlayer();
+			for (String axis : List.of("accumulatedDX", "accumulatedDY")) {
+				Field delta = MouseHandler.class.getDeclaredField(axis);
+				delta.setAccessible(true);
+				check(delta.getDouble(mouse) == 0.0, "Playerless turn discards " + axis);
+			}
 		} finally {
 			setField(PlaceholderWorld.class, null, "installed", false);
 			setField(PlaceholderWorld.class, null, "level", null);
@@ -201,6 +218,7 @@ public final class ClientVerification {
 					check(bytes != null, "Missing compiled Mixin class " + path);
 					new ClassReader(bytes).accept(node, ClassReader.SKIP_CODE);
 				}
+				if (name.equals("MouseHandlerMixin")) verifyCursorSelector(node);
 				boolean found = false;
 				List<AnnotationNode> annotations = node.invisibleAnnotations == null
 					? Collections.emptyList()
@@ -289,6 +307,110 @@ public final class ClientVerification {
 			NoLoadingScreen.onDisconnected();
 			instance.set(null, previousClient);
 			configField.set(null, previousConfig);
+		}
+	}
+
+	private static void verifyCursorSelector(final ClassNode node) {
+		Set<String> selectors = new LinkedHashSet<>();
+		for (var method : node.methods) {
+			if (!method.name.equals("nls$bindPlaceholderMouse")) continue;
+			for (var annotations : List.of(
+				method.visibleAnnotations == null ? List.<AnnotationNode>of() : method.visibleAnnotations,
+				method.invisibleAnnotations == null ? List.<AnnotationNode>of() : method.invisibleAnnotations)) {
+				for (AnnotationNode annotation : annotations) {
+					if (!annotation.desc.equals("Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;")) continue;
+					int index = annotation.values.indexOf("method");
+					if (index >= 0) {
+						for (Object selector : (List<?>) annotation.values.get(index + 1)) selectors.add((String) selector);
+					}
+				}
+			}
+		}
+		check(selectors.contains("onMove(JDD)V") && selectors.contains("onScroll(JDD)V"),
+			"Cursor and scroll selectors both use the placeholder binding");
+	}
+
+	private static void verifyRemoteReadiness() throws Exception {
+		Minecraft client = (Minecraft) unsafe().allocateInstance(Minecraft.class);
+		Field instance = Minecraft.class.getDeclaredField("instance");
+		instance.setAccessible(true);
+		Object previousClient = instance.get(null);
+		Field config = NoLoadingScreenConfig.class.getDeclaredField("instance");
+		config.setAccessible(true);
+		Object previousConfig = config.get(null);
+		instance.set(null, client);
+		config.set(null, new NoLoadingScreenConfig());
+		try {
+			ClientLevel level = (ClientLevel) unsafe().allocateInstance(ClientLevel.class);
+			ReadyChunks chunks = (ReadyChunks) unsafe().allocateInstance(ReadyChunks.class);
+			setField(ClientLevel.class, level, "chunkSource", chunks);
+			LocalPlayer first = readinessPlayer(level);
+			NoLoadingScreen.onRespawnStarting(false);
+			client.level = level;
+			client.player = first;
+			RecordingReceivingScreen early = new RecordingReceivingScreen();
+			client.screen = early;
+			NoLoadingScreen.onWaitingForNewLevel(first, level);
+			NoLoadingScreen.onPlayerPositionReceived(first, level);
+			check(client.screen == early && early.closes == 0, "Position alone keeps terrain screen mounted");
+			chunks.ready = true;
+			NoLoadingScreen.onChunkReceived(level);
+			check(client.screen == null && early.closes == 1, "Ready terrain uses the mounted screen's close path");
+
+			LocalPlayer second = readinessPlayer(level);
+			NoLoadingScreen.onRespawnStarting(false);
+			client.player = second;
+			NoLoadingScreen.onWaitingForNewLevel(second, level);
+			NoLoadingScreen.onPlayerPositionReceived(first, level);
+			NoLoadingScreen.onPlayerPositionReceived(second, (ClientLevel) unsafe().allocateInstance(ClientLevel.class));
+			check(!NoLoadingScreen.canReleaseTerrain(), "A retained chunk cannot reuse the old player or level's position");
+			NoLoadingScreen.onPlayerPositionReceived(second, level);
+			check(!NoLoadingScreenConfig.transitionActive() && !NoLoadingScreen.beforePlayerTick(second),
+				"A same-level replacement accepts its own position and resumes normal ticks");
+			RecordingReceivingScreen late = new RecordingReceivingScreen();
+			Method mount = java.util.Arrays.stream(Minecraft.class.getDeclaredMethods())
+				.filter(method -> method.getName().contains("nls$returnToPlaceholder"))
+				.findFirst().orElseThrow();
+			mount.setAccessible(true);
+			mount.invoke(client, late, (Operation<Void>) args -> {
+				client.screen = (ReceivingLevelScreen) args[0];
+				return null;
+			});
+			NoLoadingScreen.tickPlaceholder();
+			check(client.screen == null && late.closes == 1, "A late terrain screen closes once after readiness");
+
+			NoLoadingScreen.onRespawnStarting(false);
+			LocalPlayer third = readinessPlayer(level);
+			client.player = third;
+			client.screen = late;
+			NoLoadingScreen.onWaitingForNewLevel(third, level);
+			RecordingReceivingScreen unrelated = new RecordingReceivingScreen();
+			client.screen = unrelated;
+			NoLoadingScreen.onPlayerPositionReceived(third, level);
+			check(client.screen == unrelated && unrelated.closes == 0 && late.closes == 1,
+				"Readiness cannot close a screen other than the tracked instance");
+		} finally {
+			NoLoadingScreen.onDisconnected();
+			instance.set(null, previousClient);
+			config.set(null, previousConfig);
+		}
+	}
+
+	private static LocalPlayer readinessPlayer(final ClientLevel level) throws Exception {
+		LocalPlayer player = (LocalPlayer) unsafe().allocateInstance(LocalPlayer.class);
+		setField(net.minecraft.world.entity.Entity.class, player, "level", level);
+		setField(net.minecraft.world.entity.Entity.class, player, "position", Vec3.ZERO);
+		setField(net.minecraft.world.entity.Entity.class, player, "chunkPosition", new net.minecraft.world.level.ChunkPos(0, 0));
+		return player;
+	}
+
+	private static final class RecordingReceivingScreen extends ReceivingLevelScreen {
+		int closes;
+
+		@Override
+		public void onClose() {
+			this.closes++;
+			Minecraft.getInstance().screen = null;
 		}
 	}
 

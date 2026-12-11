@@ -7,6 +7,7 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderControls;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderMovement;
 import io.github.bingkkni.noloadingscreen.core.PreloadMotionState;
+import io.github.bingkkni.noloadingscreen.core.RetainedLightQueue;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.mixin.LocalPlayerAccessor;
 import io.netty.buffer.ByteBuf;
@@ -214,6 +215,22 @@ public final class WorldPreloadPlatform {
 		return server instanceof IntegratedServer integrated && integrated.isSingleplayerOwner(player.getGameProfile());
 	}
 
+	public static boolean isSingleplayerOwner(final ServerPlayer player) {
+		return isSingleplayerOwner(player.getLevel().getServer(), player);
+	}
+
+	public static String dimensionId(final ServerPlayer player) {
+		return dimensionId(player.getLevel());
+	}
+
+	public static void applyCreationSpawnAnchor(
+		final ServerPlayer player, final double x, final double y, final double z
+	) {
+		if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+		player.absMoveTo(x, y, z, player.getYRot(), player.getXRot());
+		player.resetFallDistance();
+	}
+
 	public static @Nullable SpawnTarget readSpawnTarget(
 		final LevelStorageSource.@Nullable LevelStorageAccess access,
 		final @Nullable Dynamic<?> providedLevelDataTag,
@@ -390,7 +407,8 @@ public final class WorldPreloadPlatform {
 	public static void seedConnectionClock(
 		final ClientPacketListener listener,
 		final RegistryAccess registries,
-		final @Nullable WorldEnvironment env
+		final @Nullable WorldEnvironment env,
+		final long gameTime
 	) {
 		// 1.18.2 updates day time via ClientLevelData rather than connection clocks.
 	}
@@ -457,6 +475,9 @@ public final class WorldPreloadPlatform {
 		}
 		String statusName = chunkTag.getString("Status");
 		if (statusName.isEmpty() || !ChunkStatus.byName(statusName).isOrAfter(ChunkStatus.FULL)) {
+			return null;
+		}
+		if (!chunkTag.getBoolean("isLightOn")) {
 			return null;
 		}
 
@@ -646,7 +667,7 @@ public final class WorldPreloadPlatform {
 					if (skyLayer != null && !skyLayer.isEmpty()) {
 						skyYMask.set(i);
 						skyUpdates.add(skyLayer.getData());
-					} else if (skyLayer != null || i < highestSkyIndex) {
+					} else if (skyLayer != null) {
 						emptySkyYMask.set(i);
 					}
 				}
@@ -693,9 +714,7 @@ public final class WorldPreloadPlatform {
 	}
 
 	public static void flushLightUpdates(final ClientLevel level) {
-		for (int pass = 0; pass < 16; pass++) {
-			level.pollLightUpdates();
-		}
+		((RetainedLightQueue) level).nls$flushLightQueue();
 		level.getChunkSource().getLightEngine().runUpdates(Integer.MAX_VALUE, true, true);
 	}
 
@@ -851,6 +870,41 @@ public final class WorldPreloadPlatform {
 		if (player.input != null) {
 			player.input.tick(player.isMovingSlowly());
 		}
+	}
+
+	public static void applyClientLook(
+		final LocalPlayer player,
+		final float yRot,
+		final float xRot,
+		final float xBob,
+		final float yBob,
+		final float xBobO,
+		final float yBobO
+	) {
+		if (!Float.isFinite(yRot) || !Float.isFinite(xRot)) return;
+		player.setYRot(yRot);
+		player.setXRot(xRot);
+		player.yRotO = yRot;
+		player.xRotO = xRot;
+		player.yHeadRot = yRot;
+		player.yHeadRotO = yRot;
+		player.yBodyRot = yRot;
+		player.yBodyRotO = yRot;
+		player.xBob = xBob;
+		player.yBob = yBob;
+		player.xBobO = xBobO;
+		player.yBobO = yBobO;
+	}
+
+	public static void applyClientPosition(final LocalPlayer player, final double x, final double y, final double z) {
+		if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+		player.setPos(x, y, z);
+		player.xo = x;
+		player.yo = y;
+		player.zo = z;
+		player.xOld = x;
+		player.yOld = y;
+		player.zOld = z;
 	}
 
 	public static void ensureSprintingModifierAfterAttributes(final LocalPlayer player) {

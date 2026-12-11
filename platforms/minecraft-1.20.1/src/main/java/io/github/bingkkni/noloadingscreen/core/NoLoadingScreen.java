@@ -63,7 +63,10 @@ public final class NoLoadingScreen {
 	/** True after the current remote connection has completed its initial world entry. */
 	private static boolean remoteWorldJoined;
 
-	private static @Nullable LocalPlayer positionedPlayer;
+	private static @Nullable LocalPlayer incomingPlayer;
+	private static @Nullable ClientLevel incomingLevel;
+	private static boolean positionAccepted;
+	private static @Nullable ReceivingLevelScreen receivingScreen;
 
 	private static long timelineStart = -1L;
 	private static long timelineLast = -1L;
@@ -334,6 +337,10 @@ public final class NoLoadingScreen {
 			&& NoLoadingScreenConfig.effective().multiplayerJoin();
 	}
 
+	public static boolean hasActivePlayProtocol(final Minecraft minecraft) {
+		return hasActiveConfigOrPlayProtocol(minecraft);
+	}
+
 	public static boolean hasActiveConfigOrPlayProtocol(final Minecraft minecraft) {
 		if (minecraft.getConnection() != null) return true;
 		ConnectScreen connect = suppressedConnectScreen;
@@ -382,10 +389,13 @@ public final class NoLoadingScreen {
 			if (!activeScenario.isSingleplayerWorldLoad()) selectSingleplayerWorld(false);
 			if (!singleplayerPreload(NoLoadingScreenConfig.effective())) {
 				WorldPreload.reset();
-			} else if (loginPacket != null && WorldPreload.tryBeginPromotion(loginPacket)) {
-				promoted = true;
 			} else {
-				WorldPreload.prepareHandoff();
+				WorldPreload.pump(minecraft);
+				if (loginPacket != null && WorldPreload.tryBeginPromotion(loginPacket)) {
+					promoted = true;
+				} else {
+					WorldPreload.prepareHandoff();
+				}
 			}
 		} else if (initialRemoteJoin) {
 			activeScenario = LoadingScenario.MULTIPLAYER_JOIN_SERVER;
@@ -415,6 +425,9 @@ public final class NoLoadingScreen {
 		resourcePlaceholderAttempted = false;
 		outgoing = null;
 		if (!promoted) {
+			if (local) {
+				WorldPreload.captureLookBeforeUninstall(PlaceholderWorld.currentLook());
+			}
 			PlaceholderWorld.captureCape();
 			PlaceholderWorld.uninstall();
 		}
@@ -446,7 +459,7 @@ public final class NoLoadingScreen {
 				TransferHud.worldArriving(minecraft);
 			}
 		}
-		if (dimensionChanged) beginWorldLoad(null);
+		if (dimensionChanged || !local) beginWorldLoad(null);
 	}
 
 	private static void beginWorldLoad(final @Nullable StoringChunkProgressListener progress) {
@@ -462,21 +475,32 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onWaitingForNewLevel() {
-		if (!acceleratesLoading()) return;
-		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft.player != null && !WorldPreload.isPromotedSession()) {
-			PlaceholderVisuals.resetView(minecraft.player);
+		Minecraft client = Minecraft.getInstance();
+		onWaitingForNewLevel(client.player, client.level);
+	}
+
+	public static void onWaitingForNewLevel(final @Nullable LocalPlayer player, final @Nullable ClientLevel level) {
+		if (!waitingForTerrain || !acceleratesLoading()) return;
+		Minecraft client = Minecraft.getInstance();
+		if (player == null || level == null || player != client.player || level != client.level || LevelAccess.entityLevel(player) != level) return;
+		incomingPlayer = player;
+		incomingLevel = level;
+		if (!WorldPreload.isPromotedSession()) PlaceholderVisuals.resetView(player);
+		CapeContinuity.restore(player, false);
+		Screen current = ClientUi.screen(client);
+		if (current instanceof ReceivingLevelScreen receiving) {
+			receivingScreen = receiving;
+		} else if (current instanceof LevelLoadingScreen) {
+			ClientUi.setScreen(client, null);
 		}
-		CapeContinuity.restore(minecraft.player, false);
-		Screen current = ClientUi.screen(minecraft);
-		if (minecraft.level != null && (current instanceof ReceivingLevelScreen || current instanceof LevelLoadingScreen)) {
-			markTimeline("Terrain screen dismissed");
-			ClientUi.setScreen(minecraft, null);
-		}
-		if (isLocalGame(minecraft)) {
-			onGateReleased();
-			onLevelReady();
-		}
+		reconcileReadiness(client);
+	}
+
+	public static void onReceivingScreenMounted(final ReceivingLevelScreen screen) {
+		Minecraft client = Minecraft.getInstance();
+		if (!matchesIncomingWorld(client) || !(waitingForTerrain || gateReleased) || ClientUi.screen(client) != screen) return;
+		receivingScreen = screen;
+		reconcileReadiness(client);
 	}
 
 	public static void onLevelTornDown() {
@@ -489,7 +513,10 @@ public final class NoLoadingScreen {
 	}
 
 	private static void resetLevelReadiness() {
-		positionedPlayer = null;
+		incomingPlayer = null;
+		incomingLevel = null;
+		positionAccepted = false;
+		receivingScreen = null;
 		loadStartMs = -1L;
 		gateReleased = false;
 		waitingForTerrain = false;
@@ -582,6 +609,17 @@ public final class NoLoadingScreen {
 		if (fallback != null) ClientUi.setScreen(minecraft, fallback);
 	}
 
+	public static boolean hasCreationFallback() {
+		return activeScenario == LoadingScenario.SINGLEPLAYER_CREATE_WORLD && overlayListener != null;
+	}
+
+	public static void restoreCreationFallback() {
+		Minecraft client = Minecraft.getInstance();
+		if (hasCreationFallback() && !PlaceholderWorld.active() && client.level == null && ClientUi.screen(client) == null) {
+			ClientUi.setScreen(client, waitingScreen());
+		}
+	}
+
 	public static @Nullable Screen waitingScreen() {
 		if (SavingWorldView.saving()) return new GenericDirtMessageScreen(ClientUi.savingLevel());
 		if (suppressedConnectScreen != null) return suppressedConnectScreen;
@@ -597,8 +635,7 @@ public final class NoLoadingScreen {
 		tickSuppressedConnect(minecraft);
 		WorldPreload.pump(minecraft);
 		WorldPreload.tickPostPromotion();
-		tickReadinessGate(minecraft);
-		completeJoinWhenReady();
+		reconcileReadiness(minecraft);
 
 		try {
 			PlaceholderWorld.tick();
@@ -607,16 +644,27 @@ public final class NoLoadingScreen {
 		}
 	}
 
-	private static void tickReadinessGate(final Minecraft minecraft) {
-		if (!waitingForTerrain) return;
-		if (!acceleratesLoading()) return;
-		if (isLocalGame(minecraft)) {
-			onGateReleased();
-			onLevelReady();
-		} else if (canReleaseTerrain()) {
+	public static void onChunkReceived(final @Nullable ClientLevel level) {
+		if (waitingForTerrain && level != null && incomingLevel == level) {
+			reconcileReadiness(Minecraft.getInstance());
+		}
+	}
+
+	private static void reconcileReadiness(final Minecraft client) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
+		if (waitingForTerrain && canReleaseTerrain()) {
 			onGateReleased();
 			onLevelReady();
 		}
+		if (gateReleased && matchesIncomingWorld(client) && receivingScreen != null) {
+			ReceivingLevelScreen screen = receivingScreen;
+			receivingScreen = null;
+			if (ClientUi.screen(client) == screen) {
+				if (timelineActive()) markTimeline("Terrain screen dismissed");
+				screen.onClose();
+			}
+		}
+		completeJoinWhenReady();
 	}
 
 	private static void tickSuppressedConnect(final Minecraft minecraft) {
@@ -740,20 +788,22 @@ public final class NoLoadingScreen {
 
 	public static boolean canReleaseTerrain() {
 		Minecraft client = Minecraft.getInstance();
-		if (!acceleratesLoading()) return false;
-		if (isLocalGame(client)) return true;
-		return client.player != null
-			&& client.player == positionedPlayer
-			&& client.level != null
-			&& LevelAccess.entityLevel(client.player) == client.level
-			&& hasPlayerChunk(client.level, client.player);
+		if (!acceleratesLoading() || !matchesIncomingWorld(client)) return false;
+		return isLocalGame(client) || positionAccepted && hasPlayerChunk(client.level, client.player);
+	}
+
+	private static boolean matchesIncomingWorld(final Minecraft client) {
+		return incomingPlayer != null && incomingPlayer == client.player
+			&& incomingLevel != null && incomingLevel == client.level
+			&& LevelAccess.entityLevel(incomingPlayer) == incomingLevel;
 	}
 
 	public static boolean isPlayerReady(final LocalPlayer player) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.level == null || player == null || LevelAccess.entityLevel(player) != client.level) return false;
 		if (acceleratesLoading()) {
-			return isLocalGame(client) ? hasPlayerChunk(client.level, player) : canReleaseTerrain();
+			return hasPlayerChunk(client.level, player)
+				&& (isLocalGame(client) || !waitingForTerrain || player == client.player && canReleaseTerrain());
 		}
 		Screen current = ClientUi.screen(client);
 		return !(current instanceof ReceivingLevelScreen)
@@ -797,24 +847,22 @@ public final class NoLoadingScreen {
 		}
 	}
 
-	public static void onLevelReady() {
-		if (ReplayCompatibility.isReplayPlaybackActive()) return;
+	private static void onLevelReady() {
 		levelReadySeen = true;
 		waitingForTerrain = false;
-		if (loadStartMs < 0L) {
-			completeJoinWhenReady();
-			return;
-		}
+		if (loadStartMs < 0L) return;
 
 		clientReadyAtMs = ClientRuntime.millis();
 		loadStartMs = -1L;
 		LoadingWork.worldArriving();
 		markTimeline("Player entered the world");
-		completeJoinWhenReady();
 	}
 
 	public static void onVanillaReceivingScreenClosed() {
-		if (!acceleratesLoading()) onLevelReady();
+		if (!ReplayCompatibility.isReplayPlaybackActive() && !acceleratesLoading() && !gateReleased) {
+			onLevelReady();
+			reconcileReadiness(Minecraft.getInstance());
+		}
 	}
 
 	private static void completeJoinWhenReady() {
@@ -911,20 +959,21 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onPlayerPositionReceived() {
+		Minecraft client = Minecraft.getInstance();
+		onPlayerPositionReceived(client.player, client.level);
+	}
+
+	public static void onPlayerPositionReceived(final @Nullable LocalPlayer player, final @Nullable ClientLevel level) {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
-		LocalPlayer player = Minecraft.getInstance().player;
-		if (player != null && player != positionedPlayer && acceleratesLoading() && !WorldPreload.isPromotedSession()) {
-			PlaceholderVisuals.resetView(player);
+		Minecraft client = Minecraft.getInstance();
+		if (player == null || player != client.player || level != client.level || LevelAccess.entityLevel(player) != level) return;
+		if (matchesIncomingWorld(client) && !positionAccepted) {
+			positionAccepted = true;
+			if (!WorldPreload.isPromotedSession()) PlaceholderVisuals.resetView(player);
 		}
-		positionedPlayer = player;
-		CapeContinuity.restore(positionedPlayer, true);
-		if (holdActive && player != null && player == heldPlayer) {
-			holdPos = player.position();
-		}
-		if (acceleratesLoading() && canReleaseTerrain()) {
-			onGateReleased();
-			onLevelReady();
-		}
+		CapeContinuity.restore(player, true);
+		if (holdActive && player == heldPlayer) holdPos = player.position();
+		reconcileReadiness(client);
 	}
 
 	private static boolean shouldHold(final LocalPlayer player) {
@@ -957,7 +1006,8 @@ public final class NoLoadingScreen {
 	public static boolean beforePlayerTick(final LocalPlayer player) {
 		if (!acceleratesLoading() || PlaceholderWorld.owns(player)) return false;
 		Minecraft client = Minecraft.getInstance();
-		if (!isLocalGame(client) && !canReleaseTerrain()) {
+		if (waitingForTerrain && !isLocalGame(client) && player == incomingPlayer
+			&& matchesIncomingWorld(client) && !canReleaseTerrain()) {
 			PlaceholderVisuals.tickIdle(player);
 			return true;
 		}
@@ -983,7 +1033,7 @@ public final class NoLoadingScreen {
 	public static boolean blocksPrematureMovementPacket(final net.minecraft.network.protocol.Packet<?> packet) {
 		if (!(packet instanceof net.minecraft.network.protocol.game.ServerboundMovePlayerPacket)) return false;
 		Minecraft client = Minecraft.getInstance();
-		return acceleratesLoading() && !isLocalGame(client) && waitingForTerrain && !canReleaseTerrain() && positionedPlayer == null;
+		return acceleratesLoading() && !isLocalGame(client) && waitingForTerrain && !positionAccepted;
 	}
 
 	// --- Diagnostics ---

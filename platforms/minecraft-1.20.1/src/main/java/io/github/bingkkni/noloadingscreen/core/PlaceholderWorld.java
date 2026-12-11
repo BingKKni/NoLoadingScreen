@@ -316,7 +316,10 @@ public final class PlaceholderWorld {
 		if (!allowed()) return false;
 
 		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft.level != null || NoLoadingScreen.hasActiveConfigOrPlayProtocol(minecraft)) return false;
+		boolean activeProtocol = isPromotable
+			? NoLoadingScreen.hasActivePlayProtocol(minecraft)
+			: NoLoadingScreen.hasActiveConfigOrPlayProtocol(minecraft);
+		if (minecraft.level != null || activeProtocol) return false;
 
 		building = true;
 		try {
@@ -346,6 +349,8 @@ public final class PlaceholderWorld {
 		try {
 			adoptedView = pos;
 			initializeMovement(preloadedMode, mayFly, flying);
+			minecraft.setCameraEntity(player);
+			SceneRenderer.prepareView(minecraft);
 			SceneRenderer.setLevel(minecraft, level);
 			minecraft.particleEngine.setLevel(level);
 			restoreView(dismissScreen);
@@ -887,6 +892,21 @@ public final class PlaceholderWorld {
 		return WorldPreloadPlatform.captureClientMotionState(
 			player, preloadDimensionId, movement, controls, preloadMovementAllowed
 		);
+	}
+
+	public static float @Nullable [] currentLook() {
+		LocalPlayer localPlayer = player;
+		if (!installed || localPlayer == null) return null;
+		return new float[] {
+			localPlayer.getYRot(), localPlayer.getXRot(),
+			localPlayer.xBob, localPlayer.yBob, localPlayer.xBobO, localPlayer.yBobO
+		};
+	}
+
+	public static void applyLook(final float @Nullable [] look) {
+		LocalPlayer localPlayer = player;
+		if (!installed || localPlayer == null || look == null || look.length < 6) return;
+		WorldPreloadPlatform.applyClientLook(localPlayer, look[0], look[1], look[2], look[3], look[4], look[5]);
 	}
 
 	private static void publishPreloadState(final LocalPlayer localPlayer) {
