@@ -83,20 +83,28 @@ public final class PlaceholderBlockEffects {
 		));
 	}
 
-	public static void splash(final Entity subject) {
-		if (!(subject.level() instanceof ClientLevel world) || !prepare(world)) return;
-		EntityAccessor access = (EntityAccessor) subject;
+	/** Captures only effects produced by the local action; the retained world's engine stays frozen. */
+	public static void runLocal(final ClientLevel world, final Runnable action) {
+		if (!prepare(world)) return;
+		ClientDiagnostics.count("localActions");
+		boolean previous = collecting;
 		collecting = true;
 		try {
-			access.nls$doWaterSplashEffect();
+			action.run();
 		} finally {
-			collecting = false;
+			collecting = previous;
 		}
+	}
+
+	public static void splash(final Entity subject) {
+		if (!(subject.level() instanceof ClientLevel world)) return;
+		runLocal(world, () -> ((EntityAccessor) subject).nls$doWaterSplashEffect());
 	}
 
 	public static boolean capture(final ParticleEngine target, final Particle particle) {
 		if (!collecting || target != engine || !bound() || !(particle instanceof SingleQuadParticle)) return false;
 		debrisByType.computeIfAbsent(particle.getRenderType(), k -> new ArrayList<>()).add(particle);
+		ClientDiagnostics.count("particles");
 		return true;
 	}
 
@@ -128,6 +136,7 @@ public final class PlaceholderBlockEffects {
 	) {
 		if (target != engine || !bound()) return;
 		if (LoadingWaitLoop.active() && soundManager != null) soundManager.updateSource(camera);
+		if (!debrisByType.isEmpty() || !pickups.isEmpty()) ClientDiagnostics.count("particleFrames");
 		float localTick = PlaceholderWorld.localPartialTick(partialTick);
 		for (Map.Entry<ParticleRenderType, List<Particle>> entry : debrisByType.entrySet()) {
 			List<Particle> group = entry.getValue();

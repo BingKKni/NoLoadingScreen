@@ -76,15 +76,22 @@ public final class PlaceholderBlockEffects {
 		));
 	}
 
-	public static void splash(final Entity subject) {
-		if (!(LevelAccess.entityLevel(subject) instanceof ClientLevel world) || !prepare(world)) return;
-		EntityAccessor access = (EntityAccessor) subject;
+	/** Captures only effects produced by the local action; the retained world's engine stays frozen. */
+	public static void runLocal(final ClientLevel world, final Runnable action) {
+		if (!prepare(world)) return;
+		ClientDiagnostics.count("localActions");
+		boolean previous = collecting;
 		collecting = true;
 		try {
-			access.nls$doWaterSplashEffect();
+			action.run();
 		} finally {
-			collecting = false;
+			collecting = previous;
 		}
+	}
+
+	public static void splash(final Entity subject) {
+		if (!(LevelAccess.entityLevel(subject) instanceof ClientLevel world)) return;
+		runLocal(world, () -> ((EntityAccessor) subject).nls$doWaterSplashEffect());
 	}
 
 	public static boolean capture(final ParticleEngine target, final Particle particle) {
@@ -92,6 +99,7 @@ public final class PlaceholderBlockEffects {
 		ParticleRenderType renderType = particle.getRenderType();
 		if (renderType == ParticleRenderType.NO_RENDER) return true;
 		localParticles.computeIfAbsent(renderType, k -> new ArrayList<>()).add(particle);
+		ClientDiagnostics.count("particles");
 		return true;
 	}
 
@@ -126,6 +134,7 @@ public final class PlaceholderBlockEffects {
 		if (target != engine || !bound()) return;
 		if (LoadingWaitLoop.active() && soundManager != null) soundManager.updateSource(camera);
 		if (localParticles.isEmpty() && pickups.isEmpty()) return;
+		ClientDiagnostics.count("particleFrames");
 
 		float localPartial = PlaceholderWorld.localPartialTick(partialTick);
 		if (!localParticles.isEmpty()) {
