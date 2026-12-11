@@ -1,13 +1,18 @@
 package io.github.bingkkni.noloadingscreen.core.platform;
 
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
+import io.github.bingkkni.noloadingscreen.core.ClientDiagnostics;
+import io.github.bingkkni.noloadingscreen.core.gui.LoadingCanvas;
+import io.github.bingkkni.noloadingscreen.core.gui.LoadingHud;
 import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.ConfigScreenHandler;
+import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.fml.IExtensionPoint;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.network.NetworkConstants;
 
 @Mod(NoLoadingScreen.MOD_ID)
@@ -24,8 +29,21 @@ public final class ForgeBootstrap {
 	}
 
 	private static final class Client {
+		private static void registerOverlays(final RegisterGuiOverlaysEvent event) {
+			ClientDiagnostics.event("overlay", "registered");
+			event.registerAboveAll("loading", (gui, graphics, partialTick, width, height) -> {
+				boolean visible = NoLoadingScreen.shouldDrawOverlay();
+				if (ClientDiagnostics.ENABLED) ClientDiagnostics.changed("overlay.visible", Boolean.toString(visible));
+				if (visible) {
+					ClientDiagnostics.count("overlayFrames");
+					LoadingHud.draw(new LoadingCanvas(graphics), NoLoadingScreen.overlayListener());
+				}
+			});
+		}
+
 		private static void initialize() {
 			NoLoadingScreen.initialize();
+			FMLJavaModLoadingContext.get().getModEventBus().addListener(Client::registerOverlays);
 			ModLoadingContext.get().registerExtensionPoint(
 				ConfigScreenHandler.ConfigScreenFactory.class,
 				() -> new ConfigScreenHandler.ConfigScreenFactory(
