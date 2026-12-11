@@ -1,5 +1,9 @@
 package io.github.bingkkni.noloadingscreen.core.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import net.minecraft.client.gui.screen.Screen;
+import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
+import net.minecraft.client.Minecraft;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import net.minecraft.client.gui.screen.ChatScreen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -11,6 +15,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenMixin {
+	@WrapWithCondition(method = "keyPressed", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screen/Screen;)V"))
+	private boolean nls$closeChat(final Minecraft client, final Screen next) {
+		return next != null || ClientUi.screen(client) == (Object) this;
+	}
+
 	@Unique private boolean nls$initBound;
 	@Unique private boolean nls$clickBound;
 

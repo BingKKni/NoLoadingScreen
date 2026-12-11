@@ -1,5 +1,10 @@
 package io.github.bingkkni.noloadingscreen.core.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import net.minecraft.client.gui.screens.Screen;
+import org.spongepowered.asm.mixin.injection.At;
+import net.minecraft.client.gui.Gui;
+import org.spongepowered.asm.mixin.injection.Group;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
@@ -16,6 +21,20 @@ import org.spongepowered.asm.mixin.Shadow;
 /** Handles local /nls commands and blocks outgoing messages during world loading. */
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenMixin {
+	@Group(name = "nls$chatClose", min = 1)
+	@WrapWithCondition(method = "keyPressed", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"), require = 0)
+	private boolean nls$closeChat(final Minecraft client, final Screen next) {
+		return next != null || ClientUi.screen(client) == (Object) this;
+	}
+
+	@Group(name = "nls$chatClose", min = 1)
+	@WrapWithCondition(method = "keyPressed", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/gui/Gui;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"), require = 0, remap = false)
+	private boolean nls$closeHudChat(final Gui client, final Screen next) {
+		return next != null || ClientUi.screen(Minecraft.getInstance()) == (Object) this;
+	}
+
 	@Shadow protected EditBox input;
 
 	@WrapMethod(method = "handleChatInput")

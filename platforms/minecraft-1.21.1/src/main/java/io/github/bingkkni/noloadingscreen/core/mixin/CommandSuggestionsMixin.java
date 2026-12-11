@@ -19,11 +19,11 @@ import net.minecraft.util.FormattedCharSequence;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Suppresses remote completion during loading while preserving local /nls syntax coloring (1.21.1). */
 @Mixin(CommandSuggestions.class)
 public abstract class CommandSuggestionsMixin {
 	@Shadow @Final private EditBox input;
@@ -31,38 +31,48 @@ public abstract class CommandSuggestionsMixin {
 	@Shadow @Final private List<FormattedCharSequence> commandUsage;
 	@Shadow private ParseResults<SharedSuggestionProvider> currentParse;
 	@Shadow private CompletableFuture<Suggestions> pendingSuggestions;
-	@Shadow public abstract void hide();
+	@Shadow private boolean allowSuggestions;
+	@Shadow private boolean keepSuggestions;
+	@Shadow public abstract void setAllowSuggestions(boolean allow);
+	@Shadow public abstract void showSuggestions(boolean narrate);
+	@Unique private boolean nls$localHighlight;
 
 	@WrapMethod(method = "updateCommandInfo")
-	private void nls$suppressLoadingSuggestions(final Operation<Void> original) {
+	private void nls$updateSuggestions(final Operation<Void> original) {
+		boolean chat = this.screen instanceof ChatScreen;
+		String text = this.input.getValue();
 		if (!NoLoadingScreen.isLoading()) {
+			if (this.nls$localHighlight) this.currentParse = null;
+			this.nls$localHighlight = false;
 			original.call();
+			if (chat) {
+				ParseResults<SharedSuggestionProvider> highlighted = SettingsCommand.highlight(text, this.currentParse);
+				this.nls$localHighlight = highlighted != this.currentParse;
+				this.currentParse = highlighted;
+			}
 			return;
 		}
-		boolean local = this.screen instanceof ChatScreen && SettingsCommand.matches(this.input.getValue());
-		this.currentParse = local ? SettingsCommand.parse(this.input.getValue()) : null;
+
+		this.currentParse = chat ? SettingsCommand.highlight(text, null) : null;
+		this.nls$localHighlight = this.currentParse != null;
 		this.commandUsage.clear();
+		if (this.keepSuggestions) return;
 		this.input.setSuggestion(null);
-		this.hide();
-		this.pendingSuggestions = Suggestions.empty();
+		boolean allowed = this.allowSuggestions;
+		this.setAllowSuggestions(false);
+		this.setAllowSuggestions(allowed);
+		this.pendingSuggestions = chat ? SettingsCommand.complete(text, this.input.getCursorPosition()) : Suggestions.empty();
+		if (allowed) this.showSuggestions(false);
 	}
 
-	@WrapOperation(
-		method = "updateCommandInfo",
-		at = @At(
-			value = "INVOKE",
-			target = "Lcom/mojang/brigadier/CommandDispatcher;getCompletionSuggestions(Lcom/mojang/brigadier/ParseResults;I)Ljava/util/concurrent/CompletableFuture;"
-		)
-	)
-	private CompletableFuture<Suggestions> nls$emptyLocalSuggestions(
-		final CommandDispatcher<SharedSuggestionProvider> dispatcher,
-		final ParseResults<SharedSuggestionProvider> parse,
-		final int cursor,
-		final Operation<CompletableFuture<Suggestions>> original
+	@WrapOperation(method = "updateCommandInfo", at = @At(value = "INVOKE",
+		target = "Lcom/mojang/brigadier/CommandDispatcher;getCompletionSuggestions(Lcom/mojang/brigadier/ParseResults;I)Ljava/util/concurrent/CompletableFuture;"))
+	private CompletableFuture<Suggestions> nls$mergeLocalSuggestions(
+		final CommandDispatcher<SharedSuggestionProvider> dispatcher, final ParseResults<SharedSuggestionProvider> parse,
+		final int cursor, final Operation<CompletableFuture<Suggestions>> original
 	) {
-		return this.screen instanceof ChatScreen && SettingsCommand.matches(this.input.getValue())
-			? Suggestions.empty()
-			: original.call(dispatcher, parse, cursor);
+		CompletableFuture<Suggestions> remote = original.call(dispatcher, parse, cursor);
+		return this.screen instanceof ChatScreen ? SettingsCommand.merge(this.input.getValue(), cursor, remote) : remote;
 	}
 
 	@Inject(method = "updateUsageInfo", at = @At("HEAD"), cancellable = true)

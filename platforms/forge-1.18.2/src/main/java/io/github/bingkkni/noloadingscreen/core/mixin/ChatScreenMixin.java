@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -20,6 +21,12 @@ import org.spongepowered.asm.mixin.injection.At;
 /** Handles local /nls commands and blocks outgoing messages during world loading (1.18.2). */
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenMixin {
+	@WrapWithCondition(method = "keyPressed", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"))
+	private boolean nls$closeChat(final Minecraft client, final Screen next) {
+		return next != null || ClientUi.screen(client) == (Object) this;
+	}
+
 	@Shadow protected EditBox input;
 	@Unique private boolean nls$keepChatOpen;
 
