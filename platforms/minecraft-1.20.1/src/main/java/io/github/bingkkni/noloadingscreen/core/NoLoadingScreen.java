@@ -160,18 +160,25 @@ public final class NoLoadingScreen {
 		final LevelStorageSource.@Nullable LevelStorageAccess access,
 		final @Nullable Dynamic<?> levelDataTag
 	) {
+		onPreparingResources(access, levelDataTag, false);
+	}
+
+	public static void onPreparingResources(
+		final LevelStorageSource.@Nullable LevelStorageAccess access,
+		final @Nullable Dynamic<?> levelDataTag, final boolean newWorld
+	) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.level != null) return;
 		NoLoadingScreenConfig.beginTransition();
-		activeScenario = LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
+		selectSingleplayerWorld(newWorld);
 		resourcePreparation = true;
 		preparationCancelled = false;
 		resourceScreen = ClientUi.screen(minecraft);
 		resourcePlaceholderAttempted = false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
 		WorldPreload.reset();
-		if (!config.singleplayerLoadWorld()) return;
-		if (config.singleplayerPreload() && access != null) {
+		if (!config.accelerates(activeScenario)) return;
+		if (singleplayerPreload(config) && access != null) {
 			WorldPreload.begin(access, levelDataTag);
 		}
 		enterPhase(JoinPhase.PREPARING_RESOURCES);
@@ -183,7 +190,7 @@ public final class NoLoadingScreen {
 		final @Nullable Dynamic<?> levelDataTag
 	) {
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (access != null && config.singleplayerLoadWorld() && config.singleplayerPreload() && !WorldPreload.hasTarget()) {
+		if (access != null && config.accelerates(activeScenario) && singleplayerPreload(config) && !WorldPreload.hasTarget()) {
 			WorldPreload.begin(access, levelDataTag);
 		}
 	}
@@ -193,8 +200,22 @@ public final class NoLoadingScreen {
 		return resourcePreparation;
 	}
 
+	public static void selectSingleplayerWorld(final boolean newWorld) {
+		activeScenario = newWorld ? LoadingScenario.SINGLEPLAYER_CREATE_WORLD : LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
+	}
+
+	public static boolean acceleratesSingleplayerWorld() {
+		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
+		return activeScenario.isSingleplayerWorldLoad() ? config.accelerates(activeScenario) : config.singleplayerLoadWorld();
+	}
+
+	private static boolean singleplayerPreload(final NoLoadingScreenConfig config) {
+		return activeScenario == LoadingScenario.SINGLEPLAYER_CREATE_WORLD
+			? config.singleplayerCreatePreload() : config.singleplayerPreload();
+	}
+
 	public static boolean preparingResources() {
-		return preparingWorld() && NoLoadingScreenConfig.effective().singleplayerLoadWorld();
+		return preparingWorld() && NoLoadingScreenConfig.effective().accelerates(activeScenario);
 	}
 
 	public static boolean preparationCancelled() {
@@ -232,25 +253,25 @@ public final class NoLoadingScreen {
 		final @Nullable WorldStem stem,
 		final LevelLoadingScreen screen
 	) {
+		if (!activeScenario.isSingleplayerWorldLoad()) selectSingleplayerWorld(false);
 		NoLoadingScreenConfig.continueTransition();
-		activeScenario = LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
 		resourcePreparation = false;
 		preparationCancelled = false;
 		resourceScreen = null;
 		resourcePlaceholderAttempted = false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (!config.singleplayerLoadWorld()) {
+		if (!config.accelerates(activeScenario)) {
 			WorldPreload.reset();
 			return;
 		}
-		if (!config.singleplayerPreload()) {
+		if (!singleplayerPreload(config)) {
 			WorldPreload.reset();
 		}
 		enterPhase(JoinPhase.SERVER_BOOT);
 		overlayListener = LoadingHud.listenerOf(screen);
 		levelReadySeen = false;
 		LoadingHud.resetSmoothing();
-		if (config.singleplayerPreload() && stem != null && WorldPreload.hasTarget()) {
+		if (singleplayerPreload(config) && stem != null && WorldPreload.hasTarget()) {
 			PlaceholderWorld.uninstall();
 			if (WorldPreload.tryInstallFromWorldStem(stem)) {
 				markTimeline("Preload placeholder installed");
@@ -314,7 +335,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static boolean shouldKeepEnginesForAdoption() {
-		return outgoing != null || SavingWorldView.pending() || SavingWorldView.visible();
+		return outgoing != null || SavingWorldView.pending() || SavingWorldView.retainingScene();
 	}
 
 	public static void retireOutgoingLightQueue(final @Nullable ClientLevel level) {
@@ -337,8 +358,8 @@ public final class NoLoadingScreen {
 		initialRemoteJoin = !local && !proxyTransfer;
 		boolean promoted = false;
 		if (local) {
-			activeScenario = LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
-			if (!NoLoadingScreenConfig.effective().singleplayerPreload()) {
+			if (!activeScenario.isSingleplayerWorldLoad()) selectSingleplayerWorld(false);
+			if (!singleplayerPreload(NoLoadingScreenConfig.effective())) {
 				WorldPreload.reset();
 			} else if (loginPacket != null && WorldPreload.tryBeginPromotion(loginPacket)) {
 				promoted = true;
@@ -384,7 +405,7 @@ public final class NoLoadingScreen {
 		if (local) {
 			activeScenario = dimensionChanged
 				? LoadingScenario.SINGLEPLAYER_NEW_DIMENSION
-				: LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
+				: activeScenario.isSingleplayerWorldLoad() ? activeScenario : LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
 		} else {
 			activeScenario = LoadingScenario.MULTIPLAYER_LOAD_NEW_WORLD;
 		}
@@ -626,7 +647,7 @@ public final class NoLoadingScreen {
 			ClientUi.setScreen(
 				minecraft,
 				new LoadingPauseScreen(
-					SavingWorldView.visible() ? ClientUi.savingLevel() : ClientUi.translatable(phase.translationKey()),
+					SavingWorldView.retainingScene() ? ClientUi.savingLevel() : ClientUi.translatable(phase.translationKey()),
 					(Runnable) null
 				)
 			);
@@ -819,7 +840,7 @@ public final class NoLoadingScreen {
 
 	public static @Nullable StoringChunkProgressListener overlayListener() {
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (!config.enabled || !config.loadingOverlay) return null;
+		if (!config.showsOverlay(activeScenario)) return null;
 		StoringChunkProgressListener listener = overlayListener;
 		Minecraft minecraft = Minecraft.getInstance();
 		if (listener == null && isLocalGame(minecraft)) {
@@ -840,8 +861,9 @@ public final class NoLoadingScreen {
 
 	public static boolean shouldDrawOverlay() {
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (!config.enabled || !config.loadingOverlay) return false;
+		if (!config.showsOverlay(activeScenario)) return false;
 		return PlaceholderWorld.active()
+		if (SavingWorldView.retainingScene()) return SavingWorldView.visible();
 			|| waitingForTerrain
 			|| overlayListener() != null;
 	}

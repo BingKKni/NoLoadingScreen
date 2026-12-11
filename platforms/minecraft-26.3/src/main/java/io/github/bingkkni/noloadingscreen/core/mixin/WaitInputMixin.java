@@ -28,6 +28,6 @@ public abstract class WaitInputMixin {
 
 	@WrapOperation(method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V", at = @At(value = "INVOKE", target = PUMP))
 	private void nls$keepSaveInput(final SDLEventHandler handler, final Operation<Void> original) {
-		if (!SavingWorldView.visible()) original.call(handler);
+		if (!SavingWorldView.retainingScene()) original.call(handler);
 	}
 }

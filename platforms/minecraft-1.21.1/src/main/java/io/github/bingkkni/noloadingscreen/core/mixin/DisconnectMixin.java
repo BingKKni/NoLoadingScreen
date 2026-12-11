@@ -66,7 +66,7 @@ public abstract class DisconnectMixin {
 		Minecraft client = (Minecraft) (Object) this;
 		DisconnectHandoff.releaseLiveFields(client);
 		SavingWorldView.install();
-		if (SavingWorldView.visible() && SavingWorldView.isSavingScreen(ClientUi.screen(client))) {
+		if (SavingWorldView.retainingScene() && SavingWorldView.isSavingScreen(ClientUi.screen(client))) {
 			ClientUi.setScreen(client, null);
 		}
 	}
@@ -80,7 +80,7 @@ public abstract class DisconnectMixin {
 		)
 	)
 	private ClientLevel nls$enterServerShutdownWait(final ClientLevel current) {
-		return current != null ? current : (SavingWorldView.visible() ? this.nls$savingLevel : null);
+		return current != null ? current : (SavingWorldView.retainingScene() ? this.nls$savingLevel : null);
 	}
 
 	@Redirect(
@@ -88,7 +88,7 @@ public abstract class DisconnectMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runTick(Z)V")
 	)
 	private void nls$interactiveSaveFrame(final Minecraft minecraft, final boolean advanceGameTime) {
-		if (SavingWorldView.visible()) LoadingWaitLoop.frame(minecraft);
+		if (SavingWorldView.retainingScene()) LoadingWaitLoop.frame(minecraft);
 		else WaitFrame.draw(minecraft, advanceGameTime);
 	}
 
@@ -100,7 +100,7 @@ public abstract class DisconnectMixin {
 		final Screen screen, final boolean keepResourcePacks, final CallbackInfo ci
 	) {
 		Minecraft client = (Minecraft) (Object) this;
-		boolean wasVisible = SavingWorldView.visible();
+		boolean wasVisible = SavingWorldView.retainingScene();
 		this.nls$savingLevel = null;
 		SavingWorldView.finish();
 		if (wasVisible && ClientUi.screen(client) == null && screen != null && !SavingWorldView.isSavingScreen(screen)) {

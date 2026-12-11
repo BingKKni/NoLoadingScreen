@@ -9,7 +9,6 @@ import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.LocalSkinPreloader;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
@@ -236,7 +235,7 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 			NoLoadingScreen.markTimeline("Loading screen closed");
 		}
 
-		boolean hideSaving = SavingWorldView.visible() && SavingWorldView.isSavingScreen(incoming);
+		boolean hideSaving = SavingWorldView.retainingScene() && SavingWorldView.isSavingScreen(incoming);
 		boolean hideTerrain = NoLoadingScreen.acceleratesLoading()
 			&& (incoming instanceof DownloadTerrainScreen || incoming instanceof WorldLoadProgressScreen)
 			&& (this.level != null || PlaceholderWorld.active());
@@ -300,7 +299,8 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 	private void nls$onLoadWorldHead(final CallbackInfo ci) {
 		this.nls$preparedRegistries = null;
 		this.nls$preparedWorldData = null;
-		NoLoadingScreen.onPreparingResources();
+		NoLoadingScreen.onPreparingResources(newWorld);
+		return newWorld;
 	}
 
 	@Redirect(
@@ -391,7 +391,7 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 	private void nls$interceptLoadWorldScreens(final Minecraft minecraft, @Nullable final Screen screen) {
 		if (screen instanceof WorldLoadProgressScreen) {
 			NoLoadingScreen.onSingleplayerLoadStart(this.nls$preparedRegistries, this.nls$preparedWorldData, (WorldLoadProgressScreen) screen);
-			if (NoLoadingScreenConfig.effective().singleplayerLoadWorld()) {
+			if (NoLoadingScreen.acceleratesSingleplayerWorld()) {
 				LoadingWaitLoop.begin();
 			}
 		}

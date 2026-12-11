@@ -3,6 +3,8 @@ package io.github.bingkkni.noloadingscreen.core;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingCreativeInventoryScreen;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingInventoryScreen;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingPauseScreen;
+import io.github.bingkkni.noloadingscreen.core.gui.LoadWorldOptionsScreen;
+import io.github.bingkkni.noloadingscreen.core.gui.LoadingOverlayOptionsScreen;
 import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
@@ -21,7 +23,9 @@ public final class ScreenTransitions {
 			|| screen instanceof LoadingCreativeInventoryScreen
 			|| screen instanceof LoadingPauseScreen
 			|| screen instanceof ChatScreen
-			|| screen instanceof NoLoadingScreenOptionsScreen;
+			|| screen instanceof NoLoadingScreenOptionsScreen
+			|| screen instanceof LoadWorldOptionsScreen
+			|| screen instanceof LoadingOverlayOptionsScreen;
 	}
 
 	public static boolean isTerrainOrProgressScreen(@Nullable final Screen screen) {

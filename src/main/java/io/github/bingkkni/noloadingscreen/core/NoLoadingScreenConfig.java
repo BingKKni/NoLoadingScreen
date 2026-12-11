@@ -2,6 +2,9 @@ package io.github.bingkkni.noloadingscreen.core;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.annotations.SerializedName;
 import io.github.bingkkni.noloadingscreen.core.platform.LoaderServices;
 import java.io.IOException;
@@ -22,13 +25,12 @@ public final class NoLoadingScreenConfig {
 	/** Master switch; when false the mod restores vanilla behavior. */
 	public boolean enabled = true;
 
-	/** Keep vanilla loading status text (and singleplayer progress bar) while loading screens are hidden. */
-	public boolean loadingOverlay = false;
-
-	/** Remove the loading screen when loading a singleplayer world. */
+	/** Remove the loading screen when entering an existing singleplayer world. */
+	@SerializedName(value = "loadWorld", alternate = {"enterWorld"})
 	public boolean loadWorld = true;
+	public boolean createWorld = true;
 
-	/** Preload nearby singleplayer world chunks before the integrated server finishes booting; requires {@link #loadWorld}. */
+	/** Preload nearby singleplayer chunks before the integrated server finishes booting. */
 	@SerializedName(value = "preloadMode", alternate = {"immersiveMode"})
 	public boolean preloadMode = true;
 
@@ -44,12 +46,31 @@ public final class NoLoadingScreenConfig {
 	/** Keep the current world visible across multiplayer dimension or backend server switches. */
 	public boolean loadNewWorld = true;
 
+	public boolean overlayEnterWorld = true;
+	public boolean overlayCreateWorld = true;
+	public boolean overlayLoadNewDimension;
+	public boolean overlaySaveWorld;
+	public boolean overlayJoinServer = true;
+	public boolean overlayLoadNewWorld;
+
 	public boolean singleplayerLoadWorld() {
 		return this.enabled && this.loadWorld;
 	}
 
+	public boolean singleplayerCreateWorld() {
+		return this.enabled && this.createWorld;
+	}
+
+	public boolean singleplayerAnyWorldLoad() {
+		return this.enabled && (this.loadWorld || this.createWorld);
+	}
+
 	public boolean singleplayerPreload() {
-		return this.enabled && this.loadWorld && this.preloadMode;
+		return singleplayerLoadWorld() && this.preloadMode;
+	}
+
+	public boolean singleplayerCreatePreload() {
+		return singleplayerCreateWorld() && this.preloadMode;
 	}
 
 	public boolean singleplayerDimension() {
@@ -103,32 +124,40 @@ public final class NoLoadingScreenConfig {
 		return saving;
 	}
 
+	public static NoLoadingScreenConfig savingPolicy() {
+		return saving != null ? saving : get();
+	}
+
 	public static void endSaving() {
 		saving = null;
 	}
 
 	public void normalize() {
-		if (!this.loadWorld) {
+		if (!this.loadWorld && !this.createWorld) {
 			this.preloadMode = false;
 		}
 	}
 
 	public void setLoadWorld(final boolean value) {
 		this.loadWorld = value;
-		if (!value) {
-			this.preloadMode = false;
-		}
+		normalize();
 	}
 
 	public void setPreloadMode(final boolean value) {
-		this.preloadMode = this.loadWorld && value;
+		this.preloadMode = (this.loadWorld || this.createWorld) && value;
 	}
 
 	private NoLoadingScreenConfig snapshot() {
 		NoLoadingScreenConfig copy = new NoLoadingScreenConfig();
 		copy.enabled = this.enabled;
-		copy.loadingOverlay = this.loadingOverlay;
 		copy.loadWorld = this.loadWorld;
+		copy.createWorld = this.createWorld;
+		copy.overlayEnterWorld = this.overlayEnterWorld;
+		copy.overlayCreateWorld = this.overlayCreateWorld;
+		copy.overlayLoadNewDimension = this.overlayLoadNewDimension;
+		copy.overlaySaveWorld = this.overlaySaveWorld;
+		copy.overlayJoinServer = this.overlayJoinServer;
+		copy.overlayLoadNewWorld = this.overlayLoadNewWorld;
 		copy.preloadMode = this.preloadMode;
 		copy.loadNewDimension = this.loadNewDimension;
 		copy.saveWorld = this.saveWorld;
@@ -137,9 +166,23 @@ public final class NoLoadingScreenConfig {
 		return copy;
 	}
 
+	public boolean showsOverlay(final LoadingScenario scenario) {
+		if (!accelerates(scenario)) return false;
+		switch (scenario) {
+			case SINGLEPLAYER_LOAD_WORLD: return overlayEnterWorld;
+			case SINGLEPLAYER_CREATE_WORLD: return overlayCreateWorld;
+			case SINGLEPLAYER_NEW_DIMENSION: return overlayLoadNewDimension;
+			case SINGLEPLAYER_SAVE_WORLD: return overlaySaveWorld;
+			case MULTIPLAYER_JOIN_SERVER: return overlayJoinServer;
+			case MULTIPLAYER_LOAD_NEW_WORLD: return overlayLoadNewWorld;
+			default: return false;
+		}
+	}
+
 	public boolean accelerates(final LoadingScenario scenario) {
 		switch (scenario) {
 			case SINGLEPLAYER_LOAD_WORLD: return singleplayerLoadWorld();
+			case SINGLEPLAYER_CREATE_WORLD: return singleplayerCreateWorld();
 			case SINGLEPLAYER_NEW_DIMENSION: return singleplayerDimension();
 			case SINGLEPLAYER_SAVE_WORLD: return singleplayerSave();
 			case MULTIPLAYER_JOIN_SERVER: return multiplayerJoin();
@@ -155,8 +198,20 @@ public final class NoLoadingScreenConfig {
 	public static NoLoadingScreenConfig loadFrom(final Path path) {
 		if (Files.exists(path)) {
 			try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-				NoLoadingScreenConfig loaded = GSON.fromJson(reader, NoLoadingScreenConfig.class);
-				if (loaded != null) {
+				JsonElement document = new JsonParser().parse(reader);
+				if (document.isJsonObject()) {
+					JsonObject json = document.getAsJsonObject();
+					NoLoadingScreenConfig loaded = GSON.fromJson(json, NoLoadingScreenConfig.class);
+					if (!json.has("createWorld") && !loaded.loadWorld) loaded.createWorld = false;
+					JsonElement legacyOverlay = json.get("loadingOverlay");
+					if (legacyOverlay != null && legacyOverlay.isJsonPrimitive() && legacyOverlay.getAsBoolean()
+						&& !json.has("overlayEnterWorld") && !json.has("overlayCreateWorld")
+						&& !json.has("overlayLoadNewDimension") && !json.has("overlaySaveWorld")
+						&& !json.has("overlayJoinServer") && !json.has("overlayLoadNewWorld")) {
+						loaded.overlayLoadNewDimension = true;
+						loaded.overlaySaveWorld = true;
+						loaded.overlayLoadNewWorld = true;
+					}
 					loaded.normalize();
 					return loaded;
 				}

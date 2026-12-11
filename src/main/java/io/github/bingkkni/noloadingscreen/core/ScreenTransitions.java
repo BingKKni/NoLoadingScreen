@@ -4,6 +4,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingCreativeInventoryScreen;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingInventoryScreen;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingPauseScreen;
+import io.github.bingkkni.noloadingscreen.core.gui.LoadWorldOptionsScreen;
+import io.github.bingkkni.noloadingscreen.core.gui.LoadingOverlayOptionsScreen;
 import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import net.minecraft.client.Minecraft;
@@ -23,7 +25,9 @@ public final class ScreenTransitions {
 			|| screen instanceof LoadingCreativeInventoryScreen
 			|| screen instanceof LoadingPauseScreen
 			|| screen instanceof ChatScreen
-			|| screen instanceof NoLoadingScreenOptionsScreen;
+			|| screen instanceof NoLoadingScreenOptionsScreen
+			|| screen instanceof LoadWorldOptionsScreen
+			|| screen instanceof LoadingOverlayOptionsScreen;
 	}
 
 	/** Preserves mouse grab and held movement keys while a transient reconfiguration screen flashes past. */
@@ -37,7 +41,7 @@ public final class ScreenTransitions {
 		if (screen instanceof ConnectScreen && !NoLoadingScreen.hidesConnectScreen(screen)) {
 			NoLoadingScreen.onScreenChanging(screen);
 		}
-		boolean hideSaving = SavingWorldView.visible() && SavingWorldView.isSavingScreen(screen);
+		boolean hideSaving = SavingWorldView.retainingScene() && SavingWorldView.isSavingScreen(screen);
 		boolean hideLoading = NoLoadingScreen.acceleratesLoading()
 			&& screen instanceof LevelLoadingScreen
 			&& PlaceholderWorld.active();

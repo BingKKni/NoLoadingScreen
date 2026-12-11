@@ -10,7 +10,6 @@ import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.LocalSkinPreloader;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PacketTasks;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
@@ -214,7 +213,7 @@ public abstract class MinecraftMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/server/IntegratedServer;isReady()Z")
 	)
 	private boolean nls$dontFreezeWhileServerBoots(final IntegratedServer server) {
-		return (NoLoadingScreenConfig.effective().singleplayerLoadWorld() && LoaderServices.allowsEarlyLocalConnection()) || server.isReady();
+		return (NoLoadingScreen.acceleratesSingleplayerWorld() && LoaderServices.allowsEarlyLocalConnection()) || server.isReady();
 	}
 
 	@WrapMethod(method = "doWorldLoad")
@@ -233,7 +232,7 @@ public abstract class MinecraftMixin {
 			}
 			return;
 		}
-		if (!NoLoadingScreenConfig.effective().singleplayerLoadWorld()) {
+		if (!NoLoadingScreen.acceleratesSingleplayerWorld()) {
 			original.call(levelId, access, packs, stem);
 			return;
 		}
@@ -322,7 +321,7 @@ public abstract class MinecraftMixin {
 			this.level = null;
 			this.pendingConnection = null;
 			SavingWorldView.install();
-			if (SavingWorldView.visible()) {
+			if (SavingWorldView.retainingScene()) {
 				ClientUi.setScreen(minecraft, screen);
 				LoadingWaitLoop.frame(minecraft);
 				return;
@@ -350,7 +349,7 @@ public abstract class MinecraftMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runTick(Z)V")
 	)
 	private void nls$interactiveSaveFrame(final Minecraft minecraft, final boolean renderLevel) {
-		if (SavingWorldView.visible()) LoadingWaitLoop.frame(minecraft);
+		if (SavingWorldView.retainingScene()) LoadingWaitLoop.frame(minecraft);
 		else this.runTick(renderLevel);
 	}
 

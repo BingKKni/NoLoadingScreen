@@ -167,18 +167,25 @@ public final class NoLoadingScreen {
 		final LevelStorageSource.@Nullable LevelStorageAccess access,
 		final @Nullable Dynamic<?> levelDataTag
 	) {
+		onPreparingResources(access, levelDataTag, false);
+	}
+
+	public static void onPreparingResources(
+		final LevelStorageSource.@Nullable LevelStorageAccess access,
+		final @Nullable Dynamic<?> levelDataTag, final boolean newWorld
+	) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.level != null) return;
 		NoLoadingScreenConfig.beginTransition();
-		activeScenario = LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
+		selectSingleplayerWorld(newWorld);
 		resourcePreparation = true;
 		preparationCancelled = false;
 		resourceScreen = ClientUi.screen(minecraft);
 		resourcePlaceholderAttempted = false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
 		WorldPreload.reset();
-		if (!config.singleplayerLoadWorld()) return;
-		if (config.singleplayerPreload()) {
+		if (!config.accelerates(activeScenario)) return;
+		if (singleplayerPreload(config)) {
 			WorldPreload.begin(access, levelDataTag);
 		}
 		enterPhase(JoinPhase.PREPARING_RESOURCES);
@@ -190,8 +197,22 @@ public final class NoLoadingScreen {
 		return resourcePreparation;
 	}
 
+	public static void selectSingleplayerWorld(final boolean newWorld) {
+		activeScenario = newWorld ? LoadingScenario.SINGLEPLAYER_CREATE_WORLD : LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
+	}
+
+	public static boolean acceleratesSingleplayerWorld() {
+		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
+		return activeScenario.isSingleplayerWorldLoad() ? config.accelerates(activeScenario) : config.singleplayerLoadWorld();
+	}
+
+	private static boolean singleplayerPreload(final NoLoadingScreenConfig config) {
+		return activeScenario == LoadingScenario.SINGLEPLAYER_CREATE_WORLD
+			? config.singleplayerCreatePreload() : config.singleplayerPreload();
+	}
+
 	public static boolean preparingResources() {
-		return preparingWorld() && NoLoadingScreenConfig.effective().singleplayerLoadWorld();
+		return preparingWorld() && NoLoadingScreenConfig.effective().accelerates(activeScenario);
 	}
 
 	public static boolean preparationCancelled() {
@@ -230,25 +251,25 @@ public final class NoLoadingScreen {
 		final @Nullable WorldStem stem,
 		final LevelLoadingScreen screen
 	) {
+		if (!activeScenario.isSingleplayerWorldLoad()) selectSingleplayerWorld(false);
 		NoLoadingScreenConfig.continueTransition();
-		activeScenario = LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
 		resourcePreparation = false;
 		preparationCancelled = false;
 		resourceScreen = null;
 		resourcePlaceholderAttempted = false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (!config.singleplayerLoadWorld()) {
+		if (!config.accelerates(activeScenario)) {
 			WorldPreload.reset();
 			return;
 		}
-		if (!config.singleplayerPreload()) {
+		if (!singleplayerPreload(config)) {
 			WorldPreload.reset();
 		}
 		enterPhase(JoinPhase.SERVER_BOOT);
 		overlayTracker = LoadingHud.trackerOf(screen);
 		levelReadySeen = false;
 		LoadingHud.resetSmoothing();
-		if (config.singleplayerPreload() && WorldPreload.hasTarget() && stem != null) {
+		if (singleplayerPreload(config) && WorldPreload.hasTarget() && stem != null) {
 			PlaceholderWorld.uninstall();
 			if (WorldPreload.tryInstallFromWorldStem(stem)) {
 				markTimeline("Promotable preload world installed");
@@ -404,7 +425,7 @@ public final class NoLoadingScreen {
 		boolean local = isLocalGame(minecraft);
 		initialRemoteJoin = !local && !remoteWorldJoined;
 		if (local) {
-			activeScenario = LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
+			if (!activeScenario.isSingleplayerWorldLoad()) selectSingleplayerWorld(false);
 		} else if (initialRemoteJoin) {
 			activeScenario = LoadingScenario.MULTIPLAYER_JOIN_SERVER;
 		} else {
@@ -432,7 +453,7 @@ public final class NoLoadingScreen {
 		if (isLocalGame(minecraft)) {
 			activeScenario = dimensionChanged
 				? LoadingScenario.SINGLEPLAYER_NEW_DIMENSION
-				: LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
+				: activeScenario.isSingleplayerWorldLoad() ? activeScenario : LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
 		} else {
 			activeScenario = LoadingScenario.MULTIPLAYER_LOAD_NEW_WORLD;
 		}
@@ -660,7 +681,7 @@ public final class NoLoadingScreen {
 			ClientUi.setScreen(
 				minecraft,
 				new LoadingPauseScreen(
-					SavingWorldView.visible() ? ClientUi.savingLevel() : Component.translatable(phase.translationKey()),
+					SavingWorldView.retainingScene() ? ClientUi.savingLevel() : Component.translatable(phase.translationKey()),
 					(Runnable) null
 				)
 			);
@@ -890,7 +911,7 @@ public final class NoLoadingScreen {
 		LevelLoadTracker tracker = overlayTracker;
 		if (tracker == null) return null;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (!config.enabled || !config.loadingOverlay) return null;
+		if (!config.showsOverlay(activeScenario)) return null;
 
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.player == null || minecraft.level == null) {
@@ -907,8 +928,9 @@ public final class NoLoadingScreen {
 
 	public static boolean shouldDrawOverlay() {
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (!config.enabled || !config.loadingOverlay) return false;
+		if (!config.showsOverlay(activeScenario)) return false;
 		return PlaceholderWorld.active()
+		if (SavingWorldView.retainingScene()) return SavingWorldView.visible();
 			|| WorldPreload.active()
 			|| preparingResources()
 			|| overlayTracker() != null;

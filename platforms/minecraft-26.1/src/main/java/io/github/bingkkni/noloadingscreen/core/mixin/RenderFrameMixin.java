@@ -78,7 +78,7 @@ public abstract class RenderFrameMixin {
 			var depth = RenderSystem.outputDepthTextureOverride;
 			boolean queryWasRecording = TimerQuery.getInstance().isRecording();
 			try {
-				original.call(advanceGameTime || SavingWorldView.visible());
+				original.call(advanceGameTime || SavingWorldView.retainingScene());
 			} catch (Throwable failure) {
 				if (this.nls$presentationStarted) throw failure;
 				try {

@@ -56,7 +56,7 @@ public abstract class GuiMixin {
 		at = @At(value = "FIELD", target = "Lnet/minecraft/client/Minecraft;clientLevelTeardownInProgress:Z")
 	)
 	private boolean nls$allowLocalSavingUi(final boolean teardown) {
-		return teardown && !(SavingWorldView.visible()
+		return teardown && !(SavingWorldView.retainingScene()
 			&& Minecraft.getInstance().player != null
 			&& PlaceholderWorld.owns(Minecraft.getInstance().player));
 	}

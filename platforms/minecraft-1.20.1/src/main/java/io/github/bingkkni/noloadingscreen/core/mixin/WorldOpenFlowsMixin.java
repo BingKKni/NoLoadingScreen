@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class WorldOpenFlowsMixin {
 	@Inject(method = "createFreshLevel", at = @At("HEAD"))
 	private void nls$preparingFreshResources(final CallbackInfo ci) {
-		NoLoadingScreen.onPreparingResources(null, null);
+		NoLoadingScreen.onPreparingResources(null, null, true);
 	}
 
 	@Inject(method = "createLevelFromExistingSettings", at = @At("HEAD"))
@@ -33,7 +33,7 @@ public abstract class WorldOpenFlowsMixin {
 		final WorldData worldData,
 		final CallbackInfo ci
 	) {
-		NoLoadingScreen.onPreparingResources(access, null);
+		NoLoadingScreen.onPreparingResources(access, null, true);
 	}
 
 	@Inject(

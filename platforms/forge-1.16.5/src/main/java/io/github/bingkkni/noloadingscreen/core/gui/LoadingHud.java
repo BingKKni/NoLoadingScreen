@@ -13,7 +13,7 @@ import net.minecraft.client.gui.screen.WorldLoadProgressScreen;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.chunk.listener.TrackingChunkStatusListener;
 
-/** Draws vanilla loading status text and singleplayer progress bar when loadingOverlay is enabled. */
+/** Draws vanilla loading status text and singleplayer progress bar for enabled overlay scenarios. */
 public final class LoadingHud {
 	private static float smoothedProgress;
 

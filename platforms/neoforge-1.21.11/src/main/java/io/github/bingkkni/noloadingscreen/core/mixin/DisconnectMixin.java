@@ -46,7 +46,7 @@ public abstract class DisconnectMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runTick(Z)V")
 	)
 	private void nls$interactiveSaveFrame(final Minecraft minecraft, final boolean advanceGameTime) {
-		if (SavingWorldView.visible()) LoadingWaitLoop.frame(minecraft);
+		if (SavingWorldView.retainingScene()) LoadingWaitLoop.frame(minecraft);
 		else WaitFrame.draw(minecraft, advanceGameTime);
 	}
 

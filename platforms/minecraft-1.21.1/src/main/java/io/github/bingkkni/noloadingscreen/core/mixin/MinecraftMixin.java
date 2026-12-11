@@ -9,7 +9,6 @@ import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.LocalSkinPreloader;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
-import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
@@ -189,7 +188,7 @@ public abstract class MinecraftMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/server/IntegratedServer;isReady()Z")
 	)
 	private boolean nls$dontFreezeWhileServerBoots(final IntegratedServer server) {
-		return NoLoadingScreenConfig.effective().singleplayerLoadWorld() || server.isReady();
+		return NoLoadingScreen.acceleratesSingleplayerWorld() || server.isReady();
 	}
 
 	@WrapMethod(method = "doWorldLoad")
@@ -200,7 +199,8 @@ public abstract class MinecraftMixin {
 		final boolean newWorld,
 		final Operation<Void> original
 	) {
-		if (!NoLoadingScreenConfig.effective().singleplayerLoadWorld()) {
+		NoLoadingScreen.selectSingleplayerWorld(newWorld);
+		if (!NoLoadingScreen.acceleratesSingleplayerWorld()) {
 			original.call(access, packs, stem, newWorld);
 			return;
 		}
@@ -266,6 +266,7 @@ public abstract class MinecraftMixin {
 		NoLoadingScreen.markTimeline("Client world teardown completed");
 	}
 
+		NoLoadingScreen.selectSingleplayerWorld(newWorld);
 	@Inject(method = "setLevel", at = @At("HEAD"))
 	private void nls$setLevelStart(
 		final ClientLevel level, final ReceivingLevelScreen.Reason reason, final CallbackInfo ci

@@ -34,7 +34,7 @@ def sharedJava = fileTree('../../src/main/java') {
 	exclude '**/platform/SceneRenderer.java', '**/platform/PlayerEnvironment.java', '**/platform/WaitFrame.java'
 	exclude '**/platform/LevelAccess.java', '**/platform/InventoryAccess.java', '**/platform/RegistryLoader.java'
 	exclude '**/platform/FrameSurface.java', '**/platform/ClientReadiness.java', '**/platform/WorldPreloadPlatform.java'
-	exclude '**/gui/LoadingCanvas.java', '**/gui/InventoryScreenAdapter.java'
+	exclude '**/gui/LoadingCanvas.java', '**/gui/InventoryScreenAdapter.java', '**/gui/ScenarioOptionsScreen.java'
 	exclude '**/mixin/EntityAccessor.java', '**/mixin/ParticleEngineMixin.java', '**/mixin/ClientPacketListenerMixin.java'
 	exclude '**/mixin/MinecraftMixin.java', '**/mixin/GuiMixin.java', '**/mixin/HudMixin.java'
 	exclude '**/mixin/LevelRendererMixin.java', '**/mixin/LevelExtractorMixin.java', '**/mixin/LevelRendererAccessor.java'

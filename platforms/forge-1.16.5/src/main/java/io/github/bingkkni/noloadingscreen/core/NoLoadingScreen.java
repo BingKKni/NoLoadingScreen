@@ -143,24 +143,28 @@ public final class NoLoadingScreen {
 	// --- Singleplayer resource preparation & integrated server boot ---
 
 	public static void onPreparingResources() {
+		onPreparingResources(false);
+	}
+
+	public static void onPreparingResources(final boolean newWorld) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.level != null) return;
 		NoLoadingScreenConfig.beginTransition();
-		activeScenario = LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
+		selectSingleplayerWorld(newWorld);
 		resourcePreparation = true;
 		preparationCancelled = false;
 		resourceScreen = ClientUi.screen(minecraft);
 		resourcePlaceholderAttempted = false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
 		WorldPreload.reset();
-		if (!config.singleplayerLoadWorld()) return;
+		if (!config.accelerates(activeScenario)) return;
 		enterPhase(JoinPhase.PREPARING_RESOURCES);
 		tryResourcePlaceholder();
 	}
 
 	public static void beginSingleplayerPreload(@Nullable final SaveFormat.LevelSave access) {
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (access != null && config.singleplayerLoadWorld() && config.singleplayerPreload() && !WorldPreload.hasTarget()) {
+		if (access != null && config.accelerates(activeScenario) && singleplayerPreload(config) && !WorldPreload.hasTarget()) {
 			WorldPreload.begin(access);
 		}
 	}
@@ -170,8 +174,22 @@ public final class NoLoadingScreen {
 		return resourcePreparation;
 	}
 
+	public static void selectSingleplayerWorld(final boolean newWorld) {
+		activeScenario = newWorld ? LoadingScenario.SINGLEPLAYER_CREATE_WORLD : LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
+	}
+
+	public static boolean acceleratesSingleplayerWorld() {
+		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
+		return activeScenario.isSingleplayerWorldLoad() ? config.accelerates(activeScenario) : config.singleplayerLoadWorld();
+	}
+
+	private static boolean singleplayerPreload(final NoLoadingScreenConfig config) {
+		return activeScenario == LoadingScenario.SINGLEPLAYER_CREATE_WORLD
+			? config.singleplayerCreatePreload() : config.singleplayerPreload();
+	}
+
 	public static boolean preparingResources() {
-		return preparingWorld() && NoLoadingScreenConfig.effective().singleplayerLoadWorld();
+		return preparingWorld() && NoLoadingScreenConfig.effective().accelerates(activeScenario);
 	}
 
 	public static boolean preparationCancelled() {
@@ -209,18 +227,18 @@ public final class NoLoadingScreen {
 		@Nullable final IServerConfiguration worldData,
 		@Nullable final WorldLoadProgressScreen screen
 	) {
+		if (!activeScenario.isSingleplayerWorldLoad()) selectSingleplayerWorld(false);
 		NoLoadingScreenConfig.continueTransition();
-		activeScenario = LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
 		resourcePreparation = false;
 		preparationCancelled = false;
 		resourceScreen = null;
 		resourcePlaceholderAttempted = false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (!config.singleplayerLoadWorld()) {
+		if (!config.accelerates(activeScenario)) {
 			WorldPreload.reset();
 			return;
 		}
-		if (!config.singleplayerPreload()) {
+		if (!singleplayerPreload(config)) {
 			WorldPreload.reset();
 		}
 		enterPhase(JoinPhase.SERVER_BOOT);
@@ -228,7 +246,7 @@ public final class NoLoadingScreen {
 		levelReadySeen = false;
 		LoadingHud.resetSmoothing();
 		DynamicRegistries.Impl resolved = registries != null ? registries : PlaceholderRegistries.ready();
-		if (config.singleplayerPreload() && worldData != null && resolved != null && WorldPreload.hasTarget()) {
+		if (singleplayerPreload(config) && worldData != null && resolved != null && WorldPreload.hasTarget()) {
 			PlaceholderWorld.uninstall();
 			if (WorldPreload.tryInstallFromWorldStem(resolved, worldData)) {
 				markTimeline("Preload placeholder installed");
@@ -311,8 +329,8 @@ public final class NoLoadingScreen {
 		initialRemoteJoin = !local && !proxyTransfer;
 		boolean promoted = false;
 		if (local) {
-			activeScenario = LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
-			if (!NoLoadingScreenConfig.effective().singleplayerPreload()) {
+			if (!activeScenario.isSingleplayerWorldLoad()) selectSingleplayerWorld(false);
+			if (!singleplayerPreload(NoLoadingScreenConfig.effective())) {
 				WorldPreload.reset();
 			} else if (loginPacket != null && WorldPreload.tryBeginPromotion(loginPacket)) {
 				promoted = true;
@@ -352,7 +370,7 @@ public final class NoLoadingScreen {
 		if (isLocalGame(minecraft)) {
 			activeScenario = dimensionChanged
 				? LoadingScenario.SINGLEPLAYER_NEW_DIMENSION
-				: LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
+				: activeScenario.isSingleplayerWorldLoad() ? activeScenario : LoadingScenario.SINGLEPLAYER_LOAD_WORLD;
 		} else {
 			activeScenario = LoadingScenario.MULTIPLAYER_LOAD_NEW_WORLD;
 			if (NoLoadingScreenConfig.effective().multiplayerTransfer()) {
@@ -581,7 +599,7 @@ public final class NoLoadingScreen {
 			ClientUi.setScreen(
 				minecraft,
 				new LoadingPauseScreen(
-					SavingWorldView.visible()
+					SavingWorldView.retainingScene()
 						? ClientUi.savingLevel()
 						: new TranslationTextComponent(phase.translationKey()),
 					(Runnable) null
@@ -731,7 +749,7 @@ public final class NoLoadingScreen {
 		TrackingChunkStatusListener tracker = overlayTracker;
 		if (tracker == null) return null;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (!config.enabled || !config.loadingOverlay) return null;
+		if (!config.showsOverlay(activeScenario)) return null;
 
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.player == null || minecraft.level == null) {
@@ -748,8 +766,9 @@ public final class NoLoadingScreen {
 
 	public static boolean shouldDrawOverlay() {
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (!config.enabled || !config.loadingOverlay) return false;
+		if (!config.showsOverlay(activeScenario)) return false;
 		return PlaceholderWorld.active() || overlayTracker() != null;
+		if (SavingWorldView.retainingScene()) return SavingWorldView.visible();
 	}
 
 	private static void clearOverlay() {

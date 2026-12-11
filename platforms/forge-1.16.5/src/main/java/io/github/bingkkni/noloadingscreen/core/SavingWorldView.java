@@ -56,8 +56,12 @@ public final class SavingWorldView {
 		return ownsPlaceholder;
 	}
 
-	public static boolean visible() {
+	public static boolean retainingScene() {
 		return saving() && PlaceholderWorld.active();
+	}
+
+	public static boolean visible() {
+		return retainingScene() && NoLoadingScreenConfig.savingPolicy().showsOverlay(LoadingScenario.SINGLEPLAYER_SAVE_WORLD);
 	}
 
 	public static boolean isSavingScreen(@Nullable final Screen screen) {

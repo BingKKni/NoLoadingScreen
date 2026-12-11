@@ -15,11 +15,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(WorldOpenFlows.class)
 public abstract class WorldOpenFlowsMixin {
 	@Inject(
-		method = {"loadLevel", "createFreshLevel", "createLevelFromExistingSettings"},
+		method = "loadLevel",
 		at = @At("HEAD")
 	)
 	private void nls$preparingResources(final CallbackInfo ci) {
 		NoLoadingScreen.onPreparingResources(null, null);
+	}
+
+	@Inject(method = {"createFreshLevel", "createLevelFromExistingSettings"}, at = @At("HEAD"))
+	private void nls$preparingCreation(final CallbackInfo ci) {
+		NoLoadingScreen.onPreparingResources(null, null, true);
 	}
 
 	@WrapOperation(
