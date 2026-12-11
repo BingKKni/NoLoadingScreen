@@ -18,6 +18,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.BossHealthOverlay;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
+import net.minecraft.client.gui.screens.Screen;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -150,8 +151,15 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 	private void nls$drawLoadingOverlay(
 		final GuiGraphics graphics, final DeltaTracker deltaTracker, final CallbackInfo ci
 	) {
-		if (ScreenTransitions.isTerrainLoadingScreen(ClientUi.screen(Minecraft.getInstance()))) return;
-		if (!NoLoadingScreen.shouldDrawOverlay()) return;
-		LoadingHud.draw(new LoadingCanvas(graphics), NoLoadingScreen.overlayListener());
+		Minecraft client = Minecraft.getInstance();
+		if (ScreenTransitions.isTerrainLoadingScreen(ClientUi.screen(client))) return;
+		if (NoLoadingScreen.shouldCoverEmptyTransfer(client)) {
+			Screen.renderMenuBackgroundTexture(
+				graphics, Screen.MENU_BACKGROUND, 0, 0, 0.0F, 0.0F, graphics.guiWidth(), graphics.guiHeight()
+			);
+			LoadingHud.draw(new LoadingCanvas(graphics), null);
+		} else if (NoLoadingScreen.shouldDrawOverlay()) {
+			LoadingHud.draw(new LoadingCanvas(graphics), NoLoadingScreen.overlayListener());
+		}
 	}
 }

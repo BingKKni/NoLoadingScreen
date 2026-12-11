@@ -12,6 +12,7 @@
 		"LevelAccessor",
 		"MinecraftServerMixin",
 		"PlayerListMixin",
+		"ServerGamePacketListenerImplMixin",
 		"ChatScreenMixin",
 		"CommandSuggestionsMixin",
 		"KeyboardHandlerMixin",

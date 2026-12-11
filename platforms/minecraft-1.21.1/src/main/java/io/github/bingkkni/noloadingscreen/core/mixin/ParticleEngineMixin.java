@@ -24,7 +24,7 @@ public abstract class ParticleEngineMixin {
 
 	@Inject(
 		method = "render(Lnet/minecraft/client/renderer/LightTexture;Lnet/minecraft/client/Camera;F)V",
-		at = @At("RETURN")
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LightTexture;turnOffLightLayer()V")
 	)
 	private void nls$renderLocalDebris(
 		final LightTexture lightTexture, final Camera camera, final float partialTick, final CallbackInfo ci

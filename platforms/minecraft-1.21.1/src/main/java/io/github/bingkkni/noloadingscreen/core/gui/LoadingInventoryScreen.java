@@ -3,6 +3,7 @@ package io.github.bingkkni.noloadingscreen.core.gui;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import java.util.function.BooleanSupplier;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
 /** Vanilla 1.21.1 inventory presentation and local manipulation without server packets. */
@@ -13,6 +14,14 @@ public final class LoadingInventoryScreen extends InventoryScreenAdapter {
 
 	@Override
 	protected void handleSlotStateChanged(final int slotId, final int containerId, final boolean newState) {}
+
+	@Override
+	public void resize(final Minecraft minecraft, final int width, final int height) {
+		this.withPlayer(() -> {
+			super.resize(minecraft, width, height);
+			return true;
+		});
+	}
 
 	@Override
 	public boolean mouseClicked(final double mouseX, final double mouseY, final int button) {

@@ -105,7 +105,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 	}
 
 	@WrapOperation(
-		method = "handleLogin",
+		method = {"handleLogin", "handleSetChunkCacheRadius"},
 		at = @At(
 			value = "INVOKE",
 			target = "Lnet/minecraft/client/Options;setServerRenderDistance(I)V"
@@ -114,7 +114,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 	private void nls$preservePromotedViewDistance(
 		final Options options, final int distance, final Operation<Void> original
 	) {
-		if (NoLoadingScreen.acceleratesLoading() || WorldPreload.hasPendingPromotion()) {
+		if (WorldPreload.isPromotingLevel(this.level) || WorldPreload.keepsPromotedRenderDistance() || WorldPreload.hasPendingPromotion()) {
 			original.call(options, Integer.valueOf(Math.max(distance, WorldPreloadPlatform.renderDistance(Minecraft.getInstance()))));
 		} else {
 			original.call(options, Integer.valueOf(distance));
@@ -137,9 +137,14 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		if (WorldPreload.isPromotingLevel(incoming)) {
 			minecraft.options.setServerRenderDistance(Math.max(this.serverChunkRadius, WorldPreloadPlatform.renderDistance(minecraft)));
 		} else if (NoLoadingScreen.acceleratesLoading()) {
+			// Use the destination radius for the initial renderer allocation.
 			minecraft.options.setServerRenderDistance(this.serverChunkRadius);
 		}
-		original.call(minecraft, incoming, reason);
+		if (NoLoadingScreen.hasRetainedTransferScene(minecraft)) {
+			PlaceholderWorld.handoff(minecraft, () -> original.call(minecraft, incoming, reason));
+		} else {
+			original.call(minecraft, incoming, reason);
+		}
 	}
 
 	@Inject(
@@ -219,6 +224,9 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 				WorldPreload.applyPromotedClientState(minecraft.player);
 				WorldPreload.seedRealLevel(minecraft, (ClientPacketListener) (Object) this, this.level, this.serverChunkRadius);
 			}
+		} catch (RuntimeException | Error failure) {
+			if (onClientThread && NoLoadingScreen.hasRetainedTransferScene(minecraft)) PlaceholderWorld.uninstall();
+			throw failure;
 		} finally {
 			LoadingWork.endTiming(LoadingWork.Stage.LOGIN, timing);
 			if (onClientThread) {
@@ -258,8 +266,13 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 	private void nls$followServerPosition(
 		final ClientboundPlayerPositionPacket packet, final Operation<Void> original
 	) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if (minecraft == null || !minecraft.isSameThread()) {
+			original.call(packet);
+			return;
+		}
 		WorldPreload.preserveAcrossInitialTeleport(
-			Minecraft.getInstance().player,
+			minecraft.player,
 			packet.getX(),
 			packet.getY(),
 			packet.getZ(),
@@ -289,6 +302,16 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		final ClientboundForgetLevelChunkPacket packet, final CallbackInfo ci
 	) {
 		WorldPreload.onAuthoritativeChunk(packet.pos().x, packet.pos().z);
+	}
+
+	@Inject(method = "startWaitingForNewLevel", at = @At("HEAD"))
+	private void nls$applyPromotedStateBeforeWaiting(
+		final LocalPlayer player,
+		final ClientLevel level,
+		final ReceivingLevelScreen.Reason reason,
+		final CallbackInfo ci
+	) {
+		WorldPreload.applyPromotedClientState(player);
 	}
 
 	@Inject(method = "startWaitingForNewLevel", at = @At("RETURN"))

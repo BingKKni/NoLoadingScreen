@@ -316,7 +316,10 @@ public final class PlaceholderWorld {
 		if (!allowed()) return false;
 
 		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft.level != null || NoLoadingScreen.hasActiveConfigOrPlayProtocol(minecraft)) return false;
+		boolean activeProtocol = isPromotable
+			? NoLoadingScreen.hasActivePlayProtocol(minecraft)
+			: NoLoadingScreen.hasActiveConfigOrPlayProtocol(minecraft);
+		if (minecraft.level != null || activeProtocol) return false;
 
 		building = true;
 		try {
@@ -346,6 +349,8 @@ public final class PlaceholderWorld {
 		try {
 			adoptedView = pos;
 			initializeMovement(preloadedMode, mayFly, flying);
+			minecraft.setCameraEntity(player);
+			SceneRenderer.prepareView(minecraft);
 			SceneRenderer.setLevel(minecraft, level);
 			minecraft.particleEngine.setLevel(level);
 			restoreView(dismissScreen);
@@ -387,6 +392,7 @@ public final class PlaceholderWorld {
 			chunkRadius, simDistance, hardcore, isFlat, isDebug, biomeZoomSeed, seaLevel, environment
 		);
 		level = scene.level();
+		level.getChunkSource().updateViewCenter(Mth.floor(pos.x) >> 4, Mth.floor(pos.z) >> 4);
 		ClientPacketListener listener = scene.listener();
 		placeholderConnection.retire(listener);
 		gameMode = new MultiPlayerGameMode(minecraft, listener);
@@ -483,6 +489,29 @@ public final class PlaceholderWorld {
 	}
 
 	public static void uninstall() {
+		uninstall(true);
+	}
+
+	public static void handoff(final Minecraft client, final Runnable attach) {
+		try {
+			uninstall(false);
+			attach.run();
+			client.gameRenderer.resetData();
+		} catch (RuntimeException | Error failure) {
+			try (CleanupTasks cleanup = new CleanupTasks()) {
+				detachEngines(client, cleanup);
+			}
+			throw failure;
+		}
+	}
+
+	private static void detachEngines(final Minecraft client, final CleanupTasks cleanup) {
+		cleanup.run(() -> SceneRenderer.setLevel(client, null));
+		cleanup.run(() -> client.particleEngine.setLevel(null));
+		cleanup.run(client.gameRenderer::resetData);
+	}
+
+	private static void uninstall(final boolean detach) {
 		if (uninstalling
 			|| !installed
 				&& level == null
@@ -516,15 +545,7 @@ public final class PlaceholderWorld {
 				cleanup.run(() -> {
 					if (client.level == null) client.setCameraEntity(null);
 				});
-				cleanup.run(() -> {
-					if (client.level == null) SceneRenderer.setLevel(client, null);
-				});
-				cleanup.run(() -> {
-					if (client.level == null) client.particleEngine.setLevel(null);
-				});
-				cleanup.run(() -> {
-					if (client.level == null) client.gameRenderer.resetData();
-				});
+				if (detach && client.level == null) detachEngines(client, cleanup);
 			} finally {
 				resetStateFields();
 				level = null;
@@ -899,6 +920,21 @@ public final class PlaceholderWorld {
 		return WorldPreloadPlatform.captureClientMotionState(
 			player, preloadDimensionId, movement, controls, preloadMovementAllowed
 		);
+	}
+
+	public static float @Nullable [] currentLook() {
+		LocalPlayer localPlayer = player;
+		if (!installed || localPlayer == null) return null;
+		return new float[] {
+			localPlayer.getYRot(), localPlayer.getXRot(),
+			localPlayer.xBob, localPlayer.yBob, localPlayer.xBobO, localPlayer.yBobO
+		};
+	}
+
+	public static void applyLook(final float @Nullable [] look) {
+		LocalPlayer localPlayer = player;
+		if (!installed || localPlayer == null || look == null || look.length < 6) return;
+		WorldPreloadPlatform.applyClientLook(localPlayer, look[0], look[1], look[2], look[3], look[4], look[5]);
 	}
 
 	private static void publishPreloadState(final LocalPlayer localPlayer) {

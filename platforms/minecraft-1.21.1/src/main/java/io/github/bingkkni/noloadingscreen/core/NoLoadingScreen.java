@@ -76,6 +76,8 @@ public final class NoLoadingScreen {
 	private static @Nullable StoringChunkProgressListener progressListener;
 	private static @Nullable LevelLoadStatusManager activeStatusManager;
 	private static boolean overlayActive;
+	private static @Nullable ClientLevel transferPresentationLevel;
+	private static long transferPresentationDeadline;
 	private static boolean levelReadySeen;
 	private static long clientReadyAtMs = -1L;
 
@@ -325,13 +327,22 @@ public final class NoLoadingScreen {
 	}
 
 	public static boolean hasActiveConfigOrPlayProtocol(final Minecraft minecraft) {
+		return hasActiveProtocol(minecraft, true);
+	}
+
+	public static boolean hasActivePlayProtocol(final Minecraft minecraft) {
+		return hasActiveProtocol(minecraft, false);
+	}
+
+	private static boolean hasActiveProtocol(final Minecraft minecraft, final boolean includeConfig) {
 		if (minecraft.getConnection() != null) return true;
 		ConnectScreen connect = suppressedConnectScreen;
 		if (connect != null) {
 			Connection conn = ((ConnectScreenAccessor) connect).nls$connection();
 			if (conn != null) {
 				PacketListener listener = conn.getPacketListener();
-				if (listener instanceof ClientConfigurationPacketListener || listener instanceof ClientGamePacketListener) {
+				if ((includeConfig && listener instanceof ClientConfigurationPacketListener)
+					|| listener instanceof ClientGamePacketListener) {
 					return true;
 				}
 			}
@@ -339,7 +350,8 @@ public final class NoLoadingScreen {
 		Connection pending = ((PendingConnectionAccessor) minecraft).nls$pendingConnection();
 		if (pending != null) {
 			PacketListener listener = pending.getPacketListener();
-			return listener instanceof ClientConfigurationPacketListener || listener instanceof ClientGamePacketListener;
+			return (includeConfig && listener instanceof ClientConfigurationPacketListener)
+				|| listener instanceof ClientGamePacketListener;
 		}
 		return false;
 	}
@@ -443,10 +455,13 @@ public final class NoLoadingScreen {
 			if (!activeScenario.isSingleplayerWorldLoad()) selectSingleplayerWorld(false);
 			if (!singleplayerPreload(NoLoadingScreenConfig.effective())) {
 				WorldPreload.reset();
-			} else if (loginPacket != null && WorldPreload.tryBeginPromotion(loginPacket)) {
-				promoted = true;
 			} else {
-				WorldPreload.prepareHandoff();
+				WorldPreload.pump(minecraft);
+				if (loginPacket != null && WorldPreload.tryBeginPromotion(loginPacket)) {
+					promoted = true;
+				} else {
+					WorldPreload.prepareHandoff();
+				}
 			}
 		} else if (initialRemoteJoin) {
 			activeScenario = LoadingScenario.MULTIPLAYER_JOIN_SERVER;
@@ -466,9 +481,17 @@ public final class NoLoadingScreen {
 		releaseSuppressedConfigScreen(false);
 		outgoing = null;
 		if (!promoted) {
+			if (local) {
+				WorldPreload.captureLookBeforeUninstall(PlaceholderWorld.currentLook());
+			}
 			PlaceholderWorld.captureCape();
-			PlaceholderWorld.uninstall();
+			if (loginPacket == null || !hasRetainedTransferScene(minecraft)) PlaceholderWorld.uninstall();
 		}
+	}
+
+	public static boolean hasRetainedTransferScene(final Minecraft client) {
+		return remoteWorldJoined && !isLocalGame(client) && acceleratesLoading() && client.level == null
+			&& PlaceholderWorld.active() && !PlaceholderWorld.syntheticActive();
 	}
 
 	public static void onRespawnStarting(final boolean dimensionChanged) {
@@ -501,6 +524,7 @@ public final class NoLoadingScreen {
 		clearHold();
 		levelReadySeen = false;
 		clientReadyAtMs = -1L;
+		transferPresentationLevel = null;
 		clearOverlay();
 	}
 
@@ -612,6 +636,14 @@ public final class NoLoadingScreen {
 		}
 		Screen fallback = waitingScreen();
 		if (fallback != null) ClientUi.setScreen(minecraft, fallback);
+	}
+
+	public static void restoreCreationFallback() {
+		Minecraft client = Minecraft.getInstance();
+		if (activeScenario == LoadingScenario.SINGLEPLAYER_CREATE_WORLD && progressListener != null
+			&& client.level == null && !PlaceholderWorld.active() && ClientUi.screen(client) == null) {
+			ClientUi.setScreen(client, new LevelLoadingScreen(progressListener));
+		}
 	}
 
 	public static @Nullable Screen waitingScreen() {
@@ -819,6 +851,10 @@ public final class NoLoadingScreen {
 		LoadingWork.worldArriving();
 		loadStartMs = ClientRuntime.millis();
 		overlayActive = true;
+		if (activeScenario == LoadingScenario.MULTIPLAYER_LOAD_NEW_WORLD) {
+			transferPresentationLevel = Minecraft.getInstance().level;
+			transferPresentationDeadline = Long.MAX_VALUE;
+		}
 		LoadingHud.resetSmoothing();
 		enterPhase(JoinPhase.RECEIVING_CHUNKS);
 		markTimeline("Waiting for world data");
@@ -884,6 +920,10 @@ public final class NoLoadingScreen {
 	public static void onLevelReady() {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		levelReadySeen = true;
+		if (transferPresentationLevel != null && transferPresentationDeadline == Long.MAX_VALUE) {
+			// A valid destination can have no visible terrain, such as a void world.
+			transferPresentationDeadline = ClientRuntime.millis() + 1000L;
+		}
 		if (loadStartMs < 0L) {
 			completeJoinWhenReady();
 			return;
@@ -958,6 +998,16 @@ public final class NoLoadingScreen {
 			return null;
 		}
 		return progressListener;
+	}
+
+	public static boolean shouldCoverEmptyTransfer(final Minecraft client) {
+		if (transferPresentationLevel == null) return false;
+		if (transferPresentationLevel != client.level || ClientRuntime.millis() >= transferPresentationDeadline
+			|| SceneRenderer.countRenderedSections(client) > 0) {
+			transferPresentationLevel = null;
+			return false;
+		}
+		return NoLoadingScreenConfig.effective().showsOverlay(LoadingScenario.MULTIPLAYER_LOAD_NEW_WORLD);
 	}
 
 	public static boolean shouldDrawOverlay() {
