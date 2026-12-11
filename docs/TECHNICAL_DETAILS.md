@@ -58,20 +58,22 @@ All tracked test sources, fixtures, Mixins, resources, launchers, and verificati
 
 ### Scene selection
 
-The configuration contains eight booleans:
+The configuration contains nine feature toggles and six per-scenario loading overlay toggles:
 
 | Field | Default | Scope |
 |---|---|---|
 | `enabled` | `true` | Master switch |
-| `loadingOverlay` | `false` | Loading status only |
-| `loadWorld` | `true` | Singleplayer entry |
-| `preloadMode` | `true` | Singleplayer Anvil chunk preloading and motion handoff; also requires `loadWorld` (migrates legacy `immersiveMode` key) |
-| `loadNewDimension` | `true` | Singleplayer dimension changes |
+| `loadWorld` | `true` | Singleplayer existing-world entry (accepts `enterWorld` alias) |
+| `createWorld` | `true` | Singleplayer new-world creation |
+| `preloadMode` | `true` | Singleplayer terrain preload (Anvil prefetch & early motion for existing saves; server-streamed look-only preview for new worlds); requires `loadWorld` or `createWorld` (migrates legacy `immersiveMode`) |
+| `loadNewDimension` | `true` | Singleplayer new dimension/world transitions |
 | `saveWorld` | `true` | Singleplayer save retention |
 | `joinServer` | `false` | Initial multiplayer connection |
 | `loadNewWorld` | `true` | Multiplayer dimensions and backend transfers |
+| `overlayEnterWorld` / `overlayCreateWorld` / `overlayJoinServer` | `true` | Vanilla info overlay during singleplayer enter/create and multiplayer first join |
+| `overlayLoadNewDimension` / `overlaySaveWorld` / `overlayLoadNewWorld` | `false` | Vanilla info overlay during singleplayer dimension/save and multiplayer world changes |
 
-Missing fields in 1.2 configurations retain these defaults. `/nls`, `/noloadingscreen`, and `/noloadscreens` open the same two-column settings page as Mod Menu or the loader's Mods screen. Overlay state cannot enable a disabled scenario.
+Legacy `loadingOverlay: true` migrates all six overlay flags to `true` when none of the new keys are present; legacy `loadWorld: false` without `createWorld` migrates `createWorld: false`. Settings expose a root screen plus two sub-screens ("Load World" and "Loading Info Overlay", each with a bottom "Back" button); when a scenario feature is disabled, its overlay control locks inactive showing ON while preserving the stored preference for restoration. `/nls`, `/noloadingscreen`, and `/noloadscreens` are guarded against `ChatScreen.keyPressed` screen clearing across all loaders/versions and merge local Brigadier completions and syntax highlighting into client chat suggestions without mutating the server command tree.
 
 Loading entry captures all eight settings, including disabled entries. Boot, login, and placeholder fallback retain that snapshot; readiness, cancellation, and terminal failures release it. Cancelling or disconnecting during singleplayer resource preparation aborts the world-open continuation before server startup and closes the loaded `WorldStem` and world storage lock cleanly; confirmation dialogs release the placeholder without cancelling continuation. Saving captures a separate policy. Forge 1.16.5 uses exception-safe teardown with a privately relocated Java 8 MixinExtras runtime, so a failed save cannot leave stale policy or retained references.
 
@@ -88,6 +90,7 @@ Across all 18 targets (`26.3` down to `1.16.5` Forge), `preloadMode` replaces th
 1. **Read-only Anvil prefetch & decode**: `WorldPreload.begin` resolves the saved player state (`Pos`, `Rotation`, `Dimension`, `playerGameType`, `abilities.mayfly`/`abilities.flying`, and movement eligibility) and prefetches compressed `.mca`/`.mcc` payloads in spawn-first spiral order via `AnvilRegionReader` (closing `FileChannel` handles immediately). Once the target dimension and registries are available, background workers decode sections/heightmaps/light layers and pre-build chunk packets in `WorldPreloadPlatform`, while `WorldPreload.pump` mounts bounded batches per frame and flushes lighting once per batch.
 2. **Flight & input policy**: Flight capability comes strictly from saved NBT (`abilities.mayfly`, falling back to `SPECTATOR` only when missing — never blindly from Creative mode), while `abilities.flying` preserves mid-air state. `PlaceholderControls.setFlightToggleLocked(true)` prevents double-tap Space flight toggling until the real server finishes loading; once the spawn chunk mounts, normal walking, sprinting, sneaking, and jumping run at vanilla speed within mounted chunks (staying look-only if `RootVehicle`, `SleepingX`, or `Health <= 0`).
 3. **In-place promotion & seamless motion handoff**: When the integrated server connects (`ClientboundLoginPacket` metadata parity confirmed), `WorldPreload.tryBeginPromotion` detaches the preloaded `ClientLevel` / `ClientWorld` without tearing down renderer state or chunk meshes (`PromotableClientLevel` / `PromotableClientWorld`). Before outgoing login packets flush, `PlayerListMixin` invokes `WorldPreload.applyServerSync`, writing moved position, look, sprint, crouch, ground state, and velocity onto `ServerPlayer` (clamped inside `MAX_PRELOAD_TRAVEL_DIST` and world border). After login and across initial `handleMovePlayer` / `ClientboundUpdateAttributesPacket`, `WorldPreload` preserves moved position, pose, and sprint continuity unless a third-party mod relocated the player on join, while allowing real server attributes and effects to apply cleanly.
+4. **New-world creation streaming preview**: When creating a singleplayer world with both `createWorld` and `preloadMode` enabled, `IntegratedServer` executes `setInitialSpawn` and `prepareLevels` completely unmodified so vanilla and modded startup hooks run intact. `MinecraftServerMixin` and `NewWorldPreview` observe `prepareLevels` on the server thread, serializing already-`FULL` spawn and nearby chunks (radius capped at 3) into immutable `DecodedChunk` snapshots for `WorldPreload.readyQueue`. The client lazily installs a promotable level restricted to **look-around only** (`movementAllowed = false`, no position sync back to server), then promotes in place on login so authoritative game rules, world time, weather, bonus chest, and mod join logic apply seamlessly.
 
 For 1.18.2–1.20.1, synthetic scenes center chunk storage before mounting and render hands on placeholder interpolation time. Mouse button, scroll, and movement callbacks bind the placeholder at execution and release it in `finally`, including nested callbacks during synchronous world entry. Retained-scene mining reuses vanilla game-mode APIs behind an offline connection; local block changes are disposable and never written back to the save. Legacy Forge logos use a root filename for the mod-list resource API.
 
@@ -106,6 +109,8 @@ Current feedback handoff: all 18 targets compile, but the final diagnostic hooks
 ## 3. Compatibility and verification
 
 Compatibility uses `CompatibilityProbe`, `CompatibilityMixinPlugin`, and public `MethodHandle` bindings. No exact-version runtime allowlists, private scheduler changes, private-field mutation, return-value replacement, or feature disabling are permitted. Safe fallback is a failure of that compatibility scenario, not a successful acceptance result.
+
+Replay mod compatibility uses `ReplayCompatibility` and `ReplayProbe` to dynamically probe **ReplayMod** (including `reforgedplay` / `reforgedplaymod`) via `ReplayModReplay.instance.getReplayHandler()` and **Flashback** via `isInReplay()` / `getReplayServer()`. During active playback, timeline seeking, or video export, NLS yields completely (including pause interception, camera/player hooks, placeholders, save retention, and `LoadingWork.PACKETS` packet throttling so seek bursts are never throttled). During live recording, preview chunk mounts strictly require an offline `PlaceholderConnection`, and when Flashback is present login hands off to a fresh level populated by authoritative packets without disrupting recording finalization.
 
 Survey and test supported releases in Fabric → NeoForge → Forge order. Samples include the latest supported version and the most-downloaded version for each target, with required dependencies. Modrinth per-version download counts are the primary measure; conflicting CurseForge pairings are separate samples. Forge community ports (Embeddium/Rubidium, Oculus, Radium/RoadRunner) remain distinct from upstream Sodium/Iris/Lithium identities. Closed-source obfuscated mods are excluded from compatibility implementation.
 

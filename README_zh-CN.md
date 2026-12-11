@@ -27,8 +27,8 @@ NoLoadingScreen 是一款**纯客户端**模组，支持 Fabric、NeoForge 和 F
 
 - **单人游玩更丝滑**：新建或进入世界、进出下界/末地、甚至保存退出时，都不再被加载界面打断，整个过程自然顺畅。
 - **多人切服无缝衔接**：跨服切子服、切维度时，画面会先留住你刚刚离开的世界，直到新世界准备好再自然切入；聊天记录、屏幕大标题和底部提示文字都会平滑衔接，不会突然消失。
-- **分场景选择**：进入世界、切换维度、保存、首次入服和多人切换世界分别设有开关。首次入服默认保留原版界面。
-- **预加载模式（默认开启）**：在本地服务器启动完成前提前预加载周围区块，让你进图时就能自由转头、行走、疾跑和跳跃；加载完成后直接保留你的位移、视角与奔跑状态，不再拉回原出生点。
+- **分场景选择**：单人进入世界、创建世界、加载新维度/世界、保存世界，以及多人首次入服与加载新世界均可独立开关；各场景是否显示原版加载信息浮层也可在二级菜单中单独定制。
+- **预加载模式（默认开启）**：进入已有单人世界时，在本地服务器启动完成前提前预加载周围区块，让你进图时就能自由转头、行走、疾跑和跳跃并无缝衔接状态；创建新世界时，首个出生区块生成后也会第一时间呈现新世界供自由环顾，并在服务端准备完毕后自然同步规则与时间。
 
 ## 下载与安装
 
@@ -62,15 +62,15 @@ NoLoadingScreen 是一款**纯客户端**模组，支持 Fabric、NeoForge 和 F
 
 ## 游戏内设置
 
-在游戏里输入 `/nls`（或 `/noloadingscreen`、`/noloadscreens`），或者通过 [Mod Menu](https://modrinth.com/mod/modmenu)（Fabric）/ Mod 列表（NeoForge、Forge）都可以随时打开设置页，也可以直接编辑 `.minecraft/config/noloadingscreen.json`。
+在游戏里输入 `/nls`（或 `/noloadingscreen`、`/noloadscreens`，支持 Tab 自动补全），或者通过 [Mod Menu](https://modrinth.com/mod/modmenu)（Fabric）/ Mod 列表（NeoForge、Forge）都可以随时打开设置页，也可以直接编辑 `.minecraft/config/noloadingscreen.json`。
 
 | 选项 | 默认值 | 作用 |
 |:--|:--:|:--|
 | 启用 Mod | 开 | 所有加载场景的总开关 |
-| 信息浮层 | 关 | 显示加载状态与单人进度，不会单独开启任何加载场景 |
-| 加载世界 | 开 | 隐藏进入单人世界时的加载界面 |
-| 预加载模式 | 开 | 在本地服务器启动完成前提前加载附近区块并允许提前移动；需要同时开启“加载世界” |
-| 加载新维度 | 开 | 隐藏单人切换维度时的加载界面 |
+| 信息浮层（二级菜单） | 进入/创建/首次入服开，其余关 | 按场景单独控制是否显示原版加载信息浮层；对应功能关闭时该项自动锁定为开 |
+| 加载世界（二级菜单） | 进入世界开 / 创建世界开 | 分别控制单人进入已有世界与创建新世界时是否隐藏加载界面 |
+| 预加载模式 | 开 | 提前呈现单人世界地形（进旧档可提前移动，建新档可先环顾）；需要开启进入或创建世界 |
+| 加载新维度/世界 | 开 | 隐藏单人加载新维度或世界时的加载界面 |
 | 保存世界 | 开 | 保留当前单人世界画面，直到保存完成 |
 | 进入服务器 | 关 | 隐藏首次连接多人服务器时的加载界面 |
 | 加载新世界 | 开 | 多人切维度或切子服时保留旧世界画面 |
@@ -83,6 +83,7 @@ NoLoadingScreen 是一款**纯客户端**模组，支持 Fabric、NeoForge 和 F
 
 - **画面与渲染**：Sodium、Iris、ImmediatelyFast、Sodium Extra、Reese's Sodium Options、MoreCulling、EntityCulling、Particle Core、WaveyCapes
 - **性能优化**：Lithium、FerriteCore、ModernFix、BadOptimizations、Dynamic FPS、Remove Reloading Screen（RRLS）
+- **回放与录制**：ReplayMod、ReForgedPlay、Flashback（回放播放与拖动时间轴时自动退让，录制过程互不干扰）
 - **联机与菜单**：ViaFabricPlus（Fabric）、ViaForge（提供对应版本的 Forge / NeoForge）、Mod Menu（Fabric）、Cloth Config
 
 ## 使用小贴士

@@ -58,20 +58,22 @@ Forge 26.3 编译基线为 `66.0.0`，NeoForge 26.3 为 `26.3.0.76`。CI 还通�
 
 ### 场景选择
 
-配置包含八个布尔字段：
+配置包含九项功能开关与六项分场景加载信息浮层开关：
 
 | 字段 | 默认值 | 范围 |
 |---|---|---|
 | `enabled` | `true` | 总开关 |
-| `loadingOverlay` | `false` | 仅控制加载信息 |
-| `loadWorld` | `true` | 单人进入世界 |
-| `preloadMode` | `true` | 单人 Anvil 区块预加载与动作衔接，还需要 `loadWorld`（兼容读取旧 `immersiveMode` 键） |
-| `loadNewDimension` | `true` | 单人切维度 |
+| `loadWorld` | `true` | 单人进入已有世界（兼容 `enterWorld` 别名） |
+| `createWorld` | `true` | 单人创建新世界 |
+| `preloadMode` | `true` | 单人世界预加载（旧存档读盘预取与提前移动；新建世界服务端首区块流式预览与仅环顾），需要开启 `loadWorld` 或 `createWorld`（兼容旧 `immersiveMode` 键） |
+| `loadNewDimension` | `true` | 单人加载新维度/世界 |
 | `saveWorld` | `true` | 单人保存时保留画面 |
 | `joinServer` | `false` | 首次多人连接 |
 | `loadNewWorld` | `true` | 多人切维度与切子服 |
+| `overlayEnterWorld` / `overlayCreateWorld` / `overlayJoinServer` | `true` | 单人进入/创建世界、多人首次进入世界的原版信息浮层 |
+| `overlayLoadNewDimension` / `overlaySaveWorld` / `overlayLoadNewWorld` | `false` | 单人切维度/世界、单人保存、多人加载新世界的原版信息浮层 |
 
-1.2 配置缺失的字段沿用上述默认值。`/nls`、`/noloadingscreen`、`/noloadscreens` 与 Mod Menu／加载器 Mod 列表打开同一个双列设置页。信息浮层不会单独启用关闭的场景。
+旧版配置文件中的 `loadingOverlay: true` 会在未定义新浮层字段时自动迁移为全部 6 项开启；`loadWorld: false` 且缺失 `createWorld` 时同步迁移为 `createWorld: false`。设置页分为主菜单与两个二级页面（「加载世界」与「加载信息浮层」，底部均提供「返回」按钮）；当某场景对应的功能被关闭时，浮层二级页内对应按钮会锁定不可点击并显示恒为开，同时保留原有持久化偏好，待功能重新开启后自动恢复。`/nls`、`/noloadingscreen`、`/noloadscreens` 在全版本/加载器均受 `ChatScreen.keyPressed` 保护不被关闭，并通过本地 Brigadier 节点在客户端聊天补全中合并去重，支持 Tab 补全且不污染服务端命令树。
 
 加载入口捕获全部八项设置，包括禁用的场景。启动、登录和占位失败回退沿用同一快照；就绪、取消与终止性错误释放快照。在单人世界资源准备阶段取消或断开时，会在服务端启动前中止后续开图流程，并安全释放已加载的 `WorldStem` 与存档锁；原版确认弹窗只释放占位世界，不会误取消后续加载。保存使用独立策略。Forge 1.16.5 使用私有重定位的 Java 8 MixinExtras 实现异常安全退出，避免保存失败后残留策略或世界引用。
 
@@ -88,6 +90,7 @@ Forge 26.3 编译基线为 `66.0.0`，NeoForge 26.3 为 `26.3.0.76`。CI 还通�
 1. **只读 Anvil 预取与后台解码**：`WorldPreload.begin` 解析玩家存档标签（`Pos`、`Rotation`、`Dimension`、`playerGameType`、`abilities.mayfly`/`abilities.flying` 与移动权限），通过 `AnvilRegionReader` 按出生点向外螺旋序只读预取 `.mca`/`.mcc` 压缩载荷（用毕立即关闭 `FileChannel`）。待维度配置与注册表就绪后，后台线程在 `WorldPreloadPlatform` 完成区块段、高度图与光照解包并预构区块数据包，主线程在 `WorldPreload.pump` 中按每帧预算限量挂载并批量刷新光照。
 2. **飞行权限与姿态锁定**：是否允许飞行严格读取存档 NBT 中的 `abilities.mayfly`（仅当缺失时才按旁观者模式兜底，不直接推断创造模式可飞），并读取 `abilities.flying` 保留浮空状态；加载期间通过 `PlaceholderControls.setFlightToggleLocked(true)` 锁定飞行姿态切换（屏蔽双击空格起飞／落水或取消飞行）；出生区块挂载后按原版速度允许提前行走、疾跑、潜行与跳跃并限制在已挂载区块内（骑乘、睡眠或生命值 `<= 0` 时退回仅允许转头）。
 3. **原地晋升与无缝动作交接**：当本地服务器发来登录包并校验元数据一致后，`WorldPreload.tryBeginPromotion` 原地分离预加载的 `ClientLevel` / `ClientWorld`（`PromotableClientLevel` / `PromotableClientWorld`），不重建渲染引擎或已编译区块网格。`PlayerListMixin` 在登录包发出前调用 `WorldPreload.applyServerSync`，将预加载期间的坐标、视角、疾跑、潜行、着地与速度同步至集成服务端 `ServerPlayer`（受 `MAX_PRELOAD_TRAVEL_DIST` 与世界边界约束）；客户端登录及初始传送／属性包到达时，除非检测到第三方模组在入服时主动传送了玩家，否则不回拉坐标与视角并保留疾跑与速度，同时正常应用服务端属性与药水效果。
+4. **新建世界首区块流式预览**：当单人创建新世界且开启 `createWorld` 与 `preloadMode` 时，服务端 `setInitialSpawn` 与 `prepareLevels` 保持原版及第三方模组完整生命周期不变。`MinecraftServerMixin` 与 `NewWorldPreview` 仅在服务端线程观察出生点与已达到 `FULL` 状态的周边区块（上限半径 3），将其序列化为不可变 `DecodedChunk` 快照推入 `WorldPreload.readyQueue`；客户端惰性安装可晋升场景并锁定为**仅允许转头环顾**（`movementAllowed = false`，不向服务端回写位移），待建图完成发来登录包后原地晋升并自然同步游戏规则、时间、天气、奖励箱及模组初始事件。
 
 1.18.2–1.20.1 合成场景在挂载前初始化区块缓存中心，并使用占位时钟插值第一人称手部动画。鼠标按键、滚轮和移动回调在执行时绑定占位场景，在 `finally` 中释放，兼顾同步进入世界时的嵌套回调。保留场景的挖掘通过离线连接复用原版游戏模式接口；本地方块变更是临时操作，不会写回存档。旧版 Forge 图标使用根目录文件名，以兼容模组列表的资源接口。
 
@@ -106,6 +109,8 @@ Forge 26.3 编译基线为 `66.0.0`，NeoForge 26.3 为 `26.3.0.76`。CI 还通�
 ## 3. 兼容与验证
 
 兼容使用 `CompatibilityProbe`、`CompatibilityMixinPlugin` 和公开 `MethodHandle` 绑定。禁止运行时精确版本白名单、修改私有调度器或字段、篡改返回值，以及禁用任意一方功能。安全回退代表该兼容场景未通过，不能计作验收成功。
+
+回放模组兼容通过 `ReplayCompatibility` 与 `ReplayProbe` 动态探测 **ReplayMod**（含 `reforgedplay` / `reforgedplaymod`）的 `ReplayModReplay.instance.getReplayHandler()` 与 **Flashback** 的 `isInReplay()` / `getReplayServer()`：检测到回放播放、时间轴拖动或视频导出时，NLS 全面退让（含暂停界面、视角控制、占位场景、保存保留及 `LoadingWork.PACKETS` 每帧包限流），确保快进 Seek 不被限流；录制阶段严格要求预览区块挂载在离线 `PlaceholderConnection` 上，并在安装 Flashback 时交接至由权威数据包填充的新世界，不干扰录像收尾保存。
 
 按 Fabric → NeoForge → Forge 调查并测试受支持版本。每个目标包含最新受支持版与下载量最高版及其依赖。以 Modrinth 单版本下载量为主；CurseForge 存在配对差异时单独取样。Forge 社区移植（Embeddium／Rubidium、Oculus、Radium／RoadRunner）与 Sodium／Iris／Lithium 上游保持独立身份。闭源且混淆的模组不进入兼容实现。
 

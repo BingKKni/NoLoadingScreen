@@ -27,8 +27,8 @@ NoLoadingScreen is a **client-only** mod for Fabric, NeoForge, and Forge. It hid
 
 - **Smooth Singleplayer Transitions**: Enter worlds, travel to the Nether or End, and save & quit without getting interrupted by loading panels—just watch the world load around you.
 - **Seamless Multiplayer Server Hopping**: When switching sub-servers or dimensions, the world you just left stays on screen until the new one is ready. Chat history, on-screen titles, and bottom bar messages carry over smoothly instead of cutting off.
-- **Choose Your Transitions**: Separate switches control world entry, dimension changes, saving, first server joins, and multiplayer world changes. First server joins keep vanilla's screen by default.
-- **Preload Mode (On by Default)**: Preloads nearby singleplayer chunks while your world starts up so you can look around, walk, sprint, and jump right away—and keeps your movement, look direction, and running state once loading finishes.
+- **Choose Your Transitions**: Separate switches control entering or creating singleplayer worlds, loading new dimensions/worlds, saving, first server joins, and multiplayer world changes—with a dedicated sub-menu to toggle the loading info overlay per scenario.
+- **Preload Mode (On by Default)**: Preloads nearby chunks while entering an existing singleplayer world so you can look around, walk, sprint, and jump right away; when creating a new world, displays the first generated spawn terrain right away for look-around preview before smoothly syncing server rules and time.
 
 ## Installation
 
@@ -62,15 +62,15 @@ Pick the download that matches your Minecraft version and mod loader.
 
 ## Settings
 
-You can tweak settings anytime in-game with `/nls` (also `/noloadingscreen` or `/noloadscreens`), via [Mod Menu](https://modrinth.com/mod/modmenu) on Fabric, through the Mods screen on NeoForge / Forge, or by editing `.minecraft/config/noloadingscreen.json`.
+You can tweak settings anytime in-game with `/nls` (also `/noloadingscreen` or `/noloadscreens`, with Tab completion), via [Mod Menu](https://modrinth.com/mod/modmenu) on Fabric, through the Mods screen on NeoForge / Forge, or by editing `.minecraft/config/noloadingscreen.json`.
 
 | Option | Default | What It Does |
 |:--|:--:|:--|
 | Enable Mod | On | Master switch for all loading scenarios |
-| Loading Overlay | Off | Shows loading status text and singleplayer progress without enabling a loading scenario |
-| Load World | On | Hides the singleplayer world loading screen |
-| Preload Mode | On | Preloads nearby singleplayer chunks before startup finishes so you can look and move right away; requires Load World |
-| Load New Dimension | On | Hides loading screens when changing singleplayer dimensions |
+| Loading Overlay (Sub-menu) | On for Enter/Create/First Join; Off for others | Per-scenario toggle for the vanilla loading info overlay; locks to On when its parent feature is disabled |
+| Load World (Sub-menu) | Enter World On / Create World On | Separately hides loading screens when entering an existing world or creating a new world |
+| Preload Mode | On | Shows singleplayer terrain early (walk/look on existing saves, look-around preview on new worlds); requires Enter or Create World |
+| Load New Dimension/World | On | Hides loading screens when loading a new singleplayer dimension or world |
 | Save World | On | Keeps the current singleplayer world visible until saving finishes |
 | Join Server | Off | Hides loading screens on the first multiplayer connection |
 | Load New World | On | Retains the old view during multiplayer dimension and backend server changes |
@@ -83,6 +83,7 @@ Compatibility work covers these mods where releases exist for your Minecraft ver
 
 - **Visuals & Performance**: Sodium, Iris, ImmediatelyFast, Sodium Extra, Reese's Sodium Options, MoreCulling, EntityCulling, Particle Core, WaveyCapes
 - **Optimization**: Lithium, FerriteCore, ModernFix, BadOptimizations, Dynamic FPS, Remove Reloading Screen (RRLS)
+- **Replay & Recording**: ReplayMod, ReForgedPlay, Flashback (yields cleanly during replay playback/scrubbing while keeping recordings intact)
 - **Multiplayer & Menus**: ViaFabricPlus (Fabric), ViaForge (Forge / NeoForge where available), Mod Menu (Fabric), Cloth Config
 
 ## Good to Know
