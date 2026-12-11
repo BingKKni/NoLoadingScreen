@@ -75,9 +75,9 @@ abstract class ScenarioOptionsScreen extends Screen {
 
 	@Override
 	public void render(final GuiGraphics graphics, final int mouseX, final int mouseY, final float partialTick) {
+		super.render(graphics, mouseX, mouseY, partialTick);
 		graphics.drawCenteredString(this.font, this.title, this.width / 2, 15, 0xFFFFFFFF);
 		this.headers.forEach((y, label) -> graphics.drawCenteredString(this.font, label, this.width / 2, y, 0xFFFFFFFF));
-		super.render(graphics, mouseX, mouseY, partialTick);
 	}
 
 	@Override

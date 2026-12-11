@@ -49,6 +49,7 @@ public abstract class CommandSuggestionsMixin {
 				ParseResults<SharedSuggestionProvider> highlighted = SettingsCommand.highlight(text, this.currentParse);
 				this.nls$localHighlight = highlighted != this.currentParse;
 				this.currentParse = highlighted;
+				if (this.nls$localHighlight) this.commandUsage.clear();
 			}
 			return;
 		}
