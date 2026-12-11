@@ -374,7 +374,7 @@ public final class ModernBehaviorVerification {
             client.player = player;
             client.gameMode = null;
             invoke(saving, client, title, false, false, new CallbackInfo("disconnect", false));
-            check(get(SavingWorldView.class, null, "outgoing") == null && !SavingWorldView.visible()
+            check(get(SavingWorldView.class, null, "outgoing") == null && !SavingWorldView.retainingScene()
                 && !LoadingWaitLoop.active(), "Saving callback consumes refused snapshot without starting a wait clock");
             check(client.level == null && client.gameMode == null, "Saving handoff never remounts rejected live fields");
             if (!enabled) check(client.player == player, "Disabled saving handoff preserves vanilla player ownership");

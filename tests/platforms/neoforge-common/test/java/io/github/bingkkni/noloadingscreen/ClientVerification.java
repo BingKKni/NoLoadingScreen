@@ -44,7 +44,7 @@ public final class ClientVerification {
 			Map.entry("net.minecraft.client.gui.screens.worldselection.WorldOpenFlows",
 				new String[]{"nls$preparingResources", "nls$interactiveResourceWait", "nls$abortCancelledPreparation", "nls$abortCancelledDoLoad"}),
 			Map.entry("net.minecraft.client.gui.screens.ChatScreen", new String[]{"nls$blockLoadingChat", "nls$initLoadingChat", "nls$loadingChatClick"}),
-			Map.entry("net.minecraft.client.gui.components.CommandSuggestions", new String[]{"nls$suppressLoadingSuggestions", "nls$emptyLocalSuggestions", "nls$ignoreRetiredSuggestions"}),
+			Map.entry("net.minecraft.client.gui.components.CommandSuggestions", new String[]{"nls$updateSuggestions", "nls$mergeLocalSuggestions", "nls$ignoreRetiredSuggestions"}),
 			Map.entry("net.minecraft.world.entity.Entity", new String[]{"nls$collide", "nls$updateFluidOnEyes"}),
 			Map.entry("net.minecraft.client.renderer.entity.EntityRenderDispatcher", new String[]{"nls$splitEntityClock"}),
 			Map.entry("net.minecraft.network.PacketProcessor$ListenerAndPacket", new String[]{"nls$measureIndividualPacket"}),

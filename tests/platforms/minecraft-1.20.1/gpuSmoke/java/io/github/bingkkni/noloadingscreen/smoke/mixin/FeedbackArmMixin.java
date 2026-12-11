@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class FeedbackArmMixin {
     @Inject(method = "renderPlayerArm", at = @At("HEAD"))
     private void nls$observeBareArm(final CallbackInfo ci) {
-        if (SavingWorldView.visible()) NativeFeedbackSmoke.arms++;
+        if (SavingWorldView.retainingScene()) NativeFeedbackSmoke.arms++;
     }
 }

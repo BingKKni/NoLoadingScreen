@@ -792,7 +792,7 @@ final class LoadingVisualVerification {
 					set(PlaceholderWorld.class, null, "gameMode", mode);
 					set(PlaceholderWorld.class, null, "installed", true);
 					SavingWorldView.install();
-					check(SavingWorldView.visible() && io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop.active(), "Saving owns an independent local input/animation clock");
+					check(SavingWorldView.retainingScene() && io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop.active(), "Saving owns an independent local input/animation clock");
 					Method guiWrapper = java.util.Arrays.stream(Gui.class.getDeclaredMethods())
 						.filter(m -> m.getName().contains("nls$returnToPlaceholder")).findFirst().orElseThrow();
 					Method teardownGuard = java.util.Arrays.stream(Gui.class.getDeclaredMethods())
@@ -809,7 +809,7 @@ final class LoadingVisualVerification {
 						return null;
 					});
 					check((boolean) teardownGuard.invoke(minecraft.gui, true), "Unbound vanilla teardown protection remains enabled");
-					check(SavingWorldView.visible() && minecraft.gui.screen() == null, "Saving stays visible with input available, not a blocking screen");
+					check(SavingWorldView.retainingScene() && minecraft.gui.screen() == null, "Saving stays visible with input available, not a blocking screen");
 					com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> originalRender = renderArgs -> {
 						check(renderArgs[0].equals(true), "Save-loop renderFrame(false) draws the world without running a game tick");
 						check(minecraft.level == level && minecraft.player == player && minecraft.gameMode == mode, "Save render binds all scene fields");
@@ -833,7 +833,7 @@ final class LoadingVisualVerification {
 			} catch (java.lang.reflect.InvocationTargetException e) {
 				check(fail && e.getCause() instanceof IllegalStateException && "save failure".equals(e.getCause().getMessage()), "Save exceptions still reach vanilla's crash handling: " + e.getCause());
 			}
-			check(!SavingWorldView.visible() && !PlaceholderWorld.active() && !io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop.active(),
+			check(!SavingWorldView.retainingScene() && !PlaceholderWorld.active() && !io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop.active(),
 				"Disconnect finally releases the saving scene AND local clock, including exceptions");
 			check(get(SavingWorldView.class, null, "outgoing") == null,
 				"No outgoing world/player is retained after saving");

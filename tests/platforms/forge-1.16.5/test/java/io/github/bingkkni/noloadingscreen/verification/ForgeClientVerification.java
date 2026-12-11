@@ -295,7 +295,7 @@ public final class ForgeClientVerification {
 		Object previousConfig = configField.get(null);
 		NoLoadingScreenConfig requested = new NoLoadingScreenConfig();
 		requested.enabled = false;
-		requested.loadingOverlay = true;
+		requested.overlayEnterWorld = true;
 		requested.preloadMode = true;
 		instance.set(null, client);
 		configField.set(null, requested);
@@ -357,7 +357,8 @@ public final class ForgeClientVerification {
 	private static void verifyConfigAndMigration() throws Exception {
 		NoLoadingScreenConfig config = new NoLoadingScreenConfig();
 		check(
-			config.enabled && !config.loadingOverlay
+			config.enabled && config.overlayEnterWorld && config.overlayCreateWorld && config.overlayJoinServer
+			&& !config.overlayLoadNewDimension && !config.overlaySaveWorld && !config.overlayLoadNewWorld
 				&& config.loadWorld && config.preloadMode
 				&& config.loadNewDimension && config.saveWorld
 				&& !config.joinServer && config.loadNewWorld,
@@ -367,6 +368,7 @@ public final class ForgeClientVerification {
 		config.joinServer = true;
 		check(config.singleplayerPreload() && config.multiplayerJoin(), "Enabled master switch allows preload and joinServer");
 		config.loadWorld = false;
+		config.createWorld = false;
 		check(!config.singleplayerLoadWorld() && !config.singleplayerPreload(), "Preload mode requires singleplayer loadWorld");
 		config.loadWorld = true;
 		config.enabled = false;
@@ -391,7 +393,7 @@ public final class ForgeClientVerification {
 			Files.write(tempConfig, legacyJson.getBytes(StandardCharsets.UTF_8));
 			NoLoadingScreenConfig loaded = NoLoadingScreenConfig.loadFrom(tempConfig);
 			check(
-				loaded.enabled && loaded.loadingOverlay
+				loaded.enabled && loaded.overlayEnterWorld
 					&& loaded.loadWorld && !loaded.preloadMode
 					&& loaded.loadNewDimension && loaded.saveWorld
 					&& !loaded.joinServer && loaded.loadNewWorld,
@@ -400,7 +402,7 @@ public final class ForgeClientVerification {
 			loaded.saveTo(tempConfig);
 			String saved = new String(Files.readAllBytes(tempConfig), StandardCharsets.UTF_8);
 			check(
-				saved.contains("\"enabled\"") && saved.contains("\"loadingOverlay\"")
+				saved.contains("\"enabled\"") && saved.contains("\"overlayEnterWorld\"") && !saved.contains("\"loadingOverlay\"")
 					&& saved.contains("\"loadWorld\"") && saved.contains("\"preloadMode\"")
 					&& !saved.contains("\"immersiveMode\"")
 					&& saved.contains("\"loadNewDimension\"") && saved.contains("\"saveWorld\"")

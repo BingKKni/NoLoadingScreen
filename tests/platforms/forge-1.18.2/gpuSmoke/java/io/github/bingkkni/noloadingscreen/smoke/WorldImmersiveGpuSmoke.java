@@ -83,7 +83,7 @@ public final class WorldImmersiveGpuSmoke {
 		if (PlaceholderWorld.active()) {
 			sawPlaceholderDuringCreate = true;
 		}
-		if (SavingWorldView.visible() && !testedSavingInteraction) {
+		if (SavingWorldView.retainingScene() && !testedSavingInteraction) {
 			testedSavingInteraction = RetainedSceneSmoke.verifySavingInteraction(client, anvilPos);
 		}
 		if (stage == Stage.JOIN && PlaceholderWorld.bind()) {

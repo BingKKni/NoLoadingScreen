@@ -51,7 +51,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.IGuiEventListener;
 import net.minecraft.client.gui.screen.ConnectingScreen;
 import net.minecraft.client.gui.screen.DirtMessageScreen;
 import net.minecraft.client.gui.screen.DisconnectedScreen;
@@ -60,7 +59,6 @@ import net.minecraft.client.gui.screen.MainMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.WorldLoadProgressScreen;
 import net.minecraft.client.gui.widget.Widget;
-import net.minecraft.client.gui.widget.list.OptionsRowList;
 import net.minecraft.client.renderer.entity.EntityRendererManager;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.resources.Language;
@@ -90,7 +88,6 @@ import net.minecraft.network.play.server.SRespawnPacket;
 import net.minecraft.network.play.server.STagsListPacket;
 import net.minecraft.network.play.server.SUpdateChunkPositionPacket;
 import net.minecraft.server.integrated.IntegratedServer;
-import net.minecraft.util.IReorderingProcessor;
 import net.minecraft.util.RegistryKey;
 import net.minecraft.util.datafix.codec.DatapackCodec;
 import net.minecraft.util.math.BlockPos;
@@ -153,7 +150,7 @@ public final class Probe1165 {
 	private static void sampleEveryTick(final Minecraft mc) {
 		if (finished) return;
 		if (PlaceholderWorld.active()) sawPlaceholder = true;
-		if (SavingWorldView.saving() || SavingWorldView.visible()) sawSavingWorldView = true;
+		if (SavingWorldView.saving() || SavingWorldView.retainingScene()) sawSavingWorldView = true;
 		if (mc.screen instanceof WorldLoadProgressScreen || mc.screen instanceof DownloadTerrainScreen) {
 			sawVanillaLoadScreen = true;
 		}
@@ -250,15 +247,13 @@ public final class Probe1165 {
 				phaseFrames++;
 				if (phaseFrames < 5) return;
 				NoLoadingScreenOptionsScreen opt = (NoLoadingScreenOptionsScreen) mc.screen;
-				check(opt.optionList() != null && opt.optionList().children().size() == 7,
-					"Expected 7 rows in NoLoadingScreenOptionsScreen");
 				opt.onClose();
 
 				NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 				cfg.enabled = true;
-				cfg.loadingOverlay = true;
+				cfg.overlayEnterWorld = true;
 				cfg.loadWorld = true;
-				cfg.immersiveMode = true;
+				cfg.preloadMode = true;
 				cfg.loadNewDimension = true;
 				cfg.saveWorld = true;
 				cfg.save();
@@ -547,11 +542,12 @@ public final class Probe1165 {
 				NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 				cfg.enabled = true;
 				cfg.loadWorld = false;
-				cfg.immersiveMode = true;
+				cfg.createWorld = false;
+				cfg.preloadMode = true;
 				cfg.loadNewDimension = true;
 				cfg.saveWorld = false;
 				cfg.save();
-				check(!cfg.singleplayerImmersive(), "loadWorld=false must suppress singleplayerImmersive()");
+				check(!cfg.singleplayerPreload(), "loadWorld=false must suppress singleplayerImmersive()");
 
 				resetLoadTrackers();
 				startCreateWorld(mc, MANDATORY_WORLD, 314159265L);
@@ -687,7 +683,7 @@ public final class Probe1165 {
 				if (mc.level != null || !(mc.screen instanceof MainMenuScreen)) return;
 				NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 				cfg.loadWorld = true;
-				cfg.immersiveMode = false;
+				cfg.preloadMode = false;
 				cfg.saveWorld = true;
 				resetLoadTrackers();
 				mandatoryStep = MandatoryStep.SP_WAIT_STANDARD_REOPEN;
@@ -718,7 +714,7 @@ public final class Probe1165 {
 			case SP_AFTER_SAVE_ON_REOPEN_IMMERSIVE: {
 				if (mc.level != null || !(mc.screen instanceof MainMenuScreen)) return;
 				NoLoadingScreenConfig.get().loadWorld = true;
-				NoLoadingScreenConfig.get().immersiveMode = true;
+				NoLoadingScreenConfig.get().preloadMode = true;
 				resetLoadTrackers();
 				hookedImmersiveChannel = null;
 				injectedTestPacketsDuringImmersive = false;
@@ -755,7 +751,7 @@ public final class Probe1165 {
 					}
 					check(foundStand, "Deferred NlsImmersiveMarker entity missing after Stage 7");
 
-					NoLoadingScreenConfig.get().immersiveMode = false;
+					NoLoadingScreenConfig.get().preloadMode = false;
 					mc.level.disconnect();
 					mc.clearLevel(new DirtMessageScreen(new TranslationTextComponent("menu.savingLevel")));
 					mc.setScreen(new MainMenuScreen());
@@ -1026,49 +1022,35 @@ public final class Probe1165 {
 	) {
 		check(expectedTitle.equals(screen.getTitle().getString()),
 			"Options title mismatch: expected '" + expectedTitle + "', got '" + screen.getTitle().getString() + "'");
-		OptionsRowList list = screen.optionList();
-		check(list != null && list.children().size() == 7, "Expected 7 rows in OptionsRowList");
-		int[] expectedChildCounts = new int[]{1, 2, 1, 2, 2, 1, 2};
-		int expectedLeftX = screen.width / 2 - 155;
-		int expectedRightX = expectedLeftX + 160;
-		for (int i = 0; i < 7; i++) {
-			OptionsRowList.Row row = list.children().get(i);
-			List<? extends IGuiEventListener> kids = row.children();
-			check(kids.size() == expectedChildCounts[i],
-				"Row " + i + " expected " + expectedChildCounts[i] + " widgets, got " + kids.size());
-			if (kids.size() == 2) {
-				Widget left = (Widget) kids.get(0);
-				Widget right = (Widget) kids.get(1);
-				check(left.x == expectedLeftX && right.x == expectedRightX,
-					"Two-column symmetry mismatch on row " + i + ": left=" + left.x + " right=" + right.x);
-				String lt = left.getMessage().getString();
-				String rt = right.getMessage().getString();
-				check(!lt.matches("^\\d+\\..*") && !rt.matches("^\\d+\\..*"), "Option label must not show numbering");
-			}
+		List<Widget> widgets = new ArrayList<>();
+		for (Object child : screen.children()) if (child instanceof Widget) widgets.add((Widget) child);
+		check(widgets.size() == 9, "Expected four option pairs and a Done button");
+		for (int i = 0; i < 8; i += 2) {
+			Widget left = widgets.get(i);
+			Widget right = widgets.get(i + 1);
+			check(left.y == right.y && left.x + right.x + left.getWidth() == screen.width,
+				"Expected a centered option pair");
 		}
-		List<IReorderingProcessor> lines = NoLoadingScreenOptionsScreen.splitMultilineTooltip(
-			mc.font, new TranslationTextComponent("noloadingscreen.option.immersiveMode.tooltip")
-		);
-		check(lines.size() >= 2, "Expected >=2 wrapped lines for immersiveMode tooltip, got " + lines.size());
 	}
 
 	private static void verifyScenarioPrecedenceAndMigration() throws Exception {
 		NoLoadingScreenConfig c = new NoLoadingScreenConfig();
 		c.loadWorld = true;
-		c.immersiveMode = true;
+		c.preloadMode = true;
 		c.loadNewDimension = true;
 		c.saveWorld = true;
 		c.joinServer = true;
 		c.loadNewWorld = true;
-		c.loadingOverlay = true;
+		c.overlayEnterWorld = true;
 		c.enabled = false;
-		check(!c.singleplayerLoadWorld() && !c.singleplayerImmersive()
+		check(!c.singleplayerLoadWorld() && !c.singleplayerPreload()
 			&& !c.singleplayerDimension() && !c.singleplayerSave()
 			&& !c.multiplayerJoin() && !c.multiplayerTransfer(),
 			"Master switch enabled=false must override all 6 scenarios");
 		c.enabled = true;
 		c.loadWorld = false;
-		check(!c.singleplayerLoadWorld() && !c.singleplayerImmersive(),
+		c.createWorld = false;
+		check(!c.singleplayerLoadWorld() && !c.singleplayerPreload(),
 			"loadWorld=false must disable singleplayerImmersive()");
 
 		Path tmp = Files.createTempFile("nls-1165-mig-", ".json");
@@ -1076,7 +1058,7 @@ public final class Probe1165 {
 			String legacy = "{\"enabled\":true,\"loadingOverlay\":true,\"retainWorldOnKick\":true,\"multiplayerWaitSeconds\":30}";
 			Files.write(tmp, legacy.getBytes(StandardCharsets.UTF_8));
 			NoLoadingScreenConfig mig = NoLoadingScreenConfig.loadFrom(tmp);
-			check(mig.enabled && mig.loadingOverlay && mig.loadWorld && !mig.immersiveMode
+			check(mig.enabled && mig.overlayEnterWorld && mig.loadWorld && mig.preloadMode
 				&& mig.loadNewDimension && mig.saveWorld && !mig.joinServer && mig.loadNewWorld,
 				"Legacy migration failed");
 			mig.saveTo(tmp);

@@ -60,14 +60,15 @@ final class ConfigurationLifecycleVerification {
 		set(Minecraft.class, client, "isLocalServer", true);
 		set(Gui.class, client.gui, "screen", new GenericMessageScreen(Component.literal("Resources")));
 		requested.preloadMode = true;
-		requested.loadingOverlay = true;
+		requested.overlayEnterWorld = true;
 		NoLoadingScreen.onPreparingResources();
 		check(NoLoadingScreen.preparingResources() && NoLoadingScreenConfig.effective().singleplayerPreload() && !WorldPreload.active(),
 			"Preparation starts the requested preload policy");
 		requested.enabled = false;
 		requested.loadWorld = false;
+		requested.createWorld = false;
 		requested.preloadMode = false;
-		requested.loadingOverlay = false;
+		requested.overlayEnterWorld = false;
 		check(NoLoadingScreen.shouldDrawOverlay(), "Overlay edits wait for the same boundary as loading policy");
 		verifyRequestedPersistence(requested);
 		check(NoLoadingScreen.preparingResources() && NoLoadingScreen.acceleratesLoading(), "Editing requested settings retains active preparation");
@@ -207,7 +208,7 @@ final class ConfigurationLifecycleVerification {
 			try {
 				requested.saveTo(path);
 				NoLoadingScreenConfig saved = NoLoadingScreenConfig.loadFrom(path);
-				check(!saved.enabled && !saved.loadWorld && !saved.preloadMode && !saved.loadingOverlay,
+				check(!saved.enabled && !saved.loadWorld && !saved.preloadMode && !saved.overlayEnterWorld,
 					"Persistence records requested edits while the active runtime policy stays enabled");
 			} finally {
 				java.nio.file.Files.deleteIfExists(path);

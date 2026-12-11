@@ -35,7 +35,7 @@ public final class DisconnectHandoffPolicyVerification {
 				invoke(client, "nls$showSavingWorld");
 				check(client.level == (enabled ? null : outgoing) && client.player == (enabled ? null : player),
 					"Saving host must relinquish LIVE fields only when enabled");
-				check(!SavingWorldView.visible() && !LoadingWaitLoop.active(), "Failed saving adoption starts no clock");
+				check(!SavingWorldView.retainingScene() && !LoadingWaitLoop.active(), "Failed saving adoption starts no clock");
 			}
 			client.level = outgoing; client.player = player;
 			invoke(client, "nls$savingFinished");

@@ -25,7 +25,7 @@ public final class WorldLifecycleProbe {
 
     public static void installed() {
         if (!expectSave) return;
-        installed |= SavingWorldView.saving() && SavingWorldView.visible();
+        installed |= SavingWorldView.saving() && SavingWorldView.retainingScene();
     }
 
     public static void finished() {

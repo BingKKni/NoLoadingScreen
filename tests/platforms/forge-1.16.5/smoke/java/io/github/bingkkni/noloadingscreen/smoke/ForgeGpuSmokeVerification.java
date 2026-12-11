@@ -229,7 +229,7 @@ public final class ForgeGpuSmokeVerification {
 
 					NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 					cfg.enabled = true;
-					cfg.loadingOverlay = true;
+					cfg.overlayEnterWorld = true;
 					cfg.loadWorld = true;
 					cfg.preloadMode = false;
 					cfg.loadNewDimension = true;

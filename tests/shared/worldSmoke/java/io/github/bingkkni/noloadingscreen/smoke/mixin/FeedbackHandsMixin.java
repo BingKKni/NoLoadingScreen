@@ -10,6 +10,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class FeedbackHandsMixin {
     @Inject(method = "renderHandsWithItems", at = @At("HEAD"))
     private void nls$observeFeedback(final CallbackInfo ci) {
-        if (io.github.bingkkni.noloadingscreen.core.SavingWorldView.visible()) NativeFeedbackSmoke.hands++;
+        if (io.github.bingkkni.noloadingscreen.core.SavingWorldView.retainingScene()) NativeFeedbackSmoke.hands++;
     }
 }

@@ -108,7 +108,7 @@ public final class WorldImmersiveGpuSmoke {
 					NoLoadingScreenConfig.get().enabled = true;
 					NoLoadingScreenConfig.get().loadWorld = true;
 					NoLoadingScreenConfig.get().saveWorld = true;
-					NoLoadingScreenConfig.get().loadingOverlay = true;
+					NoLoadingScreenConfig.get().overlayEnterWorld = true;
 					NoLoadingScreenConfig.get().preloadMode = false;
 					stage = Stage.CREATE;
 					CreateWorldScreen.openFresh(client, client.screen);

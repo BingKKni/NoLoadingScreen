@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class FeedbackSoundMixin {
     @Inject(method = "playLocalSound(DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FFZ)V", at = @At("HEAD"))
     private void nls$observeSound(final CallbackInfo ci) {
-        if (SavingWorldView.visible()) NativeFeedbackSmoke.sounds++;
+        if (SavingWorldView.retainingScene()) NativeFeedbackSmoke.sounds++;
     }
 }

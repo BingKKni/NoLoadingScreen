@@ -122,7 +122,7 @@ public final class DisconnectHandoffVerification {
 		@Override public boolean isShutdown() {
 			Scenario test = current;
 			check(test.events.contains("unload"), test.name + ": save polling follows unload event");
-			check(SavingWorldView.visible() == test.adopts, test.name + ": saving placeholder must install from a still-live outgoing level");
+			check(SavingWorldView.retainingScene() == test.adopts, test.name + ": saving placeholder must install from a still-live outgoing level");
 			check(LoadingWaitLoop.active() == test.adopts, test.name + ": save clock matches scene ownership");
 			check(test.detaches == 0, test.name + ": no mesh detach before/during save wait");
 			if (test.adopts) {

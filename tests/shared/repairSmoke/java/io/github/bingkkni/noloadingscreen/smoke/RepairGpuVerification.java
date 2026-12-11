@@ -199,7 +199,13 @@ public final class RepairGpuVerification {
 		try { ClientUi.openChat(client, net.minecraft.client.gui.components.ChatComponent.ChatMethod.COMMAND); }
 		finally { PlaceholderWorld.unbind(); }
 		var chat = (net.minecraft.client.gui.screens.ChatScreen) ClientUi.screen(client);
-		chat.handleChatInput(command, true);
+		var input = (net.minecraft.client.gui.components.EditBox) get(chat.getClass(), chat, "input");
+		input.setValue("/n");
+		chat.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_TAB, 0, 0));
+		chat.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_TAB, 0, 0));
+		check(io.github.bingkkni.noloadingscreen.core.SettingsCommand.matches(input.getValue()), "TAB completes a local settings alias while loading");
+		input.setValue(command);
+		chat.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN, 0, 0));
 	}
 
 	/** Frames the 26.x save loop draws with renderFrame(false); they never return through runTick. */
@@ -246,7 +252,7 @@ public final class RepairGpuVerification {
 	}
 
 	private static void duringSave(Minecraft client) throws Exception {
-		if (!SavingWorldView.visible()) return;
+		if (!SavingWorldView.retainingScene()) return;
 		saveFrames++;
 		Camera camera = (Camera) get(GameRenderer.class, client.gameRenderer, "mainCamera");
 		Vec3 position = camera.position();

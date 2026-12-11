@@ -9,6 +9,8 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.PreloadMotionState;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import io.github.bingkkni.noloadingscreen.core.LoadingScenario;
 import io.github.bingkkni.noloadingscreen.core.SettingsCommand;
 import io.github.bingkkni.noloadingscreen.core.TitleAnimation;
 import java.io.InputStream;
@@ -23,26 +25,32 @@ import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.phys.Vec3;
 
-/** Shared visual-state, command, 8-toggle config, language, preload-gate, and continuity regression suite. */
+/** Exercises visual state, settings, translations, preload gates and continuity. */
 public final class SandboxVerification {
 	private static int assertions;
 
 	public static void run() throws Exception {
 		var config = new NoLoadingScreenConfig();
-		check(config.enabled && !config.loadingOverlay
-			&& config.loadWorld && config.preloadMode
+		check(config.enabled && config.overlayEnterWorld && config.overlayCreateWorld && config.overlayJoinServer
+			&& !config.overlayLoadNewDimension && !config.overlaySaveWorld && !config.overlayLoadNewWorld
+			&& config.loadWorld && config.createWorld && config.preloadMode
 			&& config.loadNewDimension && config.saveWorld
 			&& !config.joinServer && config.loadNewWorld,
-			"Default config matches confirmed defaults across all 8 toggles with preloadMode ON");
+			"Default feature and overlay policies match the scenario defaults");
+		check(!config.showsOverlay(LoadingScenario.MULTIPLAYER_JOIN_SERVER) && config.overlayJoinServer,
+			"A disabled feature suppresses the overlay without altering its preference");
 
 		// Master switch and loadWorld -> preloadMode dependency hierarchy
 		config.joinServer = true;
 		check(config.singleplayerPreload() && config.multiplayerJoin(), "Enabled master switch allows preload and joinServer");
 		config.loadWorld = false;
-		check(!config.singleplayerLoadWorld() && !config.singleplayerPreload(),
-			"Preload mode is inactive whenever singleplayer loadWorld is off");
-		config.setLoadWorld(false);
-		check(!config.preloadMode, "Turning off loadWorld forces preloadMode off");
+		check(!config.singleplayerLoadWorld() && !config.singleplayerPreload()
+			&& config.singleplayerAnyWorldLoad() && config.singleplayerCreatePreload()
+			&& config.showsOverlay(LoadingScenario.SINGLEPLAYER_CREATE_WORLD),
+			"Creation can preload and show its overlay independently of entering a world");
+		config.createWorld = false;
+		config.normalize();
+		check(!config.preloadMode, "Disabling both world-load scenarios forces preload off");
 		config.setPreloadMode(true);
 		check(!config.preloadMode, "Enabling preloadMode is ignored while loadWorld is off");
 		config.setLoadWorld(true);
@@ -70,7 +78,21 @@ public final class SandboxVerification {
 				"""
 			);
 			NoLoadingScreenConfig migrated = NoLoadingScreenConfig.loadFrom(tempConfig);
+			check(migrated.overlayEnterWorld && migrated.overlayCreateWorld && migrated.overlayLoadNewDimension
+				&& migrated.overlaySaveWorld && migrated.overlayJoinServer && migrated.overlayLoadNewWorld,
+				"Legacy overlay enabled migrates to every overlay scenario");
 			check(migrated.preloadMode && migrated.loadWorld, "Legacy immersiveMode key migrates to preloadMode");
+
+			Files.writeString(tempConfig, "{\"loadingOverlay\":false}");
+			NoLoadingScreenConfig defaults = NoLoadingScreenConfig.loadFrom(tempConfig);
+			check(defaults.overlayEnterWorld && defaults.overlayCreateWorld && defaults.overlayJoinServer
+				&& !defaults.overlayLoadNewDimension && !defaults.overlaySaveWorld && !defaults.overlayLoadNewWorld,
+				"Legacy overlay disabled retains the new defaults");
+
+			Files.writeString(tempConfig, "{\"loadWorld\":false,\"createWorld\":true,\"loadingOverlay\":true,\"overlayEnterWorld\":false}");
+			NoLoadingScreenConfig split = NoLoadingScreenConfig.loadFrom(tempConfig);
+			check(!split.loadWorld && split.singleplayerCreatePreload() && !split.overlayEnterWorld && !split.overlaySaveWorld,
+				"Explicit settings override legacy migrations");
 
 			Files.writeString(
 				tempConfig,
@@ -88,8 +110,8 @@ public final class SandboxVerification {
 				"""
 			);
 			NoLoadingScreenConfig loaded = NoLoadingScreenConfig.loadFrom(tempConfig);
-			check(loaded.enabled && loaded.loadingOverlay
-				&& !loaded.loadWorld && !loaded.preloadMode
+			check(loaded.enabled && loaded.overlayEnterWorld
+				&& !loaded.loadWorld && !loaded.createWorld && !loaded.preloadMode
 				&& loaded.loadNewDimension && loaded.saveWorld
 				&& !loaded.joinServer && loaded.loadNewWorld,
 				"Config load normalizes preloadMode off when loadWorld is false");
@@ -98,7 +120,7 @@ public final class SandboxVerification {
 			loaded.saveTo(tempConfig);
 			String saved = Files.readString(tempConfig);
 			check(
-				saved.contains("\"enabled\"") && saved.contains("\"loadingOverlay\"")
+				saved.contains("\"enabled\"") && saved.contains("\"overlayEnterWorld\"") && !saved.contains("\"loadingOverlay\"")
 					&& saved.contains("\"loadWorld\"") && saved.contains("\"preloadMode\"")
 					&& !saved.contains("\"immersiveMode\"")
 					&& saved.contains("\"loadNewDimension\"") && saved.contains("\"saveWorld\"")
@@ -107,7 +129,7 @@ public final class SandboxVerification {
 					&& !saved.contains("allowFlightAndNoclip")
 					&& !saved.contains("placeholderFreeMove")
 					&& !saved.contains("multiplayerWaitSeconds"),
-				"Saving config persists all 8 supported fields as preloadMode and strips obsolete keys"
+				"Saving config persists scenario settings and strips obsolete keys"
 			);
 		} finally {
 			Files.deleteIfExists(tempConfig);
@@ -193,6 +215,17 @@ public final class SandboxVerification {
 		check(!SettingsCommand.matches("/nls extra") && !SettingsCommand.matches("/gamemode creative") && !SettingsCommand.matches("/say hi"),
 			"SettingsCommand ignores unrelated or extra-argument commands");
 		check(!SettingsCommand.execute("/say unchanged"), "Unrelated commands are not executed");
+		var local = SettingsCommand.complete("/n", 2).join().getList();
+		check(local.size() == 3 && local.stream().allMatch(s -> SettingsCommand.matches(s.apply("/n"))),
+			"Local completions replace the prefix with each settings alias");
+		var remote = new SuggestionsBuilder("/n", 1).suggest("nls").suggest("native").buildFuture();
+		var merged = SettingsCommand.merge("/n", 2, remote).join().getList();
+		check(merged.size() == 4 && merged.stream().anyMatch(s -> s.getText().equals("native")),
+			"Merged completions retain remote commands and deduplicate an overlapping alias");
+		check(SettingsCommand.highlight("/nls", null).getReader().getCursor() == 4
+			&& SettingsCommand.highlight("/nl", null).getReader().getCursor() == 3
+			&& SettingsCommand.highlight("/unknown", null) == null,
+			"Settings commands and their prefixes do not receive an unparsed highlight");
 		System.out.println("SandboxVerification: " + assertions + " assertions passed (8-toggle config, lang, preload gates, cape/skin continuity, title animation, settings command).");
 	}
 

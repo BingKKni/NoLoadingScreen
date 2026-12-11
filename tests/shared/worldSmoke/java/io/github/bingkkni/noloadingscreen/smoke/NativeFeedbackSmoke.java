@@ -33,7 +33,7 @@ public final class NativeFeedbackSmoke {
 
     public static void frame() {
         Minecraft client = Minecraft.getInstance();
-        if (!SavingWorldView.visible() || savingAction || !PlaceholderWorld.bind()) return;
+        if (!SavingWorldView.retainingScene() || savingAction || !PlaceholderWorld.bind()) return;
         try {
             Vec3 eye = client.player.getEyePosition();
             BlockPos pos = BlockPos.containing(eye).above();

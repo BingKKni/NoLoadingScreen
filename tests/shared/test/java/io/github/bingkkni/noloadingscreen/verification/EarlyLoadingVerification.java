@@ -116,6 +116,7 @@ final class EarlyLoadingVerification {
 		check(calls.get() == 1, "Disabled/unscoped wait is called once");
 		Screen resources = new GenericMessageScreen(Component.translatable("selectWorld.resource_load"));
 		set(NoLoadingScreen.class, null, "resourceScreen", resources);
+		NoLoadingScreen.selectSingleplayerWorld(false);
 		set(NoLoadingScreen.class, null, "resourcePreparation", true);
 		set(NoLoadingScreen.class, null, "resourcePlaceholderAttempted", true);
 		Operation<Void> completed = args -> {

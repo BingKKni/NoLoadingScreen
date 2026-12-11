@@ -37,7 +37,8 @@ public final class SandboxVerification {
 	public static void run() throws Exception {
 		assertions = 0;
 		var config = new NoLoadingScreenConfig();
-		check(config.enabled && !config.loadingOverlay
+		check(config.enabled && config.overlayEnterWorld && config.overlayCreateWorld && config.overlayJoinServer
+			&& !config.overlayLoadNewDimension && !config.overlaySaveWorld && !config.overlayLoadNewWorld
 			&& config.loadWorld && config.preloadMode
 			&& config.loadNewDimension && config.saveWorld
 			&& !config.joinServer && config.loadNewWorld,
@@ -46,6 +47,7 @@ public final class SandboxVerification {
 		config.joinServer = true;
 		check(config.singleplayerPreload() && config.multiplayerJoin(), "Enabled master switch allows preload and joinServer");
 		config.loadWorld = false;
+		config.createWorld = false;
 		check(!config.singleplayerLoadWorld() && !config.singleplayerPreload(),
 			"Preload mode is inactive whenever singleplayer loadWorld is off");
 		config.loadWorld = true;
@@ -72,7 +74,7 @@ public final class SandboxVerification {
 				"""
 			);
 			NoLoadingScreenConfig loaded = NoLoadingScreenConfig.loadFrom(tempConfig);
-			check(loaded.enabled && loaded.loadingOverlay
+			check(loaded.enabled && loaded.overlayEnterWorld
 				&& loaded.loadWorld && !loaded.preloadMode
 				&& loaded.loadNewDimension && loaded.saveWorld
 				&& !loaded.joinServer && loaded.loadNewWorld,
@@ -80,7 +82,7 @@ public final class SandboxVerification {
 			loaded.saveTo(tempConfig);
 			String saved = Files.readString(tempConfig);
 			check(
-				saved.contains("\"enabled\"") && saved.contains("\"loadingOverlay\"")
+				saved.contains("\"enabled\"") && saved.contains("\"overlayEnterWorld\"") && !saved.contains("\"loadingOverlay\"")
 					&& saved.contains("\"loadWorld\"") && saved.contains("\"preloadMode\"")
 					&& !saved.contains("\"immersiveMode\"")
 					&& saved.contains("\"loadNewDimension\"") && saved.contains("\"saveWorld\"")

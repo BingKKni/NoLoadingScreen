@@ -93,7 +93,7 @@ public final class WorldImmersiveGpuSmoke {
 					if (!NoLoadingScreenConfig.get().preloadMode) {
 						throw new AssertionError("Expected preloadMode to default ON");
 					}
-					NoLoadingScreenConfig.get().loadingOverlay = true;
+					NoLoadingScreenConfig.get().overlayEnterWorld = true;
 					NoLoadingScreenConfig.get().joinServer = true;
 					ClientUi.setScreen(client, new NoLoadingScreenOptionsScreen(ClientUi.screen(client)));
 					optionFrames = 0;
@@ -110,14 +110,14 @@ public final class WorldImmersiveGpuSmoke {
 						throw new AssertionError("Closing NoLoadingScreenOptionsScreen did not persist config/noloadingscreen.json");
 					}
 					NoLoadingScreenConfig savedConfig = NoLoadingScreenConfig.loadFrom(Path.of("config", "noloadingscreen.json"));
-					if (!savedConfig.loadingOverlay || !savedConfig.joinServer || !savedConfig.preloadMode) {
+					if (!savedConfig.overlayEnterWorld || !savedConfig.joinServer || !savedConfig.preloadMode) {
 						throw new AssertionError("Settings values did not persist");
 					}
 					NoLoadingScreen.LOGGER.info("WorldPreloadGpuSmoke: NoLoadingScreenOptionsScreen rendered {} frames cleanly", Integer.valueOf(optionFrames));
 					NoLoadingScreenConfig.get().enabled = true;
 					NoLoadingScreenConfig.get().loadWorld = true;
 					NoLoadingScreenConfig.get().saveWorld = true;
-					NoLoadingScreenConfig.get().loadingOverlay = true;
+					NoLoadingScreenConfig.get().overlayEnterWorld = true;
 					NoLoadingScreenConfig.get().preloadMode = false;
 					stage = Stage.CREATE;
 					CreateWorldScreen.openFresh(client, () -> {
