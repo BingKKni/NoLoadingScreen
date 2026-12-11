@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.github.bingkkni.noloadingscreen.core.JoinPhase;
+import io.github.bingkkni.noloadingscreen.core.ClientDiagnostics;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderConnection;
@@ -151,6 +152,21 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 			minecraft.options.setServerRenderDistance(this.serverChunkRadius);
 		}
 		original.call(minecraft, incoming);
+	}
+
+	@WrapOperation(
+		method = {"handleLogin", "handleSetChunkCacheRadius"},
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Options;setServerRenderDistance(I)V")
+	)
+	private void nls$keepPromotedRenderDistance(final Options options, final int radius, final Operation<Void> original) {
+		int effective = WorldPreload.isPromotingLevel(this.level) || WorldPreload.isPromotedSession()
+			? Math.max(radius, WorldPreloadPlatform.renderDistance(Minecraft.getInstance())) : radius;
+		if (ClientDiagnostics.ENABLED) {
+			ClientDiagnostics.changed("view-distance", "requested=" + radius + " effective=" + effective
+				+ " configured=" + WorldPreloadPlatform.renderDistance(Minecraft.getInstance())
+				+ " promoted=" + WorldPreload.isPromotedSession());
+		}
+		original.call(options, effective);
 	}
 
 	@WrapMethod(method = "handleLogin")

@@ -33,7 +33,8 @@ public final class WorldPreload {
 	private static final long FRAME_BUDGET_NS = 4_000_000L;
 	private static final double MAX_PRELOAD_TRAVEL_DIST = 64.0;
 	private static final double TELEPORT_MATCH_SQR = 0.05 * 0.05;
-	private static final double LIVE_POS_KEEP_SQR = 2.0 * 2.0;
+	// The client can continue moving while the server finishes login after claiming its snapshot.
+	private static final double LIVE_POS_KEEP_SQR = MAX_PRELOAD_TRAVEL_DIST * MAX_PRELOAD_TRAVEL_DIST;
 
 	private static final AtomicInteger sessionCounter = new AtomicInteger();
 	private static volatile int activeSessionId;

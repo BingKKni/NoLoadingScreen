@@ -33,7 +33,8 @@ public final class WorldPreload {
 	private static final long FRAME_BUDGET_NS = 4_000_000L;
 	private static final double MAX_PRELOAD_TRAVEL_DIST = 64.0;
 	private static final double TELEPORT_MATCH_SQR = 0.05 * 0.05;
-	private static final double LIVE_POS_KEEP_SQR = 2.0 * 2.0;
+	// The client can continue moving while the server finishes login after claiming its snapshot.
+	private static final double LIVE_POS_KEEP_SQR = MAX_PRELOAD_TRAVEL_DIST * MAX_PRELOAD_TRAVEL_DIST;
 
 	@FunctionalInterface
 	public interface SeedChecker {
@@ -406,6 +407,8 @@ public final class WorldPreload {
 		int renderDistance = Math.max(2, WorldPreloadPlatform.renderDistance(Minecraft.getInstance()));
 		int targetRadius = Math.max(serverChunkRadius, renderDistance);
 		int resizeArg = targetRadius != createdChunkRadius ? targetRadius : 0;
+		if (ClientDiagnostics.ENABLED) ClientDiagnostics.event("promotion.radius", "created=" + createdChunkRadius
+			+ " server=" + serverChunkRadius + " target=" + targetRadius + " resize=" + resizeArg);
 		((PromotableClientLevel) promoted).nls$promote(realListener, levelData, resizeArg, simDist);
 		WorldPreloadPlatform.seedConnectionClock(realListener, realListener.registryAccess(), environment);
 		return promoted;
@@ -473,10 +476,14 @@ public final class WorldPreload {
 			return;
 		}
 		pendingInitialTeleportPreserve = false;
+		if (ClientDiagnostics.ENABLED) ClientDiagnostics.event("initial-teleport", "packet=" + packetX + "," + packetY + "," + packetZ
+			+ " snapshot=" + serverSyncedX + "," + serverSyncedY + "," + serverSyncedZ
+			+ " live=" + player.getX() + "," + player.getY() + "," + player.getZ());
 		double dxPacket = packetX - serverSyncedX;
 		double dyPacket = packetY - serverSyncedY;
 		double dzPacket = packetZ - serverSyncedZ;
 		if (dxPacket * dxPacket + dyPacket * dyPacket + dzPacket * dzPacket > TELEPORT_MATCH_SQR) {
+			ClientDiagnostics.event("initial-teleport", "serverAdjusted=true preserve=false");
 			// A mod teleported the player to another location on join; defer to authoritative packet.
 			vanillaHandleMovePlayer.run();
 			return;
@@ -492,6 +499,8 @@ public final class WorldPreload {
 		double dyLive = live.y - serverSyncedY;
 		double dzLive = live.z - serverSyncedZ;
 		boolean keepLivePos = dxLive * dxLive + dyLive * dyLive + dzLive * dzLive <= LIVE_POS_KEEP_SQR;
+		if (ClientDiagnostics.ENABLED) ClientDiagnostics.event("initial-teleport", "preserve=" + keepLivePos
+			+ " distance=" + Math.sqrt(dxLive * dxLive + dyLive * dyLive + dzLive * dzLive));
 		if (!keepLivePos) {
 			live = new PreloadMotionState(
 				live.dimensionId,
