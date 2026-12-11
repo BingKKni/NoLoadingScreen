@@ -960,6 +960,7 @@ public final class PlaceholderWorld {
 	}
 
 	public static void handleSafeKeybinds() {
+		ClientDiagnostics.count("inputPolls");
 		if (!installed) return;
 
 		Minecraft minecraft = Minecraft.getInstance();

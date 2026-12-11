@@ -44,6 +44,7 @@ public final class SavingWorldView {
 		if (snapshot != null) {
 			ownsPlaceholder = snapshot.install(false);
 			if (ownsPlaceholder) {
+				ClientDiagnostics.begin("save");
 				LoadingWaitLoop.begin();
 				return true;
 			}
@@ -75,6 +76,7 @@ public final class SavingWorldView {
 				LoadingWaitLoop.end();
 			}
 			ownsPlaceholder = false;
+			ClientDiagnostics.end("save");
 		}
 	}
 }

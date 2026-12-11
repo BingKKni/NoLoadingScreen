@@ -40,7 +40,10 @@ public final class SavingWorldView {
 		outgoing = null;
 		if (snapshot != null) {
 			ownsPlaceholder = snapshot.install(false);
-			if (ownsPlaceholder) LoadingWaitLoop.begin();
+			if (ownsPlaceholder) {
+				ClientDiagnostics.begin("save");
+				LoadingWaitLoop.begin();
+			}
 		}
 	}
 
@@ -64,6 +67,7 @@ public final class SavingWorldView {
 			NoLoadingScreenConfig.endSaving();
 			if (ownsPlaceholder) LoadingWaitLoop.end();
 			ownsPlaceholder = false;
+			ClientDiagnostics.end("save");
 		}
 	}
 }

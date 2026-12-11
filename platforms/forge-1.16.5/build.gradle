@@ -49,6 +49,7 @@ def sourceLayers = [
             '**/core/LoadingScenario.java',
             '**/core/InventoryClick.java',
             '**/core/CleanupTasks.java',
+            '**/core/ClientDiagnostics.java',
             '**/core/PlaceholderControls.java',
             '**/core/PlaceholderMovement.java',
             '**/core/TitleAnimation.java',

@@ -19,6 +19,7 @@
 		"FogRendererAccessor",
 		"GameRendererAccessor",
 		"GameRendererMixin",
+		"HandDiagnosticsMixin",
 		"GuiMixin",
 		"HudMixin",
 		"ItemEntityAccessor",

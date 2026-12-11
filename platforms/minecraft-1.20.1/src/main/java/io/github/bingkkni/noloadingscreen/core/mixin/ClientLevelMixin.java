@@ -71,6 +71,11 @@ public abstract class ClientLevelMixin implements RetainedLightQueue, Promotable
 		}
 	}
 
+	@Inject(method = "playLocalSound(DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FFZ)V", at = @At("HEAD"))
+	private void nls$recordSaveSound(final CallbackInfo ci) {
+		io.github.bingkkni.noloadingscreen.core.ClientDiagnostics.count("sounds");
+	}
+
 	@Inject(method = "queueLightUpdate", at = @At("HEAD"), cancellable = true)
 	private void nls$ignoreRetiredLightUpdate(final Runnable update, final CallbackInfo ci) {
 		if (this.nls$retiredLightQueue) {

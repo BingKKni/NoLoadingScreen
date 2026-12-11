@@ -8,6 +8,7 @@ import com.mojang.blaze3d.TracyFrameCapture;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.TimerQuery;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
+import io.github.bingkkni.noloadingscreen.core.ClientDiagnostics;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
 import io.github.bingkkni.noloadingscreen.core.platform.FrameAbort;
@@ -61,6 +62,14 @@ public abstract class RenderFrameMixin {
 				return;
 			}
 			Minecraft client = (Minecraft) (Object) this;
+			ClientDiagnostics.count("worldFrames");
+			if (ClientDiagnostics.first("render.flags")) {
+				ClientDiagnostics.event("render.flags", "hideGui=" + client.options.hideGui
+					+ " firstPerson=" + client.options.getCameraType().isFirstPerson()
+					+ " paused=" + client.isPaused()
+					+ " cameraIsPlayer=" + (client.getCameraEntity() == client.player)
+					+ " mode=" + (client.gameMode == null ? "none" : client.gameMode.getPlayerMode()));
+			}
 			matrices = MatrixStackSnapshot.acquire(RenderSystem.getModelViewStack());
 			var projection = RenderSystem.getProjectionMatrixBuffer();
 			var projectionType = RenderSystem.getProjectionType();

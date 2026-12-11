@@ -26,6 +26,7 @@
 		"ItemEntityAccessor",
 		"PlayerInfoAccessor",
 		"GameRendererMixin",
+		"HandDiagnosticsMixin",
 		"GameRendererAccessor",
 		"GameRendererRecoveryMixin",
 		"GuiRendererRecoveryMixin",
