@@ -6,6 +6,8 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderControls;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderMovement;
 import io.github.bingkkni.noloadingscreen.core.PreloadMotionState;
+import io.github.bingkkni.noloadingscreen.core.LoadingWork;
+import io.github.bingkkni.noloadingscreen.core.RetainedLightQueue;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.mixin.LocalPlayerAccessor;
 import io.netty.buffer.ByteBuf;
@@ -30,6 +32,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
@@ -40,12 +43,14 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.WorldStem;
@@ -53,6 +58,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.clock.ClockNetworkState;
+import net.minecraft.world.clock.ClockState;
+import net.minecraft.world.clock.PackedClockStates;
 import net.minecraft.world.clock.ServerClockManager;
 import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
@@ -156,6 +163,10 @@ public final class WorldPreloadPlatform {
 		return dimensionId(player.level());
 	}
 
+	public static String dimensionId(final ServerPlayer player) {
+		return dimensionId(player.level());
+	}
+
 	public static int renderDistance(final Minecraft client) {
 		return client != null && client.options != null ? client.options.renderDistance().get() : WorldPreload.MAX_PRELOAD_RADIUS;
 	}
@@ -188,14 +199,29 @@ public final class WorldPreloadPlatform {
 	}
 
 	public static @Nullable DecodedChunk snapshotGeneratedChunk(final ServerLevel level, final int x, final int z) {
-		LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
-		if (chunk == null) return null;
+		var source = level.getChunkSource();
+		long column = ChunkPos.pack(x, z);
+		LevelChunk chunk = source.chunkMap.getChunkToSend(column);
+		var lightEngine = source.getLightEngine();
+		if (chunk == null || !chunk.isLightCorrect() || !lightEngine.lightOnInColumn(SectionPos.getZeroNode(x, z))) return null;
 		return new DecodedChunk(x, z, null, Map.of(), 0, null, null, List.of(),
-			new ClientboundLevelChunkWithLightPacket(chunk, level.getChunkSource().getLightEngine(), null, null));
+			new ClientboundLevelChunkWithLightPacket(chunk, lightEngine, null, null));
 	}
 
 	public static boolean isSingleplayerOwner(final MinecraftServer server, final ServerPlayer player) {
 		return server instanceof IntegratedServer integrated && integrated.isSingleplayerOwner(player.nameAndId());
+	}
+
+	public static boolean isSingleplayerOwner(final ServerPlayer player) {
+		return isSingleplayerOwner(player.level().getServer(), player);
+	}
+
+	public static void applyCreationSpawnAnchor(
+		final ServerPlayer player, final double x, final double y, final double z
+	) {
+		if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+		player.absSnapTo(x, y, z, player.getYRot(), player.getXRot());
+		player.resetFallDistance();
 	}
 
 	public static @Nullable SpawnTarget readSpawnTarget(
@@ -367,14 +393,16 @@ public final class WorldPreloadPlatform {
 	public static void seedConnectionClock(
 		final ClientPacketListener listener,
 		final RegistryAccess registries,
-		final @Nullable WorldEnvironment env
+		final @Nullable WorldEnvironment env,
+		final long gameTime
 	) {
-		if (env == null || !env.hasClock()) return;
+		if (env == null) return;
+		long overworldTicks = env.hasClock() ? env.overworldTicks() : NOON_TICKS;
 		try {
 			Holder<WorldClock> clock = registries.lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(WorldClocks.OVERWORLD);
 			listener.clockManager().handleUpdates(
-				env.overworldTicks(),
-				Map.of(clock, new ClockNetworkState(env.overworldTicks(), 0.0F, 1.0F))
+				gameTime,
+				Map.of(clock, new ClockNetworkState(overworldTicks, 0.0F, 1.0F))
 			);
 		} catch (RuntimeException ignored) {
 			// Real server clock sync updates the connection shortly after login.
@@ -391,18 +419,16 @@ public final class WorldPreloadPlatform {
 		float thunderLevel = 0.0F;
 
 		try {
-			Optional<ServerClockManager> clocks = LevelStorageSource.readExistingSavedData(access, registries, ServerClockManager.TYPE).result();
-			if (clocks.isPresent()) {
-				Optional<Holder.Reference<WorldClock>> overworld = registries.lookupOrThrow(Registries.WORLD_CLOCK).get(WorldClocks.OVERWORLD);
-				if (overworld.isPresent()) {
-					long ticks = SceneFactory.overworldTicks(clocks.get(), overworld.get());
-					if (ticks >= 0L) {
-						overworldTicks = ticks;
-						hasClock = true;
-					}
-				}
+			Path path = ServerClockManager.TYPE.id().withSuffix(".dat").resolveAgainst(access.getLevelPath(LevelResource.DATA));
+			CompoundTag data = NbtIo.readCompressed(path, NbtAccounter.defaultQuota()).getCompoundOrEmpty("data");
+			var clock = registries.lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(WorldClocks.OVERWORLD);
+			ClockState state = PackedClockStates.CODEC.parse(RegistryOps.create(NbtOps.INSTANCE, registries), data)
+				.result().map(packed -> packed.clocks().get(clock)).orElse(null);
+			if (state != null) {
+				overworldTicks = state.totalTicks();
+				hasClock = true;
 			}
-		} catch (RuntimeException ignored) {
+		} catch (IOException | RuntimeException ignored) {
 			// Default noon clock remains safe when saved clock data is absent.
 		}
 
@@ -478,7 +504,7 @@ public final class WorldPreloadPlatform {
 			NoLoadingScreen.LOGGER.debug("[preload] failed to parse chunk {},{}", chunkX, chunkZ, e);
 			return null;
 		}
-		if (parsed == null || !parsed.chunkStatus().isOrAfter(ChunkStatus.FULL)) {
+		if (parsed == null || !parsed.lightCorrect() || !parsed.chunkStatus().isOrAfter(ChunkStatus.FULL)) {
 			return null;
 		}
 		if (parsed.chunkPos().x() != chunkX || parsed.chunkPos().z() != chunkZ) {
@@ -601,7 +627,7 @@ public final class WorldPreloadPlatform {
 			buf.writeVarInt(heightmaps.size());
 			for (Map.Entry<Heightmap.Types, long[]> entry : heightmaps.entrySet()) {
 				Heightmap.Types.STREAM_CODEC.encode(buf, entry.getKey());
-				buf.writeLongArray(entry.getValue());
+				ByteBufCodecs.LONG_ARRAY.encode(buf, entry.getValue());
 			}
 
 			buf.writeVarInt(chunk.sectionBytes().length);
@@ -614,7 +640,7 @@ public final class WorldPreloadPlatform {
 				buf.writeByte(packedXZ);
 				buf.writeShort(seed.pos().getY());
 				ByteBufCodecs.registry(Registries.BLOCK_ENTITY_TYPE).encode(buf, seed.type());
-				buf.writeNbt(seed.tag());
+				ByteBufCodecs.OPTIONAL_COMPOUND_TAG.encode(buf, Optional.of(seed.tag()));
 			}
 
 			DataLayer[] sky = chunk.skyLight();
@@ -627,23 +653,13 @@ public final class WorldPreloadPlatform {
 			List<byte[]> skyUpdates = new ArrayList<byte[]>(hasSkyLight ? lightCount : 0);
 			List<byte[]> blockUpdates = new ArrayList<byte[]>(lightCount);
 
-			int highestSkyIndex = -1;
-			if (hasSkyLight && sky != null) {
-				for (int i = lightCount - 1; i >= 0; i--) {
-					if (sky[i] != null && !sky[i].isEmpty()) {
-						highestSkyIndex = i;
-						break;
-					}
-				}
-			}
-
 			for (int i = 0; i < lightCount; i++) {
 				if (hasSkyLight) {
 					DataLayer skyLayer = sky != null ? sky[i] : null;
 					if (skyLayer != null && !skyLayer.isEmpty()) {
 						skyYMask.set(i);
 						skyUpdates.add(skyLayer.getData());
-					} else if (skyLayer != null || i < highestSkyIndex) {
+					} else if (skyLayer != null) {
 						emptySkyYMask.set(i);
 					}
 				}
@@ -656,10 +672,10 @@ public final class WorldPreloadPlatform {
 				}
 			}
 
-			buf.writeBitSet(skyYMask);
-			buf.writeBitSet(blockYMask);
-			buf.writeBitSet(emptySkyYMask);
-			buf.writeBitSet(emptyBlockYMask);
+			PreloadLightPacket.writeMask(buf, skyYMask);
+			PreloadLightPacket.writeMask(buf, blockYMask);
+			PreloadLightPacket.writeMask(buf, emptySkyYMask);
+			PreloadLightPacket.writeMask(buf, emptyBlockYMask);
 			buf.writeVarInt(skyUpdates.size());
 			for (byte[] bytes : skyUpdates) buf.writeByteArray(bytes);
 			buf.writeVarInt(blockUpdates.size());
@@ -690,11 +706,16 @@ public final class WorldPreloadPlatform {
 		return level.getChunkSource().hasChunk(chunk.chunkX(), chunk.chunkZ());
 	}
 
-	public static void flushLightUpdates(final ClientLevel level) {
-		for (int pass = 0; pass < 16; pass++) {
-			level.pollLightUpdates();
+	public static void flushLightBeforeRegions(final @Nullable ClientLevel level) {
+		if (level != null && (LoadingWork.active() || WorldPreload.hasPendingPromotionLight(level))) {
+			flushLightUpdates(level);
 		}
+	}
+
+	public static void flushLightUpdates(final ClientLevel level) {
+		((RetainedLightQueue) level).nls$flushLightQueue();
 		level.getChunkSource().getLightEngine().runLightUpdates();
+		WorldPreload.dirtyCommittedPromotionLight(level);
 	}
 
 	public static boolean isUnverifiedSeed(final ChunkPos pos, final WorldPreload.SeedChecker checker) {
@@ -849,6 +870,41 @@ public final class WorldPreloadPlatform {
 		if (player.input != null) {
 			player.input.tick();
 		}
+	}
+
+	public static void applyClientLook(
+		final LocalPlayer player,
+		final float yRot,
+		final float xRot,
+		final float xBob,
+		final float yBob,
+		final float xBobO,
+		final float yBobO
+	) {
+		if (!Float.isFinite(yRot) || !Float.isFinite(xRot)) return;
+		player.setYRot(yRot);
+		player.setXRot(xRot);
+		player.yRotO = yRot;
+		player.xRotO = xRot;
+		player.yHeadRot = yRot;
+		player.yHeadRotO = yRot;
+		player.yBodyRot = yRot;
+		player.yBodyRotO = yRot;
+		player.xBob = xBob;
+		player.yBob = yBob;
+		player.xBobO = xBobO;
+		player.yBobO = yBobO;
+	}
+
+	public static void applyClientPosition(final LocalPlayer player, final double x, final double y, final double z) {
+		if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+		player.setPos(x, y, z);
+		player.xo = x;
+		player.yo = y;
+		player.zo = z;
+		player.xOld = x;
+		player.yOld = y;
+		player.zOld = z;
 	}
 
 	public static void ensureSprintingModifierAfterAttributes(final LocalPlayer player) {

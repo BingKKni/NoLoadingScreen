@@ -89,7 +89,7 @@ public abstract class GuiMixin {
 		return ScreenTransitions.intercept(screen);
 	}
 
-	@Redirect(
+	@WrapOperation(
 		method = "extractRenderState",
 		at = @At(
 			value = "INVOKE",
@@ -98,7 +98,8 @@ public abstract class GuiMixin {
 		require = 0
 	)
 	private void nls$stripMountedScreen(
-		final Screen screen, final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTick
+		final Screen screen, final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTick,
+		final Operation<Void> original
 	) {
 		if (NoLoadingScreen.acceleratesLoading()
 			&& screen instanceof LevelLoadingScreen loadingScreen
@@ -108,6 +109,6 @@ public abstract class GuiMixin {
 			LoadingHud.draw(new LoadingCanvas(graphics), tracker);
 			return;
 		}
-		screen.extractRenderStateWithTooltipAndSubtitles(graphics, mouseX, mouseY, partialTick);
+		original.call(screen, graphics, mouseX, mouseY, partialTick);
 	}
 }

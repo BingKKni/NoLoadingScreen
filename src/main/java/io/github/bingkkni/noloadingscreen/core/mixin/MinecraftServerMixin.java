@@ -17,4 +17,9 @@ public abstract class MinecraftServerMixin {
 	private void nls$observeSpawnChunks(final CallbackInfo ci) {
 		WorldPreload.observeNewWorld((MinecraftServer) (Object) this);
 	}
+
+	@Inject(method = "createLevels", at = @At("RETURN"), require = 0)
+	private void nls$observeInitialSpawn(final CallbackInfo ci) {
+		WorldPreload.observeNewWorld((MinecraftServer) (Object) this);
+	}
 }

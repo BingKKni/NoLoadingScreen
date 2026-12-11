@@ -4,9 +4,11 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.systems.RenderSystem;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
+import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.platform.FrameAbort;
 import io.github.bingkkni.noloadingscreen.core.platform.MatrixStackSnapshot;
+import io.github.bingkkni.noloadingscreen.core.platform.SceneRenderer;
 import io.github.bingkkni.noloadingscreen.core.platform.TextureState;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -27,6 +29,7 @@ public abstract class RenderFrameMixin {
 	private void nls$renderFrame(
 		final GameRenderer renderer, final DeltaTracker time, final boolean drawWorld, final Operation<Void> original
 	) {
+		Minecraft client = (Minecraft) (Object) this;
 		long timing = LoadingWork.startTiming();
 		boolean bound = PlaceholderWorld.bind();
 		MatrixStackSnapshot matrices = null;
@@ -44,10 +47,13 @@ public abstract class RenderFrameMixin {
 			var depth = RenderSystem.outputDepthTextureOverride;
 			try {
 				original.call(renderer, time, true);
+				if (NoLoadingScreen.needsCreationFallback() && !client.noRender && client.isGameLoadFinished()
+					&& SceneRenderer.countRenderedSections(client) > 0) {
+					NoLoadingScreen.onCreationFrameRendered(client);
+				}
 			} catch (Throwable failure) {
 				try {
 					((FrameAbort) renderer).nls$abortFrame();
-					Minecraft client = (Minecraft) (Object) this;
 					client.renderBuffers().bufferSource().endBatch();
 					client.renderBuffers().crumblingBufferSource().endBatch();
 					matrices.restore(RenderSystem.getModelViewStack());
@@ -57,6 +63,7 @@ public abstract class RenderFrameMixin {
 					RenderSystem.outputColorTextureOverride = color;
 					RenderSystem.outputDepthTextureOverride = depth;
 					PlaceholderWorld.onRenderFailed(failure);
+					if (NoLoadingScreen.needsCreationFallback()) original.call(renderer, time, false);
 				} catch (Throwable cleanup) {
 					if (cleanup != failure) failure.addSuppressed(cleanup);
 					throw failure;

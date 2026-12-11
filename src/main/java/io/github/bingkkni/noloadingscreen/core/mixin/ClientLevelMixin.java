@@ -7,6 +7,7 @@ import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.world.attribute.EnvironmentAttributeSystem;
 import net.minecraft.world.damagesource.DamageSources;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import org.spongepowered.asm.mixin.Final;
@@ -25,7 +26,15 @@ public abstract class ClientLevelMixin implements RetainedLightQueue, Promotable
 	@Shadow @Final @Mutable private ClientLevel.ClientLevelData clientLevelData;
 	@Shadow private int serverSimulationDistance;
 	@Shadow @Final private ClientChunkCache chunkSource;
+	@Shadow @Final @Mutable private EnvironmentAttributeSystem environmentAttributes;
 	@Unique private boolean nls$retiredLightQueue;
+
+	@Shadow
+	private EnvironmentAttributeSystem.Builder addEnvironmentAttributeLayers(
+		final EnvironmentAttributeSystem.Builder builder
+	) {
+		throw new AssertionError();
+	}
 
 	@Override
 	public void nls$promote(
@@ -43,8 +52,22 @@ public abstract class ClientLevelMixin implements RetainedLightQueue, Promotable
 		base.nls$setRegistryAccess(realRegistries);
 		base.nls$setDamageSources(new DamageSources(realRegistries));
 		base.nls$setPalettedContainerFactory(PalettedContainerFactory.create(realRegistries));
+		this.environmentAttributes = this.addEnvironmentAttributeLayers(EnvironmentAttributeSystem.builder()).build();
+		((ClientLevel) (Object) this).updateSkyBrightness();
 		if (effectiveChunkRadius > 0) {
 			this.chunkSource.updateViewRadius(effectiveChunkRadius);
+		}
+	}
+
+	@Override
+	public void nls$flushLightQueue() {
+		if (this.nls$retiredLightQueue) {
+			this.lightUpdateQueue.clear();
+			return;
+		}
+		Runnable task;
+		while ((task = this.lightUpdateQueue.poll()) != null) {
+			task.run();
 		}
 	}
 

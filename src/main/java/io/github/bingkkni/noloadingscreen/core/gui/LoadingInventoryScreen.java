@@ -27,6 +27,14 @@ public final class LoadingInventoryScreen extends InventoryScreenAdapter {
 	}
 
 	@Override
+	public void resize(final int width, final int height) {
+		this.withPlayer(() -> {
+			super.resize(width, height);
+			return true;
+		});
+	}
+
+	@Override
 	public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
 		return this.withPlayer(() -> super.mouseClicked(event, doubleClick));
 	}

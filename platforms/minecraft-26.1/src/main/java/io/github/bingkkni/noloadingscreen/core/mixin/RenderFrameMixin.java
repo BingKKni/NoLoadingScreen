@@ -14,6 +14,7 @@ import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
 import io.github.bingkkni.noloadingscreen.core.platform.FrameAbort;
 import io.github.bingkkni.noloadingscreen.core.platform.MatrixStackSnapshot;
 import net.minecraft.client.Minecraft;
+import net.minecraft.gizmos.Gizmos;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -77,7 +78,8 @@ public abstract class RenderFrameMixin {
 			var color = RenderSystem.outputColorTextureOverride;
 			var depth = RenderSystem.outputDepthTextureOverride;
 			boolean queryWasRecording = TimerQuery.getInstance().isRecording();
-			try {
+			try (Gizmos.TemporaryCollection ignored = client.levelRenderer != null
+					? client.levelRenderer.collectPerFrameGizmos() : null) {
 				original.call(advanceGameTime || SavingWorldView.retainingScene());
 			} catch (Throwable failure) {
 				if (this.nls$presentationStarted) throw failure;

@@ -110,10 +110,11 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 			minecraft.options.setServerRenderDistance(radius);
 		}
 		original.call(minecraft, incoming);
+		PlaceholderWorld.rendererAttached();
 	}
 
 	@WrapOperation(
-		method = "handleLogin",
+		method = {"handleLogin", "handleSetChunkCacheRadius"},
 		at = @At(
 			value = "INVOKE",
 			target = "Lnet/minecraft/client/Options;setServerRenderDistance(I)V"
@@ -122,7 +123,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 	private void nls$keepPromotedRenderDistance(
 		final Options options, final int radius, final Operation<Void> original
 	) {
-		int effective = WorldPreload.isPromotingLevel(this.level)
+		int effective = WorldPreload.isPromotingLevel(this.level) || WorldPreload.keepsPromotedRenderDistance()
 			? Math.max(radius, options.renderDistance().get())
 			: radius;
 		original.call(options, effective);
@@ -203,6 +204,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		} finally {
 			LoadingWork.endTiming(LoadingWork.Stage.LOGIN, timing);
 			if (onClientThread) {
+				PlaceholderWorld.finishRendererHandoff();
 				WorldPreload.finishPromotion();
 			}
 		}
@@ -217,7 +219,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		)
 	)
 	private void nls$loginStarting(final ClientboundLoginPacket packet, final CallbackInfo ci) {
-		NoLoadingScreen.onLoginStart(packet);
+		NoLoadingScreen.onLoginStart(packet, true);
 	}
 
 	@Inject(
@@ -266,6 +268,13 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		final ClientboundUpdateAttributesPacket packet, final CallbackInfo ci
 	) {
 		WorldPreload.onUpdateAttributes(Minecraft.getInstance().player);
+	}
+
+	@Inject(method = "startWaitingForNewLevel", at = @At("HEAD"))
+	private void nls$applyPromotedStateBeforeWaiting(
+		final LocalPlayer player, final ClientLevel level, final LevelLoadingScreen.Reason reason, final CallbackInfo ci
+	) {
+		WorldPreload.applyPromotedClientState(player);
 	}
 
 	@Inject(method = "startWaitingForNewLevel", at = @At("RETURN"))

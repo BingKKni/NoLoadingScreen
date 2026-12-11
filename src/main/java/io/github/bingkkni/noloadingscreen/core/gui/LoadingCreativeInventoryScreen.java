@@ -22,6 +22,7 @@ public final class LoadingCreativeInventoryScreen extends CreativeModeInventoryS
 		finally { PlaceholderWorld.unbind(); }
 	}
 	@Override protected void init() { bound(() -> { super.init(); return true; }); }
+	@Override public void resize(int width, int height) { bound(() -> { super.resize(width, height); return true; }); }
 	@Override public void containerTick() { bound(() -> { super.containerTick(); return true; }); }
 	@Override public boolean mouseClicked(MouseButtonEvent e, boolean twice) { return bound(() -> super.mouseClicked(e, twice)); }
 	@Override public boolean mouseReleased(MouseButtonEvent e) { return bound(() -> super.mouseReleased(e)); }

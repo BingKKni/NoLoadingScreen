@@ -74,6 +74,7 @@ public final class NoLoadingScreen {
 	private static long timelineLast = -1L;
 
 	private static @Nullable LevelLoadTracker overlayTracker;
+	private static @Nullable LevelLoadingScreen creationFallback;
 	private static boolean levelReadySeen;
 	private static long clientReadyAtMs = -1L;
 
@@ -251,19 +252,25 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onSingleplayerLoadStart(final RegistryAccess.Frozen registries, final LevelLoadingScreen screen) {
-		onSingleplayerLoadStart(registries, null, screen);
+		onSingleplayerLoadStart(registries, null, screen, false);
 	}
 
 	public static void onSingleplayerLoadStartWithStem(final WorldStem stem, final LevelLoadingScreen screen) {
-		onSingleplayerLoadStart(stem.registries().compositeAccess(), stem, screen);
+		onSingleplayerLoadStartWithStem(stem, screen, false);
+	}
+
+	public static void onSingleplayerLoadStartWithStem(final WorldStem stem, final LevelLoadingScreen screen, final boolean keepCreationFallback) {
+		onSingleplayerLoadStart(stem.registries().compositeAccess(), stem, screen, keepCreationFallback);
 	}
 
 	private static void onSingleplayerLoadStart(
 		final RegistryAccess.Frozen registries,
 		final @Nullable WorldStem stem,
-		final LevelLoadingScreen screen
+		final LevelLoadingScreen screen,
+		final boolean keepCreationFallback
 	) {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
+		clearCreationFallback();
 		if (!activeScenario.isSingleplayerWorldLoad()) selectSingleplayerWorld(false);
 		NoLoadingScreenConfig.continueTransition();
 		resourcePreparation = false;
@@ -279,6 +286,7 @@ public final class NoLoadingScreen {
 			WorldPreload.reset();
 		}
 		enterPhase(JoinPhase.SERVER_BOOT);
+		if (keepCreationFallback && activeScenario == LoadingScenario.SINGLEPLAYER_CREATE_WORLD) creationFallback = screen;
 		overlayTracker = LoadingHud.trackerOf(screen);
 		levelReadySeen = false;
 		LoadingHud.resetSmoothing();
@@ -330,13 +338,22 @@ public final class NoLoadingScreen {
 	}
 
 	public static boolean hasActiveConfigOrPlayProtocol(final Minecraft minecraft) {
+		return hasActiveProtocol(minecraft, true);
+	}
+
+	public static boolean hasActivePlayProtocol(final Minecraft minecraft) {
+		return hasActiveProtocol(minecraft, false);
+	}
+
+	private static boolean hasActiveProtocol(final Minecraft minecraft, final boolean includeConfig) {
 		if (minecraft.getConnection() != null) return true;
 		ConnectScreen connect = suppressedConnectScreen;
 		if (connect != null) {
 			Connection conn = ((ConnectScreenAccessor) connect).nls$connection();
 			if (conn != null) {
 				PacketListener listener = conn.getPacketListener();
-				if (listener instanceof ClientConfigurationPacketListener || listener instanceof ClientGamePacketListener) {
+				if ((includeConfig && listener instanceof ClientConfigurationPacketListener)
+					|| listener instanceof ClientGamePacketListener) {
 					return true;
 				}
 			}
@@ -344,7 +361,8 @@ public final class NoLoadingScreen {
 		Connection pending = ((PendingConnectionAccessor) minecraft).nls$pendingConnection();
 		if (pending != null) {
 			PacketListener listener = pending.getPacketListener();
-			return listener instanceof ClientConfigurationPacketListener || listener instanceof ClientGamePacketListener;
+			return (includeConfig && listener instanceof ClientConfigurationPacketListener)
+				|| listener instanceof ClientGamePacketListener;
 		}
 		return false;
 	}
@@ -377,6 +395,8 @@ public final class NoLoadingScreen {
 
 	/** Keeps an active placeholder across repeated reconfigurations and refreshes the suppressed screen. */
 	public static void onClientLevelClearing(final Screen screen) {
+		clearCreationFallback();
+		WorldPreload.clearPromotionLightUnless(null);
 		boolean retainPlaceholder = acceleratesLoading()
 			&& screen instanceof ServerReconfigScreen
 			&& Minecraft.getInstance().level == null
@@ -439,6 +459,11 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onLoginStart(final @Nullable ClientboundLoginPacket packet) {
+		onLoginStart(packet, false);
+	}
+
+	public static void onLoginStart(final @Nullable ClientboundLoginPacket packet, final boolean rendererHandoff) {
+		clearCreationFallback();
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		NoLoadingScreenConfig.continueTransition();
 		resourcePreparation = false;
@@ -464,12 +489,19 @@ public final class NoLoadingScreen {
 		resourcePlaceholderAttempted = false;
 		releaseSuppressedConfigScreen(false);
 		outgoing = null;
-		if (local && packet != null && WorldPreload.tryBeginPromotion(packet)) {
-			return;
+		if (local && packet != null) {
+			WorldPreload.pump(minecraft);
+			if (WorldPreload.tryBeginPromotion(packet)) {
+				return;
+			}
+		}
+		if (local) {
+			WorldPreload.captureLookBeforeUninstall(PlaceholderWorld.currentLook());
 		}
 		PlaceholderWorld.captureCape();
 		WorldPreload.prepareHandoff();
-		PlaceholderWorld.uninstall();
+		if (rendererHandoff && !local && !initialRemoteJoin) PlaceholderWorld.releaseForRendererHandoff();
+		else PlaceholderWorld.uninstall();
 	}
 
 	public static void onRespawnStarting(final boolean dimensionChanged) {
@@ -487,11 +519,17 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onLevelTornDown() {
+		onLevelTornDown(null);
+	}
+
+	public static void onLevelTornDown(final @Nullable ClientLevel incoming) {
+		clearCreationFallback();
+		WorldPreload.clearPromotionLightUnless(incoming);
 		resetLevelReadiness();
 		resourceScreen = null;
 		resourcePlaceholderAttempted = false;
 		releaseSuppressedConfigScreen(false);
-		PlaceholderWorld.uninstall();
+		if (incoming == null || !PlaceholderWorld.rendererHandoffPending()) PlaceholderWorld.uninstall();
 	}
 
 	private static void resetLevelReadiness() {
@@ -510,6 +548,7 @@ public final class NoLoadingScreen {
 	}
 
 	private static void onDisconnected(final boolean cancelPreparation) {
+		clearCreationFallback();
 		NoLoadingScreenConfig.endTransition();
 		connectionScreen = null;
 		if (cancelPreparation && resourcePreparation) {
@@ -595,6 +634,10 @@ public final class NoLoadingScreen {
 	public static void onPlaceholderFailed() {
 		WorldPreload.reset();
 		Minecraft minecraft = Minecraft.getInstance();
+		if (needsCreationFallback()) {
+			restoreCreationFallback();
+			return;
+		}
 		if (minecraft.level != null
 			|| (ClientUi.screen(minecraft) != null && !(ClientUi.screen(minecraft) instanceof LoadingPauseScreen))) {
 			return;
@@ -614,7 +657,30 @@ public final class NoLoadingScreen {
 		if (fallback != null) ClientUi.setScreen(minecraft, fallback);
 	}
 
+	public static boolean needsCreationFallback() {
+		return creationFallback != null;
+	}
+
+	public static void restoreCreationFallback() {
+		Minecraft client = Minecraft.getInstance();
+		if (creationFallback != null && client.level == null && ClientUi.screen(client) == null) {
+			ClientUi.setScreen(client, creationFallback);
+		}
+	}
+
+	public static void onCreationFrameRendered(final Minecraft client) {
+		if (creationFallback == null || client.level == null || client.level != PlaceholderWorld.currentLevel()) return;
+		boolean dismiss = ClientUi.screen(client) == creationFallback;
+		clearCreationFallback();
+		if (dismiss) ClientUi.setScreen(client, null);
+	}
+
+	private static void clearCreationFallback() {
+		creationFallback = null;
+	}
+
 	public static @Nullable Screen waitingScreen() {
+		if (needsCreationFallback()) return creationFallback;
 		if (SavingWorldView.saving()) return new GenericMessageScreen(ClientUi.savingLevel());
 		if (suppressedConfigScreen != null) return suppressedConfigScreen;
 		if (suppressedConnectScreen != null) return suppressedConnectScreen;
@@ -688,7 +754,8 @@ public final class NoLoadingScreen {
 	public static boolean openLoadingPauseScreen() {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (!isLoading()) return false;
-		if (ClientUi.screen(minecraft) != null) return true;
+		Screen current = ClientUi.screen(minecraft);
+		if (current != null && (current != creationFallback || !PlaceholderWorld.active())) return true;
 		if (suppressedConfigScreen != null) {
 			ClientUi.setScreen(
 				minecraft,
@@ -825,7 +892,7 @@ public final class NoLoadingScreen {
 			PlaceholderVisuals.resetView(minecraft.player);
 		}
 		CapeContinuity.restore(minecraft.player, false);
-		if (minecraft.level != null && ClientUi.screen(minecraft) instanceof LevelLoadingScreen) {
+		if (minecraft.level != null && ClientUi.screen(minecraft) instanceof LevelLoadingScreen && !needsCreationFallback()) {
 			markTimeline("Terrain screen dismissed");
 			ClientUi.setScreen(minecraft, null);
 		}

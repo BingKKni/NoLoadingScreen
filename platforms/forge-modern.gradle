@@ -50,8 +50,9 @@ def generateForgeMixins = tasks.register('generateForgeMixins') {
         // This declares required Mixin features, not the Java compiler/runtime target.
         config.compatibilityLevel = 'JAVA_21'
         config.minVersion = '0.8.7'
-        // Keep the Forge-specific mipmap guard out of Fabric/NeoForge artifacts.
+        // Keep Forge-specific mipmap and async section-compile guards out of Fabric/NeoForge artifacts.
         config.client.add('ForgeSpriteLoaderMixin')
+        config.client.add('ForgeSectionCompilerMixin')
         def output = forgeMixinDirectory.get().file('noloadingscreen.forge.mixins.json').asFile
         output.parentFile.mkdirs()
         output.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(config)) + '\n', 'UTF-8')

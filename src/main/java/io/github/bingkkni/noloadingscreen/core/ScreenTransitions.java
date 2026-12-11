@@ -41,9 +41,20 @@ public final class ScreenTransitions {
 		if (screen instanceof ConnectScreen && !NoLoadingScreen.hidesConnectScreen(screen)) {
 			NoLoadingScreen.onScreenChanging(screen);
 		}
+		Minecraft client = Minecraft.getInstance();
+		if (screen == null && NoLoadingScreen.needsCreationFallback()) {
+			if (ClientUi.screen(client) instanceof LevelLoadingScreen) return;
+			original.call(NoLoadingScreen.waitingScreen());
+			return;
+		}
 		boolean hideSaving = SavingWorldView.retainingScene() && SavingWorldView.isSavingScreen(screen);
+		boolean loadingScreen = screen instanceof LevelLoadingScreen;
+		if (loadingScreen && NoLoadingScreen.needsCreationFallback() && ClientUi.screen(client) instanceof LoadingPauseScreen) {
+			return;
+		}
 		boolean hideLoading = NoLoadingScreen.acceleratesLoading()
-			&& screen instanceof LevelLoadingScreen
+			&& !NoLoadingScreen.needsCreationFallback()
+			&& loadingScreen
 			&& PlaceholderWorld.active();
 		boolean hideConnect = NoLoadingScreen.hidesConnectScreen(screen) && PlaceholderWorld.active();
 		if ((hideLoading || hideConnect) && isLocalScreen(ClientUi.screen(Minecraft.getInstance()))) {
@@ -72,7 +83,7 @@ public final class ScreenTransitions {
 			NoLoadingScreen.markTimeline("Loading screen closed");
 		}
 
-		if (NoLoadingScreen.acceleratesLoading() && screen instanceof LevelLoadingScreen) {
+		if (NoLoadingScreen.acceleratesLoading() && screen instanceof LevelLoadingScreen && !NoLoadingScreen.needsCreationFallback()) {
 			if (Minecraft.getInstance().level != null) {
 				NoLoadingScreen.markTimeline("Terrain screen suppressed");
 				return null;

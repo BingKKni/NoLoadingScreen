@@ -248,7 +248,7 @@ public abstract class MinecraftMixin {
 
 	@Inject(method = "setLevel", at = @At("HEAD"))
 	private void nls$setLevelStart(final ClientLevel level, final CallbackInfo ci) {
-		NoLoadingScreen.onLevelTornDown();
+		NoLoadingScreen.onLevelTornDown(level);
 		NoLoadingScreen.markTimeline("Client world assembly started");
 	}
 

@@ -3,7 +3,9 @@ package io.github.bingkkni.noloadingscreen.core.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
+import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.chunk.RenderRegionCache;
@@ -24,6 +26,29 @@ public abstract class LevelRendererMixin {
 		if (incoming != null && this.level == incoming && WorldPreload.isPromotingLevel(incoming)) {
 			ci.cancel();
 		}
+	}
+
+	@Inject(method = "compileSections", at = @At("HEAD"))
+	private void nls$commitLightBeforeRegions(final CallbackInfo ci) {
+		WorldPreloadPlatform.flushLightBeforeRegions(this.level);
+	}
+
+	@WrapOperation(
+		method = "compileSections",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection;setFadeDuration(J)V"
+		)
+	)
+	private void nls$instantPreloadVisibility(
+		final SectionRenderDispatcher.RenderSection section, final long fadeDuration, final Operation<Void> original
+	) {
+		original.call(
+			section,
+			(PlaceholderWorld.hasPreloadedTerrain() || LoadingWork.active() || WorldPreload.isPromotedSession())
+				? 0L
+				: fadeDuration
+		);
 	}
 	@WrapOperation(
 		method = "compileSections",

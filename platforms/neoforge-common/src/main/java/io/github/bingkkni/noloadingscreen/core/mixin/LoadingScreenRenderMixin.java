@@ -20,7 +20,8 @@ public abstract class LoadingScreenRenderMixin {
 		"Lnet/minecraft/client/gui/screens/Screen;renderWithTooltipAndSubtitles(Lnet/minecraft/client/gui/GuiGraphics;IIF)V"))
 	private static void nls$stripMountedScreen(final Screen screen, final GuiGraphics graphics,
 		final int mouseX, final int mouseY, final float partialTick, final Operation<Void> original) {
-		if (NoLoadingScreen.acceleratesLoading() && screen instanceof LevelLoadingScreen loading && Minecraft.getInstance().level == null) {
+		if (NoLoadingScreen.acceleratesLoading() && !NoLoadingScreen.needsCreationFallback()
+			&& screen instanceof LevelLoadingScreen loading && Minecraft.getInstance().level == null) {
 			screen.renderBackground(graphics, mouseX, mouseY, partialTick);
 			LoadingHud.draw(new LoadingCanvas(graphics), LoadingHud.trackerOf(loading));
 		} else original.call(screen, graphics, mouseX, mouseY, partialTick);

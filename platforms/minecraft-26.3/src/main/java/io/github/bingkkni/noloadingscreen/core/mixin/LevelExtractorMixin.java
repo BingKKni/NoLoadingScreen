@@ -6,6 +6,7 @@ import io.github.bingkkni.noloadingscreen.core.PlaceholderBlockEffects;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import net.minecraft.client.Camera;
+import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.player.LocalPlayer;
@@ -26,6 +27,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = LevelExtractor.class, priority = 500)
 public abstract class LevelExtractorMixin {
 	@Shadow private @Nullable ClientLevel level;
+
+	@Inject(method = "extract", at = @At("HEAD"))
+	private void nls$commitLightBeforeRegions(final CallbackInfo ci) {
+		WorldPreloadPlatform.flushLightBeforeRegions(this.level);
+	}
 
 	@Inject(method = "setLevel", at = @At("HEAD"), cancellable = true)
 	private void nls$preservePromotedLevel(final @Nullable ClientLevel incoming, final CallbackInfo ci) {

@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core.platform;
 
+import io.github.bingkkni.noloadingscreen.core.LightmapTarget;
 import io.github.bingkkni.noloadingscreen.core.mixin.LevelRendererAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -21,6 +22,7 @@ public final class SceneRenderer {
 	}
 
 	public static void tickCamera(final Minecraft client) {
+		((LightmapTarget) client.gameRenderer).nls$tickLightmap();
 		client.gameRenderer.mainCamera().tick();
 	}
 
@@ -45,6 +47,7 @@ public final class SceneRenderer {
 	}
 
 	public static void prepareView(final Minecraft client) {
+		((LightmapTarget) client.gameRenderer).nls$tickLightmap();
 		ensureSky(client);
 	}
 

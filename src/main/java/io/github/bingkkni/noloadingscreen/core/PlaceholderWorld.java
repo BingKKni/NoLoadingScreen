@@ -71,6 +71,7 @@ public final class PlaceholderWorld {
 	private static int syntheticRadius = CHUNK_RADIUS;
 	private static boolean building;
 	private static boolean uninstalling;
+	private static boolean rendererHandoff;
 	private static Vec3 adoptedView = Vec3.ZERO;
 	private static int bindDepth;
 	private static int renderFailures;
@@ -324,7 +325,10 @@ public final class PlaceholderWorld {
 		if (!allowed()) return false;
 
 		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft.level != null || NoLoadingScreen.hasActiveConfigOrPlayProtocol(minecraft)) return false;
+		boolean activeProtocol = isPromotable
+			? NoLoadingScreen.hasActivePlayProtocol(minecraft)
+			: NoLoadingScreen.hasActiveConfigOrPlayProtocol(minecraft);
+		if (minecraft.level != null || activeProtocol) return false;
 
 		building = true;
 		try {
@@ -354,6 +358,7 @@ public final class PlaceholderWorld {
 		try {
 			adoptedView = pos;
 			initializeMovement(preloadedMode, mayFly, flying);
+			minecraft.setCameraEntity(player);
 			SceneRenderer.setLevel(minecraft, level);
 			minecraft.particleEngine.setLevel(level);
 			restoreView(dismissScreen);
@@ -463,8 +468,8 @@ public final class PlaceholderWorld {
 		try {
 			Minecraft minecraft = Minecraft.getInstance();
 			minecraft.gameRenderer.setLevel(level);
-			SceneRenderer.prepareView(minecraft);
 			minecraft.setCameraEntity(player);
+			SceneRenderer.prepareView(minecraft);
 			if (dismissScreen) dropScreen(minecraft);
 			if (ClientDiagnostics.ENABLED && minecraft.options != null && minecraft.mouseHandler != null) {
 				ClientDiagnostics.event("mouse.restore", "grabbed=" + minecraft.mouseHandler.isMouseGrabbed()
@@ -490,9 +495,31 @@ public final class PlaceholderWorld {
 		}
 	}
 
+	public static void releaseForRendererHandoff() {
+		if (!installed) return;
+		rendererHandoff = true;
+		uninstall(false);
+	}
+
+	public static boolean rendererHandoffPending() {
+		return rendererHandoff;
+	}
+
+	public static void finishRendererHandoff() {
+		if (rendererHandoff) uninstall();
+	}
+
+	public static void rendererAttached() {
+		rendererHandoff = false;
+	}
+
 	public static void uninstall() {
+		uninstall(true);
+	}
+
+	private static void uninstall(final boolean detachRenderer) {
 		if (uninstalling
-			|| !installed
+			|| !rendererHandoff && !installed
 				&& level == null
 				&& player == null
 				&& gameMode == null
@@ -521,18 +548,14 @@ public final class PlaceholderWorld {
 				cleanup.run(PlaceholderEquipment::clear);
 				installed = false;
 				synthetic = false;
-				cleanup.run(() -> {
-					if (client.level == null) client.setCameraEntity(null);
-				});
-				cleanup.run(() -> {
-					if (client.level == null) SceneRenderer.setLevel(client, null);
-				});
-				cleanup.run(() -> {
-					if (client.level == null) client.particleEngine.setLevel(null);
-				});
-				cleanup.run(() -> {
-					if (client.level == null) client.gameRenderer.setLevel(null);
-				});
+				boolean abandonedHandoff = detachRenderer && rendererHandoff;
+				if (detachRenderer) rendererHandoff = false;
+				if (detachRenderer && (client.level == null || abandonedHandoff)) {
+					cleanup.run(() -> client.setCameraEntity(null));
+					cleanup.run(() -> SceneRenderer.setLevel(client, null));
+					cleanup.run(() -> client.particleEngine.setLevel(null));
+					cleanup.run(() -> client.gameRenderer.setLevel(null));
+				}
 			} finally {
 				resetStateFields();
 				level = null;
@@ -904,6 +927,21 @@ public final class PlaceholderWorld {
 		return WorldPreloadPlatform.captureClientMotionState(
 			player, preloadDimensionId, movement, controls, preloadMovementAllowed
 		);
+	}
+
+	public static float @Nullable [] currentLook() {
+		LocalPlayer localPlayer = player;
+		if (!installed || localPlayer == null) return null;
+		return new float[] {
+			localPlayer.getYRot(), localPlayer.getXRot(),
+			localPlayer.xBob, localPlayer.yBob, localPlayer.xBobO, localPlayer.yBobO
+		};
+	}
+
+	public static void applyLook(final float @Nullable [] look) {
+		LocalPlayer localPlayer = player;
+		if (!installed || localPlayer == null || look == null || look.length < 6) return;
+		WorldPreloadPlatform.applyClientLook(localPlayer, look[0], look[1], look[2], look[3], look[4], look[5]);
 	}
 
 	private static void publishPreloadState(final LocalPlayer localPlayer) {

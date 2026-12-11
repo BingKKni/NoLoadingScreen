@@ -22,9 +22,7 @@ import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.ServerLinks;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.clock.ClockInstance;
 import net.minecraft.world.clock.ClockNetworkState;
-import net.minecraft.world.clock.ServerClockManager;
 import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.flag.FeatureFlagSet;
@@ -125,11 +123,6 @@ public final class SceneFactory {
 		} catch (RuntimeException e) {
 			NoLoadingScreen.LOGGER.debug("Placeholder world keeps the default time of day", e);
 		}
-	}
-
-	public static long overworldTicks(final ServerClockManager clocks, final Holder<WorldClock> clock) {
-		ClockInstance instance = clocks.getInstance(clock);
-		return instance != null ? instance.totalTicks() : -1L;
 	}
 
 	public static int chunkX(final ClientboundLevelChunkWithLightPacket packet) {

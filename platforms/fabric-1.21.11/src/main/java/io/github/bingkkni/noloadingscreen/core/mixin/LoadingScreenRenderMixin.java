@@ -32,6 +32,7 @@ public abstract class LoadingScreenRenderMixin {
 		final Operation<Void> original
 	) {
 		if (NoLoadingScreen.acceleratesLoading()
+			&& !NoLoadingScreen.needsCreationFallback()
 			&& screen instanceof LevelLoadingScreen loading
 			&& Minecraft.getInstance().level == null) {
 			screen.renderBackground(graphics, mouseX, mouseY, partialTick);

@@ -86,6 +86,12 @@ tasks.named('compileTestJava', JavaCompile) {
 	source modernCommonTests
 }
 
+def worldVerificationJar = providers.gradleProperty('worldVerificationJar').map { file(it) }.orNull
+if (worldVerificationJar != null) {
+	if (!worldVerificationJar.isFile()) throw new GradleException("Missing world verification release: ${worldVerificationJar}")
+	dependencies.add('modRuntimeOnly', files(worldVerificationJar))
+}
+
 sourceSets {
 	worldSmoke {
 		java.setSrcDirs(['../../tests/shared/worldSmoke/java'])
@@ -104,7 +110,7 @@ tasks.register('verifyWorldGpu', JavaExec) {
 	description = 'Isolated real-GPU smoke test on JDK 21: Options UI, world create/save, and Preload Mode reopen.'
 	dependsOn worldSmokeClasses
 	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
-	classpath = sourceSets.worldSmoke.runtimeClasspath
+	classpath = worldVerificationJar == null ? sourceSets.worldSmoke.runtimeClasspath : sourceSets.worldSmoke.output + configurations.runtimeClasspath
 	mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotClient'
 	maxHeapSize = '3G'
 	timeout = java.time.Duration.ofMinutes(5)
@@ -112,10 +118,13 @@ tasks.register('verifyWorldGpu', JavaExec) {
 	systemProperty 'fabric.development', 'true'
 	systemProperty 'java.awt.headless', 'false'
 	systemProperty 'nls.verify.worldGpu', 'true'
-	systemProperty 'fabric.classPathGroups', [sourceSets.main.output, sourceSets.worldSmoke.output]
+	def modOutputs = worldVerificationJar == null ? [sourceSets.main.output, sourceSets.worldSmoke.output] : [sourceSets.worldSmoke.output]
+	systemProperty 'fabric.classPathGroups', modOutputs
 		.collect { it.files.collect { f -> f.absolutePath }.join(File.pathSeparator) }
 		.join(File.pathSeparator + File.pathSeparator)
 	doFirst {
+		def extra = providers.gradleProperty('worldJvmArgs').orNull
+		if (extra != null) jvmArgs org.apache.tools.ant.types.Commandline.translateCommandline(extra).toList()
 		def defaultAssets = new File(gradle.gradleUserHomeDir, 'caches/neoformruntime/assets')
 		def assetsRoot = providers.gradleProperty('assetsDir').map { file(it) }.getOrElse(defaultAssets)
 		def index = providers.gradleProperty('assetIndex').getOrElse('29')

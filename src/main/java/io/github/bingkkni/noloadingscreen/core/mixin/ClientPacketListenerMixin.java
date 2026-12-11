@@ -12,6 +12,7 @@ import io.github.bingkkni.noloadingscreen.core.SettingsCommand;
 import io.github.bingkkni.noloadingscreen.core.TransferHud;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.platform.SceneFactory;
+import java.util.BitSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.components.ChatComponent;
@@ -34,6 +35,9 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
 import org.objectweb.asm.Opcodes;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.lighting.LevelLightEngine;
+import java.util.Iterator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -114,7 +118,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 	}
 
 	@WrapOperation(
-		method = "handleLogin",
+		method = {"handleLogin", "handleSetChunkCacheRadius"},
 		at = @At(
 			value = "INVOKE",
 			target = "Lnet/minecraft/client/Options;setServerRenderDistance(I)V"
@@ -123,7 +127,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 	private void nls$keepPromotedRenderDistance(
 		final Options options, final int radius, final Operation<Void> original
 	) {
-		int effective = WorldPreload.isPromotingLevel(this.level)
+		int effective = WorldPreload.isPromotingLevel(this.level) || WorldPreload.keepsPromotedRenderDistance()
 			? Math.max(radius, options.renderDistance().get())
 			: radius;
 		original.call(options, effective);
@@ -270,6 +274,13 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		WorldPreload.onUpdateAttributes(Minecraft.getInstance().player);
 	}
 
+	@Inject(method = "startWaitingForNewLevel", at = @At("HEAD"))
+	private void nls$applyPromotedStateBeforeWaiting(
+		final LocalPlayer player, final ClientLevel level, final LevelLoadingScreen.Reason reason, final CallbackInfo ci
+	) {
+		WorldPreload.applyPromotedClientState(player);
+	}
+
 	@Inject(method = "startWaitingForNewLevel", at = @At("RETURN"))
 	private void nls$onWaitingForNewLevel(
 		final LocalPlayer player, final ClientLevel level, final LevelLoadingScreen.Reason reason, final CallbackInfo ci
@@ -286,11 +297,22 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 		}
 	}
 
+	@Inject(method = "readSectionList", at = @At("RETURN"))
+	private void nls$recordAppliedLight(final int x, final int z, final LevelLightEngine engine,
+		final LightLayer layer, final BitSet data, final BitSet empty, final Iterator<byte[]> updates,
+		final boolean dirty, final CallbackInfo ci
+	) {
+		if (!WorldPreload.touchesRetainedLight(this.level, x, z)) return;
+		WorldPreload.recordPromotionLight(x, z, engine.getMinLightSection(), data, empty);
+	}
+
 	@Inject(method = "handleForgetLevelChunk", at = @At("RETURN"))
 	private void nls$clearUnloadedSeed(
 		final ClientboundForgetLevelChunkPacket packet, final CallbackInfo ci
 	) {
-		WorldPreload.onAuthoritativeChunk(packet.pos().x(), packet.pos().z());
+		var pos = packet.pos();
+		WorldPreload.onAuthoritativeChunk(pos.x(), pos.z());
+		WorldPreload.forgetPromotionLight(this.level, pos.x(), pos.z());
 	}
 
 	@Inject(

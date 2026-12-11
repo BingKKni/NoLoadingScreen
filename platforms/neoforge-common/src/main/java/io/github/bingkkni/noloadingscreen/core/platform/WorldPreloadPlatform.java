@@ -6,6 +6,7 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderControls;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderMovement;
 import io.github.bingkkni.noloadingscreen.core.PreloadMotionState;
+import io.github.bingkkni.noloadingscreen.core.RetainedLightQueue;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
 import io.github.bingkkni.noloadingscreen.core.mixin.LocalPlayerAccessor;
 import io.netty.buffer.ByteBuf;
@@ -30,6 +31,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
@@ -150,6 +152,10 @@ public final class WorldPreloadPlatform {
 		return dimensionId(player.level());
 	}
 
+	public static String dimensionId(final ServerPlayer player) {
+		return dimensionId(player.level());
+	}
+
 	public static int renderDistance(final Minecraft client) {
 		return client != null && client.options != null ? client.options.renderDistance().get() : WorldPreload.MAX_PRELOAD_RADIUS;
 	}
@@ -182,14 +188,29 @@ public final class WorldPreloadPlatform {
 	}
 
 	public static @Nullable DecodedChunk snapshotGeneratedChunk(final ServerLevel level, final int x, final int z) {
-		LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
-		if (chunk == null) return null;
+		var source = level.getChunkSource();
+		long column = ChunkPos.asLong(x, z);
+		LevelChunk chunk = source.chunkMap.getChunkToSend(column);
+		var lightEngine = source.getLightEngine();
+		if (chunk == null || !chunk.isLightCorrect() || !lightEngine.lightOnInColumn(SectionPos.getZeroNode(x, z))) return null;
 		return new DecodedChunk(x, z, null, Map.of(), 0, null, null, List.of(),
-			new ClientboundLevelChunkWithLightPacket(chunk, level.getChunkSource().getLightEngine(), null, null));
+			new ClientboundLevelChunkWithLightPacket(chunk, lightEngine, null, null));
 	}
 
 	public static boolean isSingleplayerOwner(final MinecraftServer server, final ServerPlayer player) {
 		return server instanceof IntegratedServer integrated && integrated.isSingleplayerOwner(player.nameAndId());
+	}
+
+	public static boolean isSingleplayerOwner(final ServerPlayer player) {
+		return isSingleplayerOwner(player.level().getServer(), player);
+	}
+
+	public static void applyCreationSpawnAnchor(
+		final ServerPlayer player, final double x, final double y, final double z
+	) {
+		if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+		player.absSnapTo(x, y, z, player.getYRot(), player.getXRot());
+		player.resetFallDistance();
 	}
 
 	public static @Nullable SpawnTarget readSpawnTarget(
@@ -359,7 +380,8 @@ public final class WorldPreloadPlatform {
 	public static void seedConnectionClock(
 		final ClientPacketListener listener,
 		final RegistryAccess registries,
-		final @Nullable WorldEnvironment env
+		final @Nullable WorldEnvironment env,
+		final long gameTime
 	) {
 		// 1.21.11 seeds time directly via ClientLevelData in SceneFactory.
 	}
@@ -448,7 +470,7 @@ public final class WorldPreloadPlatform {
 			NoLoadingScreen.LOGGER.debug("[preload] failed to parse chunk {},{}", chunkX, chunkZ, e);
 			return null;
 		}
-		if (parsed == null || !parsed.chunkStatus().isOrAfter(ChunkStatus.FULL)) {
+		if (parsed == null || !parsed.lightCorrect() || !parsed.chunkStatus().isOrAfter(ChunkStatus.FULL)) {
 			return null;
 		}
 		if (parsed.chunkPos().x != chunkX || parsed.chunkPos().z != chunkZ) {
@@ -597,23 +619,13 @@ public final class WorldPreloadPlatform {
 			List<byte[]> skyUpdates = new ArrayList<byte[]>(hasSkyLight ? lightCount : 0);
 			List<byte[]> blockUpdates = new ArrayList<byte[]>(lightCount);
 
-			int highestSkyIndex = -1;
-			if (hasSkyLight && sky != null) {
-				for (int i = lightCount - 1; i >= 0; i--) {
-					if (sky[i] != null && !sky[i].isEmpty()) {
-						highestSkyIndex = i;
-						break;
-					}
-				}
-			}
-
 			for (int i = 0; i < lightCount; i++) {
 				if (hasSkyLight) {
 					DataLayer skyLayer = sky != null ? sky[i] : null;
 					if (skyLayer != null && !skyLayer.isEmpty()) {
 						skyYMask.set(i);
 						skyUpdates.add(skyLayer.getData());
-					} else if (skyLayer != null || i < highestSkyIndex) {
+					} else if (skyLayer != null) {
 						emptySkyYMask.set(i);
 					}
 				}
@@ -659,9 +671,7 @@ public final class WorldPreloadPlatform {
 	}
 
 	public static void flushLightUpdates(final ClientLevel level) {
-		for (int pass = 0; pass < 16; pass++) {
-			level.pollLightUpdates();
-		}
+		((RetainedLightQueue) level).nls$flushLightQueue();
 		level.getChunkSource().getLightEngine().runLightUpdates();
 	}
 
@@ -817,6 +827,41 @@ public final class WorldPreloadPlatform {
 		if (player.input != null) {
 			player.input.tick();
 		}
+	}
+
+	public static void applyClientLook(
+		final LocalPlayer player,
+		final float yRot,
+		final float xRot,
+		final float xBob,
+		final float yBob,
+		final float xBobO,
+		final float yBobO
+	) {
+		if (!Float.isFinite(yRot) || !Float.isFinite(xRot)) return;
+		player.setYRot(yRot);
+		player.setXRot(xRot);
+		player.yRotO = yRot;
+		player.xRotO = xRot;
+		player.yHeadRot = yRot;
+		player.yHeadRotO = yRot;
+		player.yBodyRot = yRot;
+		player.yBodyRotO = yRot;
+		player.xBob = xBob;
+		player.yBob = yBob;
+		player.xBobO = xBobO;
+		player.yBobO = yBobO;
+	}
+
+	public static void applyClientPosition(final LocalPlayer player, final double x, final double y, final double z) {
+		if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+		player.setPos(x, y, z);
+		player.xo = x;
+		player.yo = y;
+		player.zo = z;
+		player.xOld = x;
+		player.yOld = y;
+		player.zOld = z;
 	}
 
 	public static void ensureSprintingModifierAfterAttributes(final LocalPlayer player) {
