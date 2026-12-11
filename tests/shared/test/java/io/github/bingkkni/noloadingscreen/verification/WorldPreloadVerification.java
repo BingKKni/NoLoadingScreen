@@ -26,6 +26,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
+import net.minecraft.core.LayeredRegistryAccess;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -38,10 +39,14 @@ import net.minecraft.network.PacketProcessor;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
+import net.minecraft.server.RegistryLayer;
 import net.minecraft.server.RunningOnDifferentThreadException;
+import net.minecraft.server.WorldStem;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -55,9 +60,15 @@ import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 import net.minecraft.world.level.chunk.storage.SerializableChunkData;
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes;
 import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.WorldDimensions;
+import net.minecraft.world.level.levelgen.WorldGenSettings;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.storage.LevelDataAndDimensions.WorldDataAndGenSettings;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.storage.LevelStorageSource;
+import net.minecraft.world.level.storage.PrimaryLevelData;
 import net.minecraft.world.phys.Vec3;
 
 /** Verifies read-only 26.2 save parsing, Anvil region decoding, channel release, and spiral ordering. */
@@ -72,7 +83,94 @@ final class WorldPreloadVerification {
 		verifyFlightPolicy();
 		verifyLookSyncAndPromotionLifecycle();
 		verifyPreloadBindingContracts();
+		verifyNewWorldPreview();
 		System.out.println("WorldPreloadVerification: " + assertions + " assertions passed (spawn target, flight policy, look sync, off-thread promotion guard, DataVersion gate, read-only .mca/.mcc release, chunk decode, packet round-trip, spiral).");
+	}
+
+	private static void verifyNewWorldPreview() throws Exception {
+		var registries = new LayeredRegistryAccess<>(List.of(RegistryLayer.STATIC))
+			.replaceFrom(RegistryLayer.STATIC, loadPreloadRegistries());
+		var level = new LevelSettings("Preview test", GameType.CREATIVE, LevelSettings.DifficultySettings.DEFAULT,
+			true, WorldDataConfiguration.DEFAULT);
+		var data = new PrimaryLevelData(level, PrimaryLevelData.SpecialWorldProperty.NONE, com.mojang.serialization.Lifecycle.stable());
+		var dimension = registries.compositeAccess().lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(BuiltinDimensionTypes.OVERWORLD);
+		var dimensions = new WorldDimensions(Map.of(LevelStem.OVERWORLD, new LevelStem(dimension, null)));
+		var gen = new WorldGenSettings(new WorldOptions(42L, true, true), dimensions);
+		var stem = new WorldStem(null, null, registries, new WorldDataAndGenSettings(data, gen));
+		var spawn = new WorldPreloadPlatform.SpawnTarget(Level.OVERWORLD, "minecraft:overworld", new Vec3(16.5, 70, -0.5),
+			35, 0, GameType.CREATIVE, false, false, false, null, null);
+		var movingSpawn = new WorldPreloadPlatform.SpawnTarget(Level.OVERWORLD, "minecraft:overworld", spawn.pos(),
+			35, 0, GameType.CREATIVE, false, false, true, null, null);
+		var env = new WorldPreloadPlatform.WorldEnvironment(18000L, true, 0.0F, 0.0F);
+		var sessionId = WorldPreload.class.getDeclaredField("activeSessionId");
+		var previewField = WorldPreload.class.getDeclaredField("newWorldPreview");
+		var queueField = WorldPreload.class.getDeclaredField("readyQueue");
+		var publish = WorldPreload.class.getDeclaredMethod("publishNewWorldSpawn", int.class,
+			WorldPreloadPlatform.SpawnTarget.class, WorldPreloadPlatform.WorldEnvironment.class);
+		var claim = WorldPreload.class.getDeclaredMethod("claimServerSync");
+		for (var member : List.of(sessionId, previewField, queueField, publish, claim)) member.setAccessible(true);
+		var client = Minecraft.getInstance();
+		var optionsField = Minecraft.class.getDeclaredField("options");
+		optionsField.setAccessible(true);
+		Object options = optionsField.get(client);
+		optionsField.set(client, null);
+		try {
+			WorldPreload.beginNewWorld(stem);
+			int id = sessionId.getInt(null);
+			var queue = (java.util.Queue<?>) queueField.get(null);
+			check(WorldPreload.isAwaitingNewWorld() && !WorldPreload.hasTarget() && queue.isEmpty(),
+				"Creation starts without a disk target or queued terrain");
+			check(!(boolean) publish.invoke(null, id, movingSpawn, env), "Creation rejects movement-enabled targets");
+			check((boolean) publish.invoke(null, id, spawn, env), "Active creation publishes its look-only spawn");
+			check(!(boolean) publish.invoke(null, id, spawn, env), "Spawn publishes once");
+			Object preview = previewField.get(null);
+			var capture = java.util.Arrays.stream(preview.getClass().getDeclaredMethods())
+				.filter(method -> method.getName().equals("capture")).findFirst().orElseThrow();
+			capture.setAccessible(true);
+			var seen = new java.util.ArrayList<Long>();
+			Class<?> snapshotter = capture.getParameterTypes()[0];
+			Object callback = java.lang.reflect.Proxy.newProxyInstance(snapshotter.getClassLoader(), new Class<?>[]{snapshotter},
+				(proxy, method, args) -> {
+					int x = (int) args[0];
+					int z = (int) args[1];
+					seen.add(AnvilRegionReader.packKey(x, z));
+					return seen.size() == 1 ? null : generatedFixture(x, z);
+				});
+			capture.invoke(preview, callback);
+			check(seen.size() == 1 && queue.isEmpty(), "Neighbors wait for a complete spawn chunk");
+			capture.invoke(preview, callback);
+			check(queue.size() == 49 && queue.peek() instanceof WorldPreloadPlatform.DecodedChunk first
+				&& first.chunkX() == 1 && first.chunkZ() == -1, "The radius-three preview queues spawn first");
+			capture.invoke(preview, callback);
+			check(queue.size() == 49 && seen.size() == 50 && !WorldPreload.isAwaitingNewWorld(),
+				"Finished snapshots are not scanned again");
+			var motion = new PreloadMotionState("minecraft:overworld", 80, 71, 80, 80, 71, 80, 0, 0, 0,
+				45, -15, 0, 0, 0, 0, 0, 0, false, false, true, false, false, false);
+			var latest = WorldPreload.class.getDeclaredField("latestClientState");
+			latest.setAccessible(true);
+			latest.set(null, motion);
+			check(claim.invoke(null) == null, "Creation never claims a preview position for server sync");
+			WorldPreload.reset();
+			check(!WorldPreload.active() && queue.isEmpty() && sessionId.getInt(null) != id,
+				"Reset invalidates the observer and releases generated packets");
+			WorldPreload.beginNewWorld(stem);
+			WorldPreload.enqueueGeneratedChunk(id, generatedFixture(1, -1));
+			check(queue.isEmpty() && !(boolean) publish.invoke(null, id, spawn, env),
+				"A cancelled observer cannot publish into the next world");
+		} finally {
+			WorldPreload.reset();
+			optionsField.set(client, options);
+		}
+	}
+
+	private static RegistryAccess.Frozen loadPreloadRegistries() throws ReflectiveOperationException {
+		var loadRegistries = PlaceholderRegistries.class.getDeclaredMethod("load");
+		loadRegistries.setAccessible(true);
+		return (RegistryAccess.Frozen) loadRegistries.invoke(null);
+	}
+
+	private static WorldPreloadPlatform.DecodedChunk generatedFixture(final int x, final int z) {
+		return new WorldPreloadPlatform.DecodedChunk(x, z, null, Map.of(), 0, null, null, List.of(), null);
 	}
 
 	private static void verifySpiralOrdering() {
@@ -152,9 +250,7 @@ final class WorldPreloadVerification {
 					check(WorldPreloadPlatform.readSpawnTarget(access, new Dynamic<>(NbtOps.INSTANCE, staleLevelData), minecraft) == null,
 						"SpawnTarget skips worlds with mismatched DataVersion");
 
-					var loadRegistries = PlaceholderRegistries.class.getDeclaredMethod("load");
-					loadRegistries.setAccessible(true);
-					RegistryAccess.Frozen registries = (RegistryAccess.Frozen) loadRegistries.invoke(null);
+					RegistryAccess.Frozen registries = loadPreloadRegistries();
 					DimensionType overworldType = registries.lookupOrThrow(Registries.DIMENSION_TYPE)
 						.getOrThrow(BuiltinDimensionTypes.OVERWORLD)
 						.value();

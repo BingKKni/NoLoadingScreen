@@ -14,6 +14,7 @@
     "WorldRendererAccessor",
     "ClientPlayNetHandlerAccessor",
     "WorldAccessor",
+    "MinecraftServerMixin",
     "PlayerListMixin",
     "EntityAccessor",
     "LivingEntityAccessor",

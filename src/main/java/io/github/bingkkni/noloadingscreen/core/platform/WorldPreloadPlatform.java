@@ -49,6 +49,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.WorldStem;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.clock.ClockNetworkState;
@@ -59,6 +60,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -160,6 +162,36 @@ public final class WorldPreloadPlatform {
 
 	public static int simulationDistance(final Minecraft client) {
 		return client != null && client.options != null ? client.options.simulationDistance().get() : WorldPreload.MAX_PRELOAD_RADIUS;
+	}
+
+	public static WorldData worldDataOf(final WorldStem stem) {
+		return stem.worldDataAndGenSettings().data();
+	}
+
+	public static boolean isIntegratedServer(final MinecraftServer server) {
+		return server instanceof IntegratedServer;
+	}
+
+	public static @Nullable SpawnTarget newWorldSpawn(final MinecraftServer server, final ServerLevel level) {
+		var respawn = server.getWorldData().overworldData().getRespawnData();
+		if (!level.dimension().equals(respawn.dimension())) return null;
+		BlockPos pos = respawn.pos();
+		float yaw = respawn.yaw();
+		float pitch = respawn.pitch();
+		if (pos == null) return null;
+		return new SpawnTarget(level.dimension(), dimensionId(level), new Vec3(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5),
+			yaw, pitch, server.getWorldData().getGameType(), false, false, false, null, null);
+	}
+
+	public static WorldEnvironment newWorldEnvironment(final ServerLevel level) {
+		return new WorldEnvironment(level.getOverworldClockTime(), true, level.getRainLevel(1.0F), level.getThunderLevel(1.0F));
+	}
+
+	public static @Nullable DecodedChunk snapshotGeneratedChunk(final ServerLevel level, final int x, final int z) {
+		LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
+		if (chunk == null) return null;
+		return new DecodedChunk(x, z, null, Map.of(), 0, null, null, List.of(),
+			new ClientboundLevelChunkWithLightPacket(chunk, level.getChunkSource().getLightEngine(), null, null));
 	}
 
 	public static boolean isSingleplayerOwner(final MinecraftServer server, final ServerPlayer player) {
@@ -595,13 +627,23 @@ public final class WorldPreloadPlatform {
 			List<byte[]> skyUpdates = new ArrayList<byte[]>(hasSkyLight ? lightCount : 0);
 			List<byte[]> blockUpdates = new ArrayList<byte[]>(lightCount);
 
+			int highestSkyIndex = -1;
+			if (hasSkyLight && sky != null) {
+				for (int i = lightCount - 1; i >= 0; i--) {
+					if (sky[i] != null && !sky[i].isEmpty()) {
+						highestSkyIndex = i;
+						break;
+					}
+				}
+			}
+
 			for (int i = 0; i < lightCount; i++) {
 				if (hasSkyLight) {
 					DataLayer skyLayer = sky != null ? sky[i] : null;
 					if (skyLayer != null && !skyLayer.isEmpty()) {
 						skyYMask.set(i);
 						skyUpdates.add(skyLayer.getData());
-					} else {
+					} else if (skyLayer != null || i < highestSkyIndex) {
 						emptySkyYMask.set(i);
 					}
 				}
@@ -609,7 +651,7 @@ public final class WorldPreloadPlatform {
 				if (blockLayer != null && !blockLayer.isEmpty()) {
 					blockYMask.set(i);
 					blockUpdates.add(blockLayer.getData());
-				} else {
+				} else if (blockLayer != null) {
 					emptyBlockYMask.set(i);
 				}
 			}
@@ -649,7 +691,9 @@ public final class WorldPreloadPlatform {
 	}
 
 	public static void flushLightUpdates(final ClientLevel level) {
-		level.pollLightUpdates();
+		for (int pass = 0; pass < 16; pass++) {
+			level.pollLightUpdates();
+		}
 		level.getChunkSource().getLightEngine().runLightUpdates();
 	}
 

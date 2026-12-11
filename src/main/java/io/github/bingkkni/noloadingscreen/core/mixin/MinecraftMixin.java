@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
+import net.minecraft.client.sounds.MusicManager;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
@@ -82,6 +83,13 @@ public abstract class MinecraftMixin {
 		NoLoadingScreen.tickPlaceholder();
 	}
 
+	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/sounds/MusicManager;tick()V"))
+	private void nls$pauseMenuMusicWhileLoading(final MusicManager musicManager, final Operation<Void> original) {
+		if (!NoLoadingScreen.isLoading() && !PlaceholderWorld.active()) {
+			original.call(musicManager);
+		}
+	}
+
 	@WrapOperation(method = "runTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runAllTasks()V"))
 	private void nls$measureClientTasks(final Minecraft minecraft, final Operation<Void> original) {
 		if (this.nls$drainingTasks) {
@@ -136,12 +144,17 @@ public abstract class MinecraftMixin {
 		if (PlaceholderWorld.active()) cir.setReturnValue(true);
 	}
 
-	@Inject(method = "handleKeybinds", at = @At("HEAD"), cancellable = true)
-	private void nls$handlePlaceholderKeybinds(final CallbackInfo ci) {
+	@WrapOperation(
+		method = "tick",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;handleKeybinds()V")
+	)
+	private void nls$handlePlaceholderKeybinds(final Minecraft minecraft, final Operation<Void> original) {
 		if (PlaceholderWorld.active()) {
 			PlaceholderWorld.handleSafeKeybinds();
-			ci.cancel();
+			return;
 		}
+		if (minecraft.player == null) return;
+		original.call(minecraft);
 	}
 
 	@Redirect(
@@ -236,7 +249,21 @@ public abstract class MinecraftMixin {
 			&& minecraft.getSingleplayerServer() == null
 			&& this.pendingConnection == null)) {
 			original.call(minecraft);
+		} else if (minecraft.getMusicManager() != null) {
+			minecraft.getMusicManager().stopPlaying();
 		}
+	}
+
+	@Inject(
+		method = "doWorldLoad",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/server/MinecraftServer;spin(Ljava/util/function/Function;)Lnet/minecraft/server/MinecraftServer;")
+	)
+	private void nls$beginCreationPreview(
+		final LevelStorageAccess access, final PackRepository packs, final WorldStem stem,
+		final Optional<GameRules> rules, final boolean newWorld, final CallbackInfo ci
+	) {
+		NoLoadingScreen.selectSingleplayerWorld(newWorld);
+		NoLoadingScreen.beginNewWorldPreview(stem);
 	}
 
 	@WrapOperation(
@@ -248,6 +275,7 @@ public abstract class MinecraftMixin {
 		final LevelStorageAccess access, final PackRepository packs, final WorldStem stem,
 		final Optional<GameRules> rules, final boolean newWorld
 	) {
+		NoLoadingScreen.selectSingleplayerWorld(newWorld);
 		NoLoadingScreen.onSingleplayerLoadStartWithStem(stem, (LevelLoadingScreen) screen);
 		original.call(gui, screen);
 	}
@@ -263,7 +291,6 @@ public abstract class MinecraftMixin {
 		NoLoadingScreen.markTimeline("Client world teardown completed");
 	}
 
-		NoLoadingScreen.selectSingleplayerWorld(newWorld);
 	@WrapMethod(method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V")
 	private void nls$disconnect(
 		final Screen screen, final boolean keepResourcePacks, final boolean stopSound, final Operation<Void> original

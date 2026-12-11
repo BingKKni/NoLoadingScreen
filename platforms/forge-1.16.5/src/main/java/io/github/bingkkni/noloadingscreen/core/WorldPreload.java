@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
+import io.github.bingkkni.noloadingscreen.compat.ReplayCompatibility;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientRuntime;
 import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
 import java.util.HashMap;
@@ -19,6 +20,7 @@ import net.minecraft.client.network.play.ClientPlayNetHandler;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.server.ServerWorld;
 import net.minecraft.util.RegistryKey;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.registry.DynamicRegistries;
@@ -38,6 +40,7 @@ public final class WorldPreload {
 
 	private static final AtomicInteger sessionCounter = new AtomicInteger();
 	private static volatile int activeSessionId;
+	private static volatile @Nullable NewWorldPreview newWorldPreview;
 	@Nullable private static volatile WorldPreloadPlatform.SpawnTarget target;
 	@Nullable private static volatile WorldPreloadPlatform.WorldStemSettings stemSettings;
 	@Nullable private static volatile long[] prefetchKeys;
@@ -90,6 +93,7 @@ public final class WorldPreload {
 	}
 
 	public static void begin(@Nullable final SaveFormat.LevelSave access) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		reset();
 		final int sessionId = sessionCounter.incrementAndGet();
 		activeSessionId = sessionId;
@@ -121,12 +125,81 @@ public final class WorldPreload {
 		);
 	}
 
+	public static void beginNewWorld(@Nullable final DynamicRegistries.Impl registries, @Nullable final IServerConfiguration worldData) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
+		reset();
+		if (registries == null || worldData == null) return;
+		try {
+			WorldPreloadPlatform.WorldStemSettings settings = WorldPreloadPlatform.extractWorldStemSettings(registries, worldData, World.OVERWORLD);
+			if (settings == null) return;
+			startMs = ClientRuntime.millis();
+			int radius = preloadRadius(WorldPreloadPlatform.renderDistance(Minecraft.getInstance()));
+			newWorldPreview = new NewWorldPreview(activeSessionId, worldData, settings, radius);
+		} catch (RuntimeException | LinkageError failure) {
+			NoLoadingScreen.LOGGER.warn("[preload] could not prepare the creation preview: {}", failure.toString());
+		}
+	}
+
+	static boolean isNewWorldPreview() {
+		return newWorldPreview != null;
+	}
+
+	public static boolean isAwaitingNewWorld() {
+		NewWorldPreview preview = newWorldPreview;
+		return preview != null && preview.isObserving();
+	}
+
+	public static void observeNewWorld(final MinecraftServer server) {
+		NewWorldPreview preview = newWorldPreview;
+		if (preview == null || !preview.isObserving() || !WorldPreloadPlatform.isIntegratedServer(server)
+			|| preview.worldData != server.getWorldData() || !server.isSameThread()) return;
+		try {
+			ServerWorld overworld = server.overworld();
+			if (overworld == null) return;
+			if (preview.spawn() == null) {
+				WorldPreloadPlatform.SpawnTarget spawn = WorldPreloadPlatform.newWorldSpawn(server, overworld);
+				if (spawn == null || !publishNewWorldSpawn(preview.sessionId, spawn, WorldPreloadPlatform.newWorldEnvironment(overworld))) return;
+			}
+			preview.capture((x, z) -> WorldPreloadPlatform.snapshotGeneratedChunk(overworld, x, z));
+		} catch (RuntimeException | LinkageError failure) {
+			preview.stopObserving();
+			NoLoadingScreen.LOGGER.warn("[preload] could not snapshot generated terrain: {}", failure.toString());
+		}
+	}
+
+	static boolean publishNewWorldSpawn(
+		final int sessionId, final WorldPreloadPlatform.SpawnTarget spawn, final WorldPreloadPlatform.WorldEnvironment env
+	) {
+		synchronized (STATE_LOCK) {
+			NewWorldPreview preview = newWorldPreview;
+			return preview != null && sessionId == activeSessionId && preview.publish(spawn, env);
+		}
+	}
+
+	public static void enqueueGeneratedChunk(final int sessionId, final WorldPreloadPlatform.DecodedChunk decoded) {
+		synchronized (STATE_LOCK) {
+			if (sessionId == activeSessionId && isAwaitingNewWorld()) readyQueue.add(decoded);
+		}
+	}
+
+	private static boolean stopPreviewSession() {
+		synchronized (STATE_LOCK) {
+			activeSessionId = sessionCounter.incrementAndGet();
+			NewWorldPreview preview = newWorldPreview;
+			if (preview == null) return false;
+			preview.stopObserving();
+			newWorldPreview = null;
+			readyQueue.clear();
+			return true;
+		}
+	}
+
 	public static boolean hasTarget() {
 		return target != null;
 	}
 
 	public static boolean active() {
-		return target != null || !handoffCache.isEmpty() || promotingLevel != null;
+		return newWorldPreview != null || target != null || !handoffCache.isEmpty() || promotingLevel != null;
 	}
 
 	public static int preloadRadius(final int renderDistance) {
@@ -167,6 +240,7 @@ public final class WorldPreload {
 		@Nullable final DynamicRegistries.Impl registries,
 		@Nullable final IServerConfiguration worldData
 	) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		final WorldPreloadPlatform.SpawnTarget currentTarget = target;
 		if (currentTarget == null || registries == null || worldData == null) return false;
 
@@ -183,25 +257,7 @@ public final class WorldPreload {
 		final int preloadRad = preloadRadius(renderDistance);
 		WorldPreloadPlatform.WorldEnvironment env = WorldPreloadPlatform.readEnvironment(currentTarget.access());
 
-		if (!PlaceholderWorld.synthesisePromotable(
-			settings,
-			currentTarget.dimension(),
-			currentTarget.dimensionId(),
-			currentTarget.pos(),
-			currentTarget.yRot(),
-			currentTarget.xRot(),
-			renderDistance,
-			currentTarget.gameType(),
-			currentTarget.mayFly(),
-			currentTarget.flying(),
-			currentTarget.movementAllowed(),
-			env
-		)) {
-			return false;
-		}
-
-		stemSettings = settings;
-		createdChunkRadius = renderDistance;
+		if (!installPromotable(currentTarget, settings, env, renderDistance)) return false;
 
 		if (!workerStarted) {
 			workerStarted = true;
@@ -264,8 +320,10 @@ public final class WorldPreload {
 				decoderContext,
 				expectedDataVersion
 			);
-			if (decoded != null && activeSessionId == sessionId) {
-				readyQueue.add(decoded);
+			if (decoded != null) {
+				synchronized (STATE_LOCK) {
+					if (activeSessionId == sessionId) readyQueue.add(decoded);
+				}
 			}
 		}
 	}
@@ -293,13 +351,77 @@ public final class WorldPreload {
 		return raw;
 	}
 
+	private static boolean installPromotable(
+		final WorldPreloadPlatform.SpawnTarget spawn,
+		final WorldPreloadPlatform.WorldStemSettings settings, final WorldPreloadPlatform.WorldEnvironment env,
+		final int renderDistance
+	) {
+		if (!PlaceholderWorld.synthesisePromotable(
+			settings,
+			spawn.dimension(),
+			spawn.dimensionId(),
+			spawn.pos(),
+			spawn.yRot(),
+			spawn.xRot(),
+			renderDistance,
+			spawn.gameType(),
+			spawn.mayFly(),
+			spawn.flying(),
+			spawn.movementAllowed(),
+			env
+		)) {
+			return false;
+		}
+
+		stemSettings = settings;
+		createdChunkRadius = renderDistance;
+		return true;
+	}
+
+	private static boolean installCreationPreview(final Minecraft client, final NewWorldPreview preview) {
+		WorldPreloadPlatform.SpawnTarget spawn = preview.spawn();
+		if (spawn == null || !PlaceholderWorld.active()) return false;
+		int renderDistance = Math.max(2, WorldPreloadPlatform.renderDistance(client));
+		try {
+			PlaceholderWorld.uninstall();
+			if (installPromotable(spawn, preview.settings, preview.environment(), renderDistance)) {
+				target = spawn;
+				return true;
+			}
+		} catch (RuntimeException | LinkageError failure) {
+			NoLoadingScreen.LOGGER.warn("[preload] could not install the creation preview: {}", failure.toString());
+		}
+		fallBackFromCreationPreview(preview);
+		return false;
+	}
+
+	private static void fallBackFromCreationPreview(final NewWorldPreview preview) {
+		reset();
+		PlaceholderWorld.uninstall();
+		NoLoadingScreen.installSingleplayerPlaceholder(preview.settings.registries());
+	}
+
 	public static void pump(final Minecraft client) {
-		if (!PlaceholderWorld.hasPreloadedTerrain() || readyQueue.isEmpty()) return;
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
+		if (readyQueue.isEmpty()) return;
+		NewWorldPreview preview = newWorldPreview;
+		if (preview != null && stemSettings == null && !installCreationPreview(client, preview)) return;
+		if (!PlaceholderWorld.hasPreloadedTerrain()) return;
+		try {
+			mountReadyChunks(client, preview != null);
+		} catch (RuntimeException | LinkageError failure) {
+			if (preview == null) throw failure;
+			NoLoadingScreen.LOGGER.warn("[preload] could not mount generated terrain: {}", failure.toString());
+			fallBackFromCreationPreview(preview);
+		}
+	}
+
+	private static void mountReadyChunks(final Minecraft client, final boolean creationPreview) {
 		if (!PlaceholderWorld.bind()) return;
 		try {
 			ClientWorld level = client.level;
 			ClientPlayNetHandler listener = client.player != null ? client.player.connection : null;
-			if (level == null || listener == null) return;
+			if (level == null || listener == null || !(listener.getConnection() instanceof PlaceholderConnection)) return;
 			WorldPreloadPlatform.SpawnTarget currentTarget = target;
 			long deadline = System.nanoTime() + FRAME_BUDGET_NS;
 			int mountedThisFrame = 0;
@@ -310,7 +432,7 @@ public final class WorldPreload {
 				if (WorldPreloadPlatform.mountChunk(listener, level, chunk, true)) {
 					long key = AnvilRegionReader.packKey(chunk.chunkX(), chunk.chunkZ());
 					preloadedChunks.add(Long.valueOf(key));
-					handoffCache.put(Long.valueOf(key), chunk);
+					if (!creationPreview) handoffCache.put(Long.valueOf(key), chunk);
 					mountedCount++;
 					mountedThisFrame++;
 					if (firstChunkMs < 0L && startMs >= 0L) {
@@ -333,8 +455,11 @@ public final class WorldPreload {
 	}
 
 	public static boolean tryBeginPromotion(@Nullable final Object loginPacket) {
+		if (ReplayCompatibility.isReplayPlaybackActive() || ReplayCompatibility.requiresAuthoritativeChunks()) return false;
 		WorldPreloadPlatform.WorldStemSettings settings = stemSettings;
 		if (loginPacket == null || settings == null || !PlaceholderWorld.isPromotable()) return false;
+		boolean creationPreview = newWorldPreview != null;
+		if (creationPreview && !playerChunkMounted) return false;
 
 		ClientWorld candidate = PlaceholderWorld.currentLevel();
 		if (candidate == null) return false;
@@ -342,14 +467,14 @@ public final class WorldPreload {
 			return false;
 		}
 
-		PreloadMotionState captured = PlaceholderWorld.capturePromotedMotionState();
-		if (captured == null) {
+		PreloadMotionState captured = creationPreview ? null : PlaceholderWorld.capturePromotedMotionState();
+		if (!creationPreview && captured == null) {
 			synchronized (STATE_LOCK) {
 				captured = latestClientState;
 			}
 		}
 
-		activeSessionId = sessionCounter.incrementAndGet();
+		stopPreviewSession();
 		readyQueue.clear();
 		handoffCache.clear();
 		prefetchKeys = null;
@@ -420,7 +545,7 @@ public final class WorldPreload {
 	public static void publishClientState(@Nullable final PreloadMotionState state) {
 		if (state == null || !state.isFinite()) return;
 		synchronized (STATE_LOCK) {
-			if (serverSyncClaimed || target == null) return;
+			if (isNewWorldPreview() || serverSyncClaimed || target == null) return;
 			latestClientState = state;
 		}
 	}
@@ -429,17 +554,21 @@ public final class WorldPreload {
 		if (!WorldPreloadPlatform.isSingleplayerOwner(server, player)) {
 			return;
 		}
-		PreloadMotionState snap;
-		synchronized (STATE_LOCK) {
-			if (serverSyncClaimed || latestClientState == null) return;
-			serverSyncClaimed = true;
-			snap = latestClientState;
-		}
+		PreloadMotionState snap = claimServerSync();
+		if (snap == null) return;
 		if (WorldPreloadPlatform.applyServerMotionSync(player, snap, MAX_PRELOAD_TRAVEL_DIST)) {
 			serverSyncedX = player.getX();
 			serverSyncedY = player.getY();
 			serverSyncedZ = player.getZ();
 			serverSyncApplied = true;
+		}
+	}
+
+	private static @Nullable PreloadMotionState claimServerSync() {
+		synchronized (STATE_LOCK) {
+			if (isNewWorldPreview() || serverSyncClaimed || latestClientState == null) return null;
+			serverSyncClaimed = true;
+			return latestClientState;
 		}
 	}
 
@@ -515,7 +644,7 @@ public final class WorldPreload {
 	}
 
 	public static void prepareHandoff() {
-		activeSessionId = sessionCounter.incrementAndGet();
+		if (stopPreviewSession()) return;
 		WorldPreloadPlatform.DecodedChunk chunk;
 		while ((chunk = readyQueue.poll()) != null) {
 			handoffCache.put(Long.valueOf(AnvilRegionReader.packKey(chunk.chunkX(), chunk.chunkZ())), chunk);
@@ -542,6 +671,11 @@ public final class WorldPreload {
 		@Nullable final ClientWorld realLevel,
 		final int serverChunkRadius
 	) {
+		if (ReplayCompatibility.isReplayPlaybackActive() || ReplayCompatibility.requiresAuthoritativeChunks()) {
+			handoffCache.clear();
+			target = null;
+			return;
+		}
 		if (isPromotingLevel(realLevel)) {
 			handoffCache.clear();
 			target = null;
@@ -586,7 +720,7 @@ public final class WorldPreload {
 	}
 
 	public static void reset() {
-		activeSessionId = sessionCounter.incrementAndGet();
+		stopPreviewSession();
 		target = null;
 		stemSettings = null;
 		prefetchKeys = null;

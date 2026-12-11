@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
+import io.github.bingkkni.noloadingscreen.compat.ReplayCompatibility;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingCreativeInventoryScreen;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingInventoryScreen;
 import io.github.bingkkni.noloadingscreen.core.mixin.ClientPlayNetHandlerAccessor;
@@ -56,10 +57,10 @@ public final class PlaceholderWorld {
 	private static final int DEFAULT_SPRINT_WINDOW = 7;
 	private static final double VIEW_MOVED_DISTANCE_SQR = 1.0E-4;
 
-	@Nullable private static ClientWorld level;
+	@Nullable private static volatile ClientWorld level;
 	@Nullable private static ClientPlayerEntity player;
 	@Nullable private static PlayerController gameMode;
-	private static boolean installed;
+	private static volatile boolean installed;
 	private static boolean synthetic;
 	private static boolean preloadedTerrain;
 	private static boolean promotable;
@@ -151,6 +152,7 @@ public final class PlaceholderWorld {
 	}
 
 	private static boolean allowed() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		return renderFailures < MAX_RENDER_FAILURES;
 	}
 
@@ -584,6 +586,7 @@ public final class PlaceholderWorld {
 	}
 
 	public static boolean bind() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		if (!installed) return false;
 
 		ClientWorld placeholderLevel = level;
@@ -729,7 +732,8 @@ public final class PlaceholderWorld {
 	private static void tickBound(final ClientPlayerEntity localPlayer, final ClientWorld placeholderLevel) {
 		Minecraft minecraft = Minecraft.getInstance();
 		syncAppearance(localPlayer);
-		boolean inputEnabled = ClientUi.screen(minecraft) == null
+		boolean lookOnly = WorldPreload.isNewWorldPreview();
+		boolean inputEnabled = !lookOnly && ClientUi.screen(minecraft) == null
 			&& ClientUi.overlay(minecraft) == null
 			&& minecraft.isWindowActive();
 		boolean forwardDown = inputEnabled && minecraft.options.keyUp.isDown();
@@ -794,7 +798,7 @@ public final class PlaceholderWorld {
 			MathHelper.floor(localPlayer.getX()) >> 4,
 			MathHelper.floor(localPlayer.getZ()) >> 4
 		);
-		boolean movementEnabled = !promotable || (preloadMovementAllowed && playerChunkLoaded);
+		boolean movementEnabled = !lookOnly && (!promotable || (preloadMovementAllowed && playerChunkLoaded));
 		movement.tick(
 			forward * inputScale,
 			strafe * inputScale,
@@ -984,6 +988,10 @@ public final class PlaceholderWorld {
 
 	public static void handleSafeKeybinds() {
 		if (!installed) return;
+		if (WorldPreload.isNewWorldPreview()) {
+			discardQueuedClicks();
+			return;
+		}
 
 		Minecraft minecraft = Minecraft.getInstance();
 		while (minecraft.options.keyTogglePerspective.consumeClick()) {

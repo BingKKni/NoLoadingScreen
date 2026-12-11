@@ -3,6 +3,7 @@ package io.github.bingkkni.noloadingscreen.core.mixin;
 import com.mojang.datafixers.util.Function4;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import io.github.bingkkni.noloadingscreen.core.JoinClassWarmup;
 import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
@@ -21,8 +22,10 @@ import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHelper;
+import net.minecraft.client.audio.MusicTicker;
 import net.minecraft.client.entity.player.ClientPlayerEntity;
 import net.minecraft.client.gui.IngameGui;
+import net.minecraft.client.gui.screen.ConnectingScreen;
 import net.minecraft.client.gui.screen.DownloadTerrainScreen;
 import net.minecraft.client.gui.screen.IngameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
@@ -101,6 +104,16 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 	private void nls$tickHead(final CallbackInfo ci) {
 		PlaceholderWorld.releaseAll();
 		NoLoadingScreen.tickPlaceholder();
+	}
+
+	@Redirect(
+		method = "tick",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/audio/MusicTicker;tick()V")
+	)
+	private void nls$pauseMenuMusicWhileLoading(final MusicTicker musicManager) {
+		if (!NoLoadingScreen.isLoading() && !PlaceholderWorld.active()) {
+			musicManager.tick();
+		}
 	}
 
 	@Redirect(
@@ -207,12 +220,17 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 		}
 	}
 
-	@Inject(method = "handleKeybinds", at = @At("HEAD"), cancellable = true)
-	private void nls$handlePlaceholderKeybinds(final CallbackInfo ci) {
+	@WrapOperation(
+		method = "tick",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;handleKeybinds()V")
+	)
+	private void nls$handlePlaceholderKeybinds(final Minecraft minecraft, final Operation<Void> original) {
 		if (PlaceholderWorld.active()) {
 			PlaceholderWorld.handleSafeKeybinds();
-			ci.cancel();
+			return;
 		}
+		if (minecraft.player == null) return;
+		original.call(minecraft);
 	}
 
 	// --- Screen transitions ---
@@ -220,6 +238,16 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 	@WrapMethod(method = "setScreen")
 	private void nls$guardLoadingMenu(@Nullable final Screen incoming, final Operation<Void> original) {
 		if (incoming instanceof IngameMenuScreen && NoLoadingScreen.openLoadingPauseScreen()) return;
+		if (incoming instanceof ConnectingScreen && !NoLoadingScreen.hidesConnectScreen(incoming)) {
+			NoLoadingScreen.onScreenChanging(incoming);
+		}
+		boolean hideLoading = NoLoadingScreen.acceleratesLoading()
+			&& (incoming instanceof DownloadTerrainScreen || incoming instanceof WorldLoadProgressScreen)
+			&& PlaceholderWorld.active();
+		boolean hideConnect = NoLoadingScreen.hidesConnectScreen(incoming) && PlaceholderWorld.active();
+		if ((hideLoading || hideConnect) && ScreenTransitions.isLocalScreen(this.screen)) {
+			return;
+		}
 		original.call(incoming);
 	}
 
@@ -227,7 +255,9 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 	@Nullable
 	private Screen nls$interceptSetScreen(@Nullable final Screen incoming) {
 		this.nls$keepTransferInputNow = ScreenTransitions.keepsTransferInput(incoming);
-		NoLoadingScreen.onScreenChanging(incoming);
+		if (!(incoming instanceof ConnectingScreen && NoLoadingScreen.hidesConnectScreen(incoming))) {
+			NoLoadingScreen.onScreenChanging(incoming);
+		}
 
 		if (incoming instanceof DownloadTerrainScreen || incoming instanceof WorldLoadProgressScreen) {
 			NoLoadingScreen.markTimeline("Terrain screen requested");
@@ -252,16 +282,6 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 			NoLoadingScreen.markTimeline("Loading screen suppressed");
 		}
 		return target;
-	}
-
-	@Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
-	private void nls$keepLocalScreenDuringSuppression(@Nullable final Screen resolved, final CallbackInfo ci) {
-		if (resolved == null
-			&& (PlaceholderWorld.active() || NoLoadingScreen.acceleratesLoading())
-			&& ScreenTransitions.isLocalScreen(this.screen)
-			&& !(this.screen instanceof io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen)) {
-			// Do not cancel explicit user close; only keep local screen when already bound.
-		}
 	}
 
 	@Inject(method = "setScreen", at = @At("RETURN"))
@@ -295,8 +315,8 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 
 	// --- Singleplayer resource prep & server boot ---
 
-	@Inject(method = "loadWorld", at = @At("HEAD"), remap = false)
-	private void nls$onLoadWorldHead(final CallbackInfo ci) {
+	@ModifyVariable(method = "loadWorld", at = @At("HEAD"), argsOnly = true, ordinal = 1, remap = false)
+	private boolean nls$onLoadWorldHead(final boolean newWorld) {
 		this.nls$preparedRegistries = null;
 		this.nls$preparedWorldData = null;
 		NoLoadingScreen.onPreparingResources(newWorld);
@@ -376,7 +396,17 @@ public abstract class MinecraftMixin extends RecursiveEventLoop<Runnable> {
 			&& this.singleplayerServer == null
 			&& this.pendingConnection == null)) {
 			minecraft.clearLevel();
+		} else if (minecraft.getMusicManager() != null) {
+			minecraft.getMusicManager().stopPlaying();
 		}
+	}
+
+	@Inject(
+		method = "loadWorld", remap = false,
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/server/MinecraftServer;spin(Ljava/util/function/Function;)Lnet/minecraft/server/MinecraftServer;", remap = true)
+	)
+	private void nls$beginCreationPreview(final CallbackInfo ci) {
+		NoLoadingScreen.beginNewWorldPreview(this.nls$preparedRegistries, this.nls$preparedWorldData);
 	}
 
 	@Redirect(

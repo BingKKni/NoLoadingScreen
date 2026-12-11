@@ -10,6 +10,7 @@
 		"ClientPacketListenerStatusAccessor",
 		"ClientLevelMixin",
 		"LevelAccessor",
+		"MinecraftServerMixin",
 		"PlayerListMixin",
 		"ChatScreenMixin",
 		"CommandSuggestionsMixin",

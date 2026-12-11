@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -50,6 +51,8 @@ import net.minecraft.util.registry.Registry;
 import net.minecraft.world.Dimension;
 import net.minecraft.world.DimensionType;
 import net.minecraft.world.GameType;
+import net.minecraft.world.server.ServerWorld;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeContainer;
@@ -258,6 +261,30 @@ public final class WorldPreloadPlatform {
 
 	public static int renderDistance(@Nullable final Minecraft client) {
 		return client != null && client.options != null ? client.options.renderDistance : WorldPreload.MAX_PRELOAD_RADIUS;
+	}
+
+	public static boolean isIntegratedServer(final MinecraftServer server) {
+		return server instanceof IntegratedServer;
+	}
+
+	public static @Nullable SpawnTarget newWorldSpawn(final MinecraftServer server, final ServerWorld level) {
+		BlockPos pos = level.getSharedSpawnPos();
+		float yaw = level.getSharedSpawnAngle();
+		float pitch = 0.0F;
+		if (pos == null) return null;
+		return new SpawnTarget(level.dimension(), dimensionId(level), new Vector3d(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5),
+			yaw, pitch, server.getWorldData().getGameType(), false, false, false, null, null);
+	}
+
+	public static WorldEnvironment newWorldEnvironment(final ServerWorld level) {
+		return new WorldEnvironment(level.getDayTime(), true, level.getRainLevel(1.0F), level.getThunderLevel(1.0F));
+	}
+
+	public static @Nullable DecodedChunk snapshotGeneratedChunk(final ServerWorld level, final int x, final int z) {
+		Chunk chunk = level.getChunkSource().getChunkNow(x, z);
+		if (chunk == null) return null;
+		return new DecodedChunk(x, z, 0, null, null, null, null, null, Collections.emptyList(),
+			new SChunkDataPacket(chunk, 0xFFFF), new SUpdateLightPacket(chunk.getPos(), level.getChunkSource().getLightEngine(), true));
 	}
 
 	public static boolean isSingleplayerOwner(final MinecraftServer server, final ServerPlayerEntity player) {
@@ -674,13 +701,23 @@ public final class WorldPreloadPlatform {
 			List<byte[]> skyUpdates = new ArrayList<byte[]>(LIGHT_SECTION_COUNT);
 			List<byte[]> blockUpdates = new ArrayList<byte[]>(LIGHT_SECTION_COUNT);
 
+			int highestSkyIndex = -1;
+			if (hasSkyLight) {
+				for (int i = LIGHT_SECTION_COUNT - 1; i >= 0; i--) {
+					if (sky[i] != null && !isAllZero(sky[i])) {
+						highestSkyIndex = i;
+						break;
+					}
+				}
+			}
+
 			for (int i = 0; i < LIGHT_SECTION_COUNT; i++) {
 				if (hasSkyLight) {
 					byte[] skyLayer = sky[i];
 					if (skyLayer != null && !isAllZero(skyLayer)) {
 						skyMask |= (1 << i);
 						skyUpdates.add(skyLayer);
-					} else {
+					} else if (skyLayer != null || i < highestSkyIndex) {
 						emptySkyMask |= (1 << i);
 					}
 				}
@@ -688,7 +725,7 @@ public final class WorldPreloadPlatform {
 				if (blockLayer != null && !isAllZero(blockLayer)) {
 					blockMask |= (1 << i);
 					blockUpdates.add(blockLayer);
-				} else {
+				} else if (blockLayer != null) {
 					emptyBlockMask |= (1 << i);
 				}
 			}

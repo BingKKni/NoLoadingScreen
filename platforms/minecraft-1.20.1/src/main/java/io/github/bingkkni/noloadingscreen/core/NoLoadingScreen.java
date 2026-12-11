@@ -1,5 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
+import io.github.bingkkni.noloadingscreen.compat.ReplayCompatibility;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingHud;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingPauseScreen;
 import io.github.bingkkni.noloadingscreen.core.mixin.ConnectScreenAccessor;
@@ -160,6 +161,7 @@ public final class NoLoadingScreen {
 		final LevelStorageSource.@Nullable LevelStorageAccess access,
 		final @Nullable Dynamic<?> levelDataTag
 	) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		onPreparingResources(access, levelDataTag, false);
 	}
 
@@ -167,6 +169,7 @@ public final class NoLoadingScreen {
 		final LevelStorageSource.@Nullable LevelStorageAccess access,
 		final @Nullable Dynamic<?> levelDataTag, final boolean newWorld
 	) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.level != null) return;
 		NoLoadingScreenConfig.beginTransition();
@@ -178,7 +181,7 @@ public final class NoLoadingScreen {
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
 		WorldPreload.reset();
 		if (!config.accelerates(activeScenario)) return;
-		if (singleplayerPreload(config) && access != null) {
+		if (activeScenario == LoadingScenario.SINGLEPLAYER_LOAD_WORLD && singleplayerPreload(config) && access != null) {
 			WorldPreload.begin(access, levelDataTag);
 		}
 		enterPhase(JoinPhase.PREPARING_RESOURCES);
@@ -190,7 +193,8 @@ public final class NoLoadingScreen {
 		final @Nullable Dynamic<?> levelDataTag
 	) {
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
-		if (access != null && config.accelerates(activeScenario) && singleplayerPreload(config) && !WorldPreload.hasTarget()) {
+		if (activeScenario == LoadingScenario.SINGLEPLAYER_LOAD_WORLD && access != null
+			&& config.accelerates(activeScenario) && singleplayerPreload(config) && !WorldPreload.hasTarget()) {
 			WorldPreload.begin(access, levelDataTag);
 		}
 	}
@@ -205,6 +209,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static boolean acceleratesSingleplayerWorld() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
 		return activeScenario.isSingleplayerWorldLoad() ? config.accelerates(activeScenario) : config.singleplayerLoadWorld();
 	}
@@ -229,6 +234,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static void tryResourcePlaceholder() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		if (WorldPreload.hasTarget()) return;
 		if (preparingResources() && !resourcePlaceholderAttempted && PlaceholderRegistries.ready() != null) {
 			resourcePlaceholderAttempted = true;
@@ -236,6 +242,13 @@ public final class NoLoadingScreen {
 			if (registries != null) {
 				PlaceholderWorld.synthesise(registries, null, null, new Vec3(0.5, 80.0, 0.5), 0.0F, 0.0F, true);
 			}
+		}
+	}
+
+	public static void beginNewWorldPreview(final @Nullable WorldStem stem) {
+		if (activeScenario == LoadingScenario.SINGLEPLAYER_CREATE_WORLD
+			&& NoLoadingScreenConfig.effective().singleplayerCreatePreload()) {
+			WorldPreload.beginNewWorld(stem);
 		}
 	}
 
@@ -253,6 +266,7 @@ public final class NoLoadingScreen {
 		final @Nullable WorldStem stem,
 		final LevelLoadingScreen screen
 	) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		if (!activeScenario.isSingleplayerWorldLoad()) selectSingleplayerWorld(false);
 		NoLoadingScreenConfig.continueTransition();
 		resourcePreparation = false;
@@ -271,7 +285,7 @@ public final class NoLoadingScreen {
 		overlayListener = LoadingHud.listenerOf(screen);
 		levelReadySeen = false;
 		LoadingHud.resetSmoothing();
-		if (singleplayerPreload(config) && stem != null && WorldPreload.hasTarget()) {
+		if (activeScenario == LoadingScenario.SINGLEPLAYER_LOAD_WORLD && singleplayerPreload(config) && stem != null && WorldPreload.hasTarget()) {
 			PlaceholderWorld.uninstall();
 			if (WorldPreload.tryInstallFromWorldStem(stem)) {
 				markTimeline("Preload placeholder installed");
@@ -283,6 +297,10 @@ public final class NoLoadingScreen {
 			return;
 		}
 		RegistryAccess.Frozen targetRegistries = registries != null ? registries : PlaceholderRegistries.ready();
+		installSingleplayerPlaceholder(targetRegistries);
+	}
+
+	static void installSingleplayerPlaceholder(final RegistryAccess.Frozen targetRegistries) {
 		if (targetRegistries != null
 			&& PlaceholderWorld.synthesise(targetRegistries, null, null, new Vec3(0.5, 80.0, 0.5), 0.0F, 0.0F, true)) {
 			markTimeline("Placeholder installed");
@@ -292,6 +310,7 @@ public final class NoLoadingScreen {
 	// --- Initial multiplayer join & backend server / dimension switches ---
 
 	private static void tryConnectPlaceholder() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		if (suppressedConnectScreen == null || connectPlaceholderAttempted || !NoLoadingScreenConfig.effective().multiplayerJoin()) {
 			return;
 		}
@@ -309,6 +328,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static boolean hidesConnectScreen(final @Nullable Screen screen) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		return screen != null
 			&& screen == suppressedConnectScreen
 			&& NoLoadingScreenConfig.effective().multiplayerJoin();
@@ -349,6 +369,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onLoginStart(final @Nullable Object loginPacket) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		NoLoadingScreenConfig.continueTransition();
 		resourcePreparation = false;
 		preparationCancelled = false;
@@ -383,6 +404,9 @@ public final class NoLoadingScreen {
 				TransferHud.retain();
 			}
 		}
+		if ((local || initialRemoteJoin) && minecraft.getMusicManager() != null) {
+			minecraft.getMusicManager().stopPlaying();
+		}
 		TransferHud.worldArriving(minecraft);
 		clearMirroredLoginConnection(minecraft);
 		suppressedConnectScreen = null;
@@ -398,6 +422,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onRespawnStarting(final boolean dimensionChanged) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		NoLoadingScreenConfig.beginTransition();
 		Minecraft minecraft = Minecraft.getInstance();
 		WorldPreload.reset();
@@ -565,6 +590,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static void tickPlaceholder() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		Minecraft minecraft = Minecraft.getInstance();
 		tryResourcePlaceholder();
 		tryConnectPlaceholder();
@@ -656,6 +682,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onScreenChanging(final @Nullable Screen screen) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		if (screen instanceof ConnectScreen) {
 			if (screen == connectionScreen) return;
 			onDisconnected();
@@ -696,12 +723,14 @@ public final class NoLoadingScreen {
 	}
 
 	public static boolean isLoading() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		return PlaceholderWorld.active()
 			|| acceleratesLoading() && (phase != JoinPhase.NONE || holdActive || waitingForTerrain);
 	}
 
 	/** Evaluates the scenario captured at entry, including entries using vanilla loading. */
 	public static boolean acceleratesLoading() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
 		if (activeScenario != LoadingScenario.NONE) return config.accelerates(activeScenario);
 		Minecraft minecraft = Minecraft.getInstance();
@@ -749,6 +778,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onGateReleased() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		Minecraft minecraft = Minecraft.getInstance();
 		LocalPlayer player = minecraft.player;
 		ClientLevel level = minecraft.level;
@@ -768,6 +798,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onLevelReady() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		levelReadySeen = true;
 		waitingForTerrain = false;
 		if (loadStartMs < 0L) {
@@ -860,10 +891,11 @@ public final class NoLoadingScreen {
 	}
 
 	public static boolean shouldDrawOverlay() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
+		if (SavingWorldView.retainingScene()) return SavingWorldView.visible();
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
 		if (!config.showsOverlay(activeScenario)) return false;
 		return PlaceholderWorld.active()
-		if (SavingWorldView.retainingScene()) return SavingWorldView.visible();
 			|| waitingForTerrain
 			|| overlayListener() != null;
 	}
@@ -879,6 +911,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onPlayerPositionReceived() {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (player != null && player != positionedPlayer && acceleratesLoading() && !WorldPreload.isPromotedSession()) {
 			PlaceholderVisuals.resetView(player);
@@ -895,6 +928,7 @@ public final class NoLoadingScreen {
 	}
 
 	private static boolean shouldHold(final LocalPlayer player) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		if (!holdActive) return false;
 		ClientLevel level = Minecraft.getInstance().level;
 		if (!NoLoadingScreenConfig.effective().enabled || player != heldPlayer || level == null
@@ -938,6 +972,7 @@ public final class NoLoadingScreen {
 	}
 
 	public static void onPlayerAiStep(final LocalPlayer player) {
+		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		if (!shouldHold(player)) return;
 		player.setDeltaMovement(Vec3.ZERO);
 		player.setPos(holdPos.x, holdPos.y, holdPos.z);
