@@ -5,8 +5,8 @@ import io.github.bingkkni.noloadingscreen.compat.CompatibilityMixinPlugin;
 import io.github.bingkkni.noloadingscreen.compat.EntityCullingCompatibility;
 import io.github.bingkkni.noloadingscreen.compat.SodiumCompatibility;
 import io.github.bingkkni.noloadingscreen.compat.WaveyCapesCompatibility;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveStage;
+import io.github.bingkkni.noloadingscreen.core.WorldPreload;
+import net.minecraft.world.LightType;
 import io.github.bingkkni.noloadingscreen.core.LoadingScenario;
 import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
@@ -19,12 +19,12 @@ import io.github.bingkkni.noloadingscreen.core.gui.NoLoadingScreenOptionsScreen;
 import io.github.bingkkni.noloadingscreen.core.platform.SceneRenderer;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelDuplexHandler;
+import io.netty.channel.ChannelPromise;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInitializer;
-import io.netty.channel.ChannelOutboundHandlerAdapter;
-import io.netty.channel.ChannelPromise;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.channel.nio.NioEventLoopGroup;
@@ -39,7 +39,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -47,11 +46,11 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screen.ConnectingScreen;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.gui.screen.DirtMessageScreen;
 import net.minecraft.client.gui.screen.DisconnectedScreen;
 import net.minecraft.client.gui.screen.DownloadTerrainScreen;
@@ -78,9 +77,13 @@ import net.minecraft.network.ProtocolType;
 import net.minecraft.network.handshake.client.CHandshakePacket;
 import net.minecraft.network.login.client.CLoginStartPacket;
 import net.minecraft.network.login.server.SLoginSuccessPacket;
-import net.minecraft.network.play.client.CKeepAlivePacket;
-import net.minecraft.network.play.client.CPlayerPacket;
+import net.minecraft.network.play.client.CConfirmTeleportPacket;
+import net.minecraft.network.play.client.CPlayerDiggingPacket;
+import net.minecraft.network.play.client.CPlayerTryUseItemOnBlockPacket;
+import net.minecraft.network.play.client.CPlayerTryUseItemPacket;
+import net.minecraft.network.play.client.CUseEntityPacket;
 import net.minecraft.network.play.server.SChunkDataPacket;
+import net.minecraft.network.play.server.SUpdateLightPacket;
 import net.minecraft.network.play.server.SDisconnectPacket;
 import net.minecraft.network.play.server.SJoinGamePacket;
 import net.minecraft.network.play.server.SPlayerPositionLookPacket;
@@ -124,6 +127,15 @@ public final class Probe1165 {
 		MinecraftForge.EVENT_BUS.register(this);
 	}
 
+	// A terrain screen can open and close between two rendered frames.
+	@SubscribeEvent
+	public void onScreenInitialized(final net.minecraftforge.client.event.GuiScreenEvent.InitGuiEvent.Post event) {
+		if (event.getGui() instanceof DownloadTerrainScreen) {
+			sawVanillaLoadScreen = true;
+			NoLoadingScreen.LOGGER.info("[NLS-PROD] Terrain screen initialized during {}", mandatoryStep);
+		}
+	}
+
 	@SubscribeEvent
 	public void onRenderTick(final TickEvent.RenderTickEvent event) {
 		Minecraft mc = Minecraft.getInstance();
@@ -142,31 +154,28 @@ public final class Probe1165 {
 	private static boolean sawPlaceholder;
 	private static boolean sawVanillaLoadScreen;
 	private static boolean sawSavingWorldView;
-	private static int maxImmersiveOrder;
-	private static final Set<ImmersiveStage> seenStages = EnumSet.noneOf(ImmersiveStage.class);
-	private static final long[] stageTimesMs = new long[8];
+	private static boolean sawPreload;
+	private static boolean sawPromotion;
+	private static int visibleSections;
+	private static int skyLight;
+	private static int walkStartTick = -1;
+	private static double walkStartZ;
 	private static long loadStartWallMs;
 
 	private static void sampleEveryTick(final Minecraft mc) {
 		if (finished) return;
 		if (PlaceholderWorld.active()) sawPlaceholder = true;
 		if (SavingWorldView.saving() || SavingWorldView.retainingScene()) sawSavingWorldView = true;
-		if (mc.screen instanceof WorldLoadProgressScreen || mc.screen instanceof DownloadTerrainScreen) {
+		if (mc.screen instanceof WorldLoadProgressScreen || mc.screen instanceof DownloadTerrainScreen
+			|| mc.screen instanceof ConnectingScreen) {
 			sawVanillaLoadScreen = true;
 		}
-		if (ImmersiveLoading.active()) {
-			ImmersiveStage st = ImmersiveLoading.stage();
-			if (st != ImmersiveStage.INACTIVE) {
-				if (st.order() < maxImmersiveOrder) {
-					fail("Immersive stage regressed from " + maxImmersiveOrder + " to " + st);
-				}
-				if (!seenStages.contains(st)) {
-					seenStages.add(st);
-					stageTimesMs[st.order()] = System.currentTimeMillis() - loadStartWallMs;
-				}
-				maxImmersiveOrder = st.order();
-			}
-			hookImmersiveOutboundGate(mc);
+		sawPromotion |= WorldPreload.isPromotedSession();
+		if (WorldPreload.active() || PlaceholderWorld.hasPreloadedTerrain()) sawPreload = true;
+		if (PlaceholderWorld.hasPreloadedTerrain() && PlaceholderWorld.currentLevel() != null) {
+			visibleSections = Math.max(visibleSections, SceneRenderer.countRenderedSections(mc));
+			if (anvilPos != null) skyLight = Math.max(skyLight, PlaceholderWorld.currentLevel().getBrightness(LightType.SKY, anvilPos.above()));
+			if (visibleSections > 10 && skyLight > 0) TerrainProbe.capture("preview");
 		}
 	}
 
@@ -197,7 +206,7 @@ public final class Probe1165 {
 	private enum CompatStep {
 		BOOT,
 		OPTIONS_CHECK,
-		WAIT_IMMERSIVE_WORLD,
+		WAIT_PRELOAD_WORLD,
 		IN_WORLD_VERIFY,
 		WAIT_SAVE_BACK,
 		DONE
@@ -206,32 +215,37 @@ public final class Probe1165 {
 	private static CompatStep compatStep = CompatStep.BOOT;
 	private static final String COMPAT_WORLD = "nls_1165_prod_compat";
 
+	private static boolean readyForTitle(final Minecraft mc) {
+		if (mc.getOverlay() != null) {
+			if (phaseFrames++ % 60 == 0) {
+				NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] waiting on overlay={} screen={}",
+					mc.getOverlay().getClass().getName(), mc.screen);
+			}
+			return false;
+		}
+		if (!(mc.screen instanceof MainMenuScreen)) {
+			if (mc.screen != null && phaseFrames++ % 15 == 0) {
+				NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] non-MainMenu screen={} title='{}'",
+					mc.screen.getClass().getName(), mc.screen.getTitle().getString());
+				if (mc.screen.getClass().getName().contains("LoadingErrorScreen")) {
+					if (!LoadingModList.get().getErrors().isEmpty()) {
+						fail("Forge opened LoadingErrorScreen with errors: " + LoadingModList.get().getErrors());
+					}
+					NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] Dismissing warning-only LoadingErrorScreen (0 errors, warnings={})",
+						net.minecraftforge.fml.ModLoader.get().getWarnings());
+					mc.setScreen(new MainMenuScreen());
+					phaseFrames = 0;
+				}
+			}
+			return false;
+		}
+		return true;
+	}
+
 	private static void stepCompat(final Minecraft mc) throws Exception {
 		switch (compatStep) {
 			case BOOT:
-				if (mc.getOverlay() != null) {
-					if (phaseFrames++ % 60 == 0) {
-						NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] waiting on overlay={} screen={}",
-							mc.getOverlay().getClass().getName(), mc.screen);
-					}
-					return;
-				}
-				if (!(mc.screen instanceof MainMenuScreen)) {
-					if (mc.screen != null && phaseFrames++ % 15 == 0) {
-						NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] non-MainMenu screen={} title='{}'",
-							mc.screen.getClass().getName(), mc.screen.getTitle().getString());
-						if (mc.screen.getClass().getName().contains("LoadingErrorScreen")) {
-							if (!LoadingModList.get().getErrors().isEmpty()) {
-								fail("Forge opened LoadingErrorScreen with errors: " + LoadingModList.get().getErrors());
-							}
-							NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] Dismissing warning-only LoadingErrorScreen (0 errors, warnings={})",
-								net.minecraftforge.fml.ModLoader.get().getWarnings());
-							mc.setScreen(new MainMenuScreen());
-							phaseFrames = 0;
-						}
-					}
-					return;
-				}
+				if (!readyForTitle(mc)) return;
 				phaseFrames++;
 				if (phaseFrames < 5) return;
 				verifyProductionSrgAndJava8();
@@ -252,6 +266,7 @@ public final class Probe1165 {
 				NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 				cfg.enabled = true;
 				cfg.overlayEnterWorld = true;
+				cfg.createWorld = true;
 				cfg.loadWorld = true;
 				cfg.preloadMode = true;
 				cfg.loadNewDimension = true;
@@ -260,18 +275,16 @@ public final class Probe1165 {
 
 				resetLoadTrackers();
 				startCreateWorld(mc, COMPAT_WORLD, 1165777L);
-				compatStep = CompatStep.WAIT_IMMERSIVE_WORLD;
+				compatStep = CompatStep.WAIT_PRELOAD_WORLD;
 				phaseFrames = 0;
 				break;
 
-			case WAIT_IMMERSIVE_WORLD:
-				check(!sawVanillaLoadScreen, "Vanilla loading screen leaked during immersive world create");
+			case WAIT_PRELOAD_WORLD:
+				check(!sawVanillaLoadScreen, "Vanilla loading screen leaked during preload world create");
 				if (mc.level != null && mc.player != null && !PlaceholderWorld.active()
-					&& !ImmersiveLoading.active() && !NoLoadingScreen.isLoading()) {
+					&& !WorldPreload.active() && !NoLoadingScreen.isLoading()) {
 					check(sawPlaceholder, "PlaceholderWorld did not activate during world create");
-					check(maxImmersiveOrder == ImmersiveStage.STAGE_7_DECORATIONS_AND_ENTITIES.order(),
-						"Did not reach Stage 7; seen=" + seenStages);
-					check(seenStages.size() == 7, "Immersive create skipped stages: " + seenStages);
+					check(sawPreload, "No world preload observed");
 					compatStep = CompatStep.IN_WORLD_VERIFY;
 					phaseFrames = 0;
 				}
@@ -283,10 +296,10 @@ public final class Probe1165 {
 				int rendered = SceneRenderer.countRenderedSections(mc);
 				check(rendered > 0, "Expected rendered chunks > 0 in modded SRG world, got " + rendered);
 				verifyInWorldWaveyCapes(mc);
-				long totalImmersiveMs = System.currentTimeMillis() - loadStartWallMs;
+				long totalPreloadMs = System.currentTimeMillis() - loadStartWallMs;
 				NoLoadingScreen.LOGGER.info(
-					"[NLS-PROD-COMPAT] In-world verified: renderedSections={} immersiveTotalMs={} seenStages={}",
-					Integer.valueOf(rendered), Long.valueOf(totalImmersiveMs), seenStages
+					"[NLS-PROD-COMPAT] In-world verified: renderedSections={} preloadTotalMs={} sawPromotion={}",
+					Integer.valueOf(rendered), Long.valueOf(totalPreloadMs), sawPromotion
 				);
 				sawSavingWorldView = false;
 				compatStep = CompatStep.WAIT_SAVE_BACK;
@@ -303,8 +316,7 @@ public final class Probe1165 {
 					compatStep = CompatStep.DONE;
 					String msg = "[NLS-PROD-COMPAT-PASS] java=" + System.getProperty("java.version")
 						+ " naming=" + FMLLoader.getNaming()
-						+ " stages=" + seenStages
-						+ " stage7Ms=" + stageTimesMs[7]
+						+ " promoted=" + sawPromotion
 						+ " savingView=" + sawSavingWorldView;
 					NoLoadingScreen.LOGGER.info(msg);
 					System.out.println(msg);
@@ -396,8 +408,8 @@ public final class Probe1165 {
 		SP_WAIT_MARKERS_SYNC,
 		SP_AFTER_SAVE_OFF_REOPEN_STANDARD,
 		SP_WAIT_STANDARD_REOPEN,
-		SP_AFTER_SAVE_ON_REOPEN_IMMERSIVE,
-		SP_WAIT_IMMERSIVE_REOPEN,
+		SP_AFTER_SAVE_ON_REOPEN_PRELOAD,
+		SP_WAIT_PRELOAD_REOPEN,
 		MP_START_SERVER_AND_JOIN_OFF,
 		MP_JOIN_OFF_STALL_CHECK,
 		MP_JOIN_OFF_WAIT_IN_WORLD,
@@ -427,14 +439,7 @@ public final class Probe1165 {
 	private static BlockPos flowerPos;
 	private static final AtomicBoolean markersPlaced = new AtomicBoolean();
 	private static long standardReopenMs;
-	private static long immersiveReopenMs;
-	private static String immersiveReopenStages;
-
-	// Outgoing movement packet gate probe during Immersive Mode
-	private static Channel hookedImmersiveChannel;
-	private static boolean injectedTestPacketsDuringImmersive;
-	private static final AtomicInteger leakedPrematureMovePackets = new AtomicInteger();
-	private static final AtomicInteger allowedControlPacketsDuringImmersive = new AtomicInteger();
+	private static long preloadReopenMs;
 
 	// Embedded TCP Multiplayer Server state
 	private static EventLoopGroup mpBossGroup;
@@ -446,49 +451,21 @@ public final class Probe1165 {
 	private static SJoinGamePacket mpOverworldJoinPkt;
 	private static SJoinGamePacket mpSubserverJoinPkt;
 	private static SRespawnPacket mpNetherRespawnPkt;
+	private static final TransferTrace transfer = new TransferTrace();
+	private static boolean terrainHidden;
+	private static long transferStart;
+	private static long netherArrival;
 	private static STagsListPacket mpTagsPkt;
 	private static SUpdateChunkPositionPacket mpCenterPkt;
 	private static SPlayerPositionLookPacket mpPosPkt;
-	private static final List<SChunkDataPacket> mpOverworldChunks = new ArrayList<SChunkDataPacket>();
-	private static final List<SChunkDataPacket> mpNetherChunks = new ArrayList<SChunkDataPacket>();
+	private static final List<IPacket<?>> mpOverworldChunks = new ArrayList<IPacket<?>>();
+	private static final List<IPacket<?>> mpNetherChunks = new ArrayList<IPacket<?>>();
 	private static ClientWorld mpFirstRemoteLevel;
-
-	private static void hookImmersiveOutboundGate(final Minecraft mc) {
-		if (mc.getConnection() == null) return;
-		NetworkManager nm = mc.getConnection().getConnection();
-		if (nm == null || nm.channel() == null) return;
-		Channel ch = nm.channel();
-		if (ch != hookedImmersiveChannel) {
-			hookedImmersiveChannel = ch;
-			if (ch.pipeline().get("nls_probe_out") == null) {
-				ch.pipeline().addFirst("nls_probe_out", new ChannelOutboundHandlerAdapter() {
-					@Override
-					public void write(final ChannelHandlerContext ctx, final Object msg, final ChannelPromise promise) throws Exception {
-						if (ImmersiveLoading.active()) {
-							if (msg instanceof CPlayerPacket.PositionPacket
-								|| msg instanceof CPlayerPacket.RotationPacket
-								|| (msg instanceof CPlayerPacket && !(msg instanceof CPlayerPacket.PositionRotationPacket))) {
-								leakedPrematureMovePackets.incrementAndGet();
-							} else if (msg instanceof CKeepAlivePacket) {
-								allowedControlPacketsDuringImmersive.incrementAndGet();
-							}
-						}
-						super.write(ctx, msg, promise);
-					}
-				});
-			}
-		}
-		if (!injectedTestPacketsDuringImmersive && mc.player != null) {
-			injectedTestPacketsDuringImmersive = true;
-			mc.getConnection().send(new CPlayerPacket.PositionPacket(mc.player.getX(), mc.player.getY(), mc.player.getZ(), false));
-			mc.getConnection().send(new CKeepAlivePacket(1165L));
-		}
-	}
 
 	private static void stepMandatory(final Minecraft mc) throws Exception {
 		switch (mandatoryStep) {
 			case BOOT_MODLIST_CONFIG: {
-				if (mc.getOverlay() != null || !(mc.screen instanceof MainMenuScreen)) return;
+				if (!readyForTitle(mc)) return;
 				phaseFrames++;
 				if (phaseFrames < 5) return;
 				verifyProductionSrgAndJava8();
@@ -538,7 +515,7 @@ public final class Probe1165 {
 				verifyOptionsScreenLayout(mc, (NoLoadingScreenOptionsScreen) mc.screen, "NoLoadingScreen Settings");
 				((NoLoadingScreenOptionsScreen) mc.screen).onClose();
 
-				// Scenario: loadWorld=OFF suppresses immersiveMode=ON and keeps vanilla loading screen
+				// Scenario: loadWorld=OFF suppresses preloadMode=ON and keeps vanilla loading screen
 				NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 				cfg.enabled = true;
 				cfg.loadWorld = false;
@@ -547,7 +524,7 @@ public final class Probe1165 {
 				cfg.loadNewDimension = true;
 				cfg.saveWorld = false;
 				cfg.save();
-				check(!cfg.singleplayerPreload(), "loadWorld=false must suppress singleplayerImmersive()");
+				check(!cfg.singleplayerPreload(), "loadWorld=false must suppress singleplayerPreload()");
 
 				resetLoadTrackers();
 				startCreateWorld(mc, MANDATORY_WORLD, 314159265L);
@@ -557,10 +534,10 @@ public final class Probe1165 {
 			}
 			case SP_CREATE_LOADWORLD_OFF: {
 				check(!PlaceholderWorld.active(), "PlaceholderWorld must NOT activate when loadWorld=false");
-				check(!ImmersiveLoading.active(), "ImmersiveLoading must NOT activate when loadWorld=false");
+				check(!WorldPreload.active(), "WorldPreload must NOT activate when loadWorld=false");
 				if (mc.level != null && mc.player != null) {
 					check(sawVanillaLoadScreen, "Expected vanilla loading screen when loadWorld=false");
-					check(maxImmersiveOrder == 0, "Immersive stages must remain 0 when loadWorld=false");
+					check(!sawPreload, "Unexpected preload with world creation disabled");
 					mandatoryStep = MandatoryStep.SP_IN_WORLD_DIM_ON_TO_NETHER;
 					phaseFrames = 0;
 				}
@@ -578,7 +555,11 @@ public final class Probe1165 {
 					public void run() {
 						ServerPlayerEntity sp = server.getPlayerList().getPlayer(uuid);
 						ServerWorld nether = server.getLevel(World.NETHER);
-						sp.teleportTo(nether, 8.5, 70.0, 8.5, 0.0F, 0.0F);
+						TerrainProbe.prepareNether((x, z) -> {
+							nether.setBlockAndUpdate(new BlockPos(x, 79, z), Blocks.GLOWSTONE.defaultBlockState());
+							for (int y = 80; y <= 84; y++) nether.setBlockAndUpdate(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
+						});
+						sp.teleportTo(nether, 8.5, 80.0, 8.5, 0.0F, 0.0F);
 					}
 				});
 				mandatoryStep = MandatoryStep.SP_WAIT_NETHER_DIM_ON;
@@ -590,7 +571,7 @@ public final class Probe1165 {
 					"DownloadTerrainScreen leaked when loadNewDimension=true");
 				if (mc.level != null && mc.level.dimension() == World.NETHER && !PlaceholderWorld.active()) {
 					phaseFrames++;
-					if (phaseFrames >= 10) {
+					if (phaseFrames >= 10 && TerrainProbe.stable(mc, mandatoryStep.name())) {
 						mandatoryStep = MandatoryStep.SP_DIM_OFF_TO_END;
 						phaseFrames = 0;
 					}
@@ -618,7 +599,7 @@ public final class Probe1165 {
 				check(!PlaceholderWorld.active(), "PlaceholderWorld must NOT activate when loadNewDimension=false");
 				if (mc.level != null && mc.level.dimension() == World.END) {
 					phaseFrames++;
-					if (phaseFrames >= 10) {
+					if (phaseFrames >= 10 && TerrainProbe.stable(mc, mandatoryStep.name())) {
 						NoLoadingScreenConfig.get().loadNewDimension = true;
 						mandatoryStep = MandatoryStep.SP_BACK_TO_OVERWORLD_AND_MARKERS;
 						phaseFrames = 0;
@@ -638,7 +619,12 @@ public final class Probe1165 {
 						ServerWorld nether = server.getLevel(World.NETHER);
 						sp.teleportTo(ow, 8.5, 80.0, 8.5, 0.0F, 0.0F);
 						BlockPos base = sp.blockPosition();
-						ow.setBlockAndUpdate(base.below(), Blocks.STONE.defaultBlockState());
+						for (int dz = 0; dz <= 105; dz++) {
+							BlockPos path = base.south(dz);
+							ow.setBlockAndUpdate(path.below(), Blocks.STONE.defaultBlockState());
+							ow.setBlockAndUpdate(path, Blocks.AIR.defaultBlockState());
+							ow.setBlockAndUpdate(path.above(), Blocks.AIR.defaultBlockState());
+						}
 						ow.setBlockAndUpdate(base.east(2).below(), Blocks.STONE.defaultBlockState());
 						ow.setBlockAndUpdate(base.east(3).below(), Blocks.GRASS_BLOCK.defaultBlockState());
 						ow.setBlockAndUpdate(base.east(4).below(), Blocks.GRASS_BLOCK.defaultBlockState());
@@ -650,8 +636,9 @@ public final class Probe1165 {
 						ow.setBlockAndUpdate(flowerPos, Blocks.POPPY.defaultBlockState());
 						ArmorStandEntity stand = new ArmorStandEntity(ow, base.getX() + 2.5, base.getY(), base.getZ() + 2.5);
 						stand.setNoGravity(true);
-						stand.setCustomName(new StringTextComponent("NlsImmersiveMarker"));
+						stand.setCustomName(new StringTextComponent("NlsPreloadMarker"));
 						ow.addFreshEntity(stand);
+						ow.getGameRules().getRule(GameRules.RULE_NATURAL_REGENERATION).set(false, server);
 						sp.setHealth(13.0F);
 
 						// Snapshot authentic Play & Chunk packets for TCP multiplayer tests
@@ -664,6 +651,7 @@ public final class Probe1165 {
 				break;
 			}
 			case SP_WAIT_MARKERS_SYNC: {
+				check(++phaseFrames < 1200, "Marker sync timeout: placed=" + markersPlaced.get() + " health=" + (mc.player == null ? -1 : mc.player.getHealth()));
 				if (!markersPlaced.get() || mc.level == null || mc.level.dimension() != World.OVERWORLD
 					|| mc.player == null || mc.player.getHealth() != 13.0F || PlaceholderWorld.active()) {
 					return;
@@ -705,51 +693,56 @@ public final class Probe1165 {
 						mc.clearLevel(new DirtMessageScreen(new TranslationTextComponent("menu.savingLevel")));
 						check(sawSavingWorldView, "SavingWorldView must activate when saveWorld=true");
 						mc.setScreen(new MainMenuScreen());
-						mandatoryStep = MandatoryStep.SP_AFTER_SAVE_ON_REOPEN_IMMERSIVE;
+						mandatoryStep = MandatoryStep.SP_AFTER_SAVE_ON_REOPEN_PRELOAD;
 						phaseFrames = 0;
 					}
 				}
 				break;
 			}
-			case SP_AFTER_SAVE_ON_REOPEN_IMMERSIVE: {
+			case SP_AFTER_SAVE_ON_REOPEN_PRELOAD: {
 				if (mc.level != null || !(mc.screen instanceof MainMenuScreen)) return;
 				NoLoadingScreenConfig.get().loadWorld = true;
 				NoLoadingScreenConfig.get().preloadMode = true;
 				resetLoadTrackers();
-				hookedImmersiveChannel = null;
-				injectedTestPacketsDuringImmersive = false;
-				leakedPrematureMovePackets.set(0);
-				allowedControlPacketsDuringImmersive.set(0);
-				mandatoryStep = MandatoryStep.SP_WAIT_IMMERSIVE_REOPEN;
+				mandatoryStep = MandatoryStep.SP_WAIT_PRELOAD_REOPEN;
 				mc.loadLevel(MANDATORY_WORLD);
 				break;
 			}
-			case SP_WAIT_IMMERSIVE_REOPEN: {
-				check(!sawVanillaLoadScreen, "Vanilla loading screen leaked during immersive reopen");
+			case SP_WAIT_PRELOAD_REOPEN: {
+				check(!sawVanillaLoadScreen, "Vanilla loading screen leaked during preload reopen");
 				if (mc.level != null && mc.player != null && !PlaceholderWorld.active()
-					&& !ImmersiveLoading.active() && !NoLoadingScreen.isLoading() && mc.player.tickCount >= 20) {
-					immersiveReopenMs = System.currentTimeMillis() - loadStartWallMs;
-					check(maxImmersiveOrder == ImmersiveStage.STAGE_7_DECORATIONS_AND_ENTITIES.order(),
-						"Immersive reopen missed Stage 7; seen=" + seenStages);
-					immersiveReopenStages = seenStages.toString();
-					check(seenStages.size() == 7, "Immersive reopen skipped stages: " + seenStages);
+					&& !WorldPreload.active() && !NoLoadingScreen.isLoading() && mc.player.tickCount >= 20) {
+					if (walkStartTick < 0) {
+						preloadReopenMs = System.currentTimeMillis() - loadStartWallMs;
+						walkStartTick = mc.player.tickCount;
+						walkStartZ = mc.player.getZ();
+						TerrainProbe.capture("preloaded");
+					}
+					double moved = mc.player.getZ() - walkStartZ;
+					if (!TerrainProbe.travel(mc, moved, mc.player.tickCount - walkStartTick)) return;
+					int rendered = SceneRenderer.countRenderedSections(mc);
+					int sky = mc.level.getBrightness(LightType.SKY, anvilPos.above());
+					NoLoadingScreen.LOGGER.info("[NLS-PROD] returnZ={} rendered={} sky={} preloadSections={} preloadSky={} promoted={}",
+						moved, rendered, sky, visibleSections, skyLight, sawPromotion);
+					check(sawPromotion, "Preloaded world was not promoted");
+					check(visibleSections > 0, "No terrain rendered during preload");
+					check(skyLight > 0, "Missing sky light during preload");
+					check(mc.level.dimension() == World.OVERWORLD, "Unexpected dimension after return");
+					check(rendered > 0, "No terrain rendered after preload");
+					check(sky > 0, "Missing sky light above marker");
+					check(sawPreload, "No world preload observed");
 					verifyInWorldWaveyCapes(mc);
-					check(injectedTestPacketsDuringImmersive, "Immersive outbound packet probe did not fire");
-					check(leakedPrematureMovePackets.get() == 0,
-						"Premature CPlayerPacket leaked over wire before Stage 7: " + leakedPrematureMovePackets.get());
-					check(allowedControlPacketsDuringImmersive.get() >= 1,
-						"Control CKeepAlivePacket was wrongly blocked during immersive loading");
-					check(mc.level.getBlockState(anvilPos).is(Blocks.ANVIL), "Deferred Anvil missing after Stage 7");
-					check(mc.level.getBlockState(grassPos).is(Blocks.GRASS), "Deferred Grass missing after Stage 7");
-					check(mc.level.getBlockState(flowerPos).is(Blocks.POPPY), "Deferred Poppy missing after Stage 7");
+					check(mc.level.getBlockState(anvilPos).is(Blocks.ANVIL), "Deferred Anvil missing after preload");
+					check(mc.level.getBlockState(grassPos).is(Blocks.GRASS), "Deferred Grass missing after preload");
+					check(mc.level.getBlockState(flowerPos).is(Blocks.POPPY), "Deferred Poppy missing after preload");
 					boolean foundStand = false;
 					for (Entity e : mc.level.entitiesForRendering()) {
-						if (e.getCustomName() != null && "NlsImmersiveMarker".equals(e.getCustomName().getString())) {
+						if (e.getCustomName() != null && "NlsPreloadMarker".equals(e.getCustomName().getString())) {
 							foundStand = true;
 							break;
 						}
 					}
-					check(foundStand, "Deferred NlsImmersiveMarker entity missing after Stage 7");
+					check(foundStand, "Deferred NlsPreloadMarker entity missing after preload");
 
 					NoLoadingScreenConfig.get().preloadMode = false;
 					mc.level.disconnect();
@@ -772,7 +765,7 @@ public final class Probe1165 {
 				mpStallInLogin = false;
 				mpActiveClientChannel = null;
 				resetLoadTrackers();
-				mc.setScreen(new ConnectingScreen(new MainMenuScreen(), mc, "127.0.0.1", mpPort));
+				mc.setScreen(new ConnectingScreen(new MainMenuScreen(), mc, new ServerData("NlsMp", "127.0.0.1:" + mpPort, false)));
 				mandatoryStep = MandatoryStep.MP_JOIN_OFF_STALL_CHECK;
 				phaseFrames = 0;
 				break;
@@ -797,8 +790,9 @@ public final class Probe1165 {
 				if (mc.level != null && mc.player != null && !(mc.screen instanceof DownloadTerrainScreen)
 					&& !(mc.screen instanceof ConnectingScreen)) {
 					check(!mc.isLocalServer() && mc.getSingleplayerServer() == null, "Must be remote TCP multiplayer");
+					check(mc.level.dimension() == World.OVERWORLD, "Unexpected multiplayer join dimension");
 					phaseFrames++;
-					if (phaseFrames >= 8) {
+					if (phaseFrames >= 8 && TerrainProbe.stable(mc, mandatoryStep.name())) {
 						mandatoryStep = MandatoryStep.MP_LOAD_NEW_WORLD_OFF_RESPAWN;
 						phaseFrames = 0;
 					}
@@ -808,26 +802,44 @@ public final class Probe1165 {
 			case MP_LOAD_NEW_WORLD_OFF_RESPAWN: {
 				NoLoadingScreenConfig.get().loadNewWorld = false;
 				resetLoadTrackers();
+				terrainHidden = hidesTerrainScreen();
+				transferStart = System.nanoTime();
+				mc.getConnection().getConnection().channel().pipeline().addBefore("packet_handler", "nls_probe_trace", transfer);
+				NoLoadingScreen.LOGGER.info("[NLS-PROD-MP] Sending respawn; terrainHidden={}", terrainHidden);
 				sendMpPacket(mpNetherRespawnPkt);
 				mandatoryStep = MandatoryStep.MP_LOAD_NEW_WORLD_OFF_STALL_CHECK;
 				phaseFrames = 0;
 				break;
 			}
 			case MP_LOAD_NEW_WORLD_OFF_STALL_CHECK: {
-				check(!PlaceholderWorld.active(), "PlaceholderWorld must NOT activate when loadNewWorld=false");
-				phaseFrames++;
-				if (phaseFrames < 8) return;
-				check(mc.screen instanceof DownloadTerrainScreen || sawVanillaLoadScreen,
-					"Expected vanilla DownloadTerrainScreen when loadNewWorld=false");
+				verifyTransfer(mc);
+				if (!transfer.respawn || mc.level == null || mc.level.dimension() != World.NETHER) return;
+				if (netherArrival == 0) {
+					netherArrival = System.nanoTime();
+					NoLoadingScreen.LOGGER.info("[NLS-PROD-MP] Respawn applied: {}", transferState(mc));
+				}
+				check(!transfer.position && !transfer.confirmed && !transfer.interacted, "Early position or interaction: " + transferState(mc));
+				if (System.nanoTime() - netherArrival < 500_000_000L) return;
+				if (terrainHidden) {
+					check(mc.screen == null && !sawVanillaLoadScreen, "Unexpected terrain UI with RRLS: " + transferState(mc));
+				} else {
+					check(mc.screen instanceof DownloadTerrainScreen || sawVanillaLoadScreen,
+						"Expected vanilla DownloadTerrainScreen when loadNewWorld=false: " + transferState(mc));
+				}
+				NoLoadingScreen.LOGGER.info("[NLS-PROD-MP] Releasing chunks and position after stall: {}", transferState(mc));
 				sendMpWorldData(mpNetherChunks);
 				mandatoryStep = MandatoryStep.MP_LOAD_NEW_WORLD_OFF_WAIT_NETHER;
 				phaseFrames = 0;
 				break;
 			}
 			case MP_LOAD_NEW_WORLD_OFF_WAIT_NETHER: {
-				if (mc.level != null && mc.level.dimension() == World.NETHER && mc.screen == null) {
+				verifyTransfer(mc);
+				if (transfer.confirmed && transfer.position && mc.level != null && mc.level.dimension() == World.NETHER && mc.screen == null) {
 					phaseFrames++;
-					if (phaseFrames >= 8) {
+					if (phaseFrames >= 8 && TerrainProbe.stable(mc, mandatoryStep.name())) {
+						check(mc.player.blockPosition().equals(new BlockPos(8, 80, 8)), "Unexpected Nether position: " + transferState(mc));
+						NoLoadingScreen.LOGGER.info("[NLS-PROD-MP] Transfer complete: {}", transferState(mc));
+						mc.getConnection().getConnection().channel().pipeline().remove(transfer);
 						mandatoryStep = MandatoryStep.MP_LOAD_NEW_WORLD_ON_SUBSERVER;
 						phaseFrames = 0;
 					}
@@ -860,7 +872,7 @@ public final class Probe1165 {
 				if (mc.level != null && mc.level.dimension() == World.OVERWORLD
 					&& !PlaceholderWorld.active() && mc.screen == null) {
 					phaseFrames++;
-					if (phaseFrames >= 8) {
+					if (phaseFrames >= 8 && TerrainProbe.stable(mc, mandatoryStep.name())) {
 						mandatoryStep = MandatoryStep.MP_LOAD_NEW_WORLD_ON_DIM_AND_KICK;
 						phaseFrames = 0;
 					}
@@ -900,7 +912,7 @@ public final class Probe1165 {
 				mpStallInLogin = true;
 				mpActiveClientChannel = null;
 				resetLoadTrackers();
-				mc.setScreen(new ConnectingScreen(new MainMenuScreen(), mc, "127.0.0.1", mpPort));
+				mc.setScreen(new ConnectingScreen(new MainMenuScreen(), mc, new ServerData("NlsMp", "127.0.0.1:" + mpPort, false)));
 				mandatoryStep = MandatoryStep.MP_JOIN_ON_LOGIN_STALL_CHECK;
 				phaseFrames = 0;
 				break;
@@ -923,7 +935,8 @@ public final class Probe1165 {
 					"Loading screen leaked during joinServer=true initial connection");
 				if (mc.level != null && mc.player != null && !PlaceholderWorld.active() && mc.screen == null) {
 					phaseFrames++;
-					if (phaseFrames >= 8) {
+					if (phaseFrames >= 8 && TerrainProbe.stable(mc, mandatoryStep.name())) {
+						check(mc.level.dimension() == World.OVERWORLD, "Unexpected multiplayer join dimension");
 						mpFirstRemoteLevel = mc.level;
 						sendMpPacket(new SDisconnectPacket(new StringTextComponent("Kicked in-world")));
 						mandatoryStep = MandatoryStep.MP_IN_WORLD_KICK_ASSERT;
@@ -944,7 +957,7 @@ public final class Probe1165 {
 				mpStallInLogin = false;
 				mpActiveClientChannel = null;
 				resetLoadTrackers();
-				mc.setScreen(new ConnectingScreen(new MainMenuScreen(), mc, "127.0.0.1", mpPort));
+				mc.setScreen(new ConnectingScreen(new MainMenuScreen(), mc, new ServerData("NlsMp", "127.0.0.1:" + mpPort, false)));
 				mandatoryStep = MandatoryStep.MP_RECONNECT_WAIT_IN_WORLD;
 				phaseFrames = 0;
 				break;
@@ -973,7 +986,7 @@ public final class Probe1165 {
 				mpStallInLogin = true;
 				mpActiveClientChannel = null;
 				resetLoadTrackers();
-				mc.setScreen(new ConnectingScreen(new MainMenuScreen(), mc, "127.0.0.1", mpPort));
+				mc.setScreen(new ConnectingScreen(new MainMenuScreen(), mc, new ServerData("NlsMp", "127.0.0.1:" + mpPort, false)));
 				mandatoryStep = MandatoryStep.MP_CANCEL_STALL_AND_ABORT;
 				phaseFrames = 0;
 				break;
@@ -995,10 +1008,7 @@ public final class Probe1165 {
 				String summary = "[NLS-PROD-MANDATORY-PASS] target=forge-1.16.5 java=" + System.getProperty("java.version")
 					+ " naming=" + FMLLoader.getNaming()
 					+ " standardReopenMs=" + standardReopenMs
-					+ " immersiveReopenMs=" + immersiveReopenMs
-					+ " leakedMovePkts=" + leakedPrematureMovePackets.get()
-					+ " allowedControlPkts=" + allowedControlPacketsDuringImmersive.get()
-					+ " stages=" + immersiveReopenStages;
+					+ " preloadReopenMs=" + preloadReopenMs;
 				NoLoadingScreen.LOGGER.info(summary);
 				System.out.println(summary);
 				mc.stop();
@@ -1028,7 +1038,7 @@ public final class Probe1165 {
 		for (int i = 0; i < 8; i += 2) {
 			Widget left = widgets.get(i);
 			Widget right = widgets.get(i + 1);
-			check(left.y == right.y && left.x + right.x + left.getWidth() == screen.width,
+			check(left.y == right.y && left.x + right.x + left.getWidth() == screen.width / 2 * 2,
 				"Expected a centered option pair");
 		}
 	}
@@ -1051,7 +1061,7 @@ public final class Probe1165 {
 		c.loadWorld = false;
 		c.createWorld = false;
 		check(!c.singleplayerLoadWorld() && !c.singleplayerPreload(),
-			"loadWorld=false must disable singleplayerImmersive()");
+			"loadWorld=false must disable singleplayerPreload()");
 
 		Path tmp = Files.createTempFile("nls-1165-mig-", ".json");
 		try {
@@ -1101,9 +1111,52 @@ public final class Probe1165 {
 			for (int cz = -1; cz <= 1; cz++) {
 				Chunk owChunk = ow.getChunk(cx, cz);
 				mpOverworldChunks.add(new SChunkDataPacket(owChunk, 65535));
+				mpOverworldChunks.add(new SUpdateLightPacket(owChunk.getPos(), ow.getChunkSource().getLightEngine(), true));
 				Chunk neChunk = nether.getChunk(cx, cz);
 				mpNetherChunks.add(new SChunkDataPacket(neChunk, 65535));
+				mpNetherChunks.add(new SUpdateLightPacket(neChunk.getPos(), nether.getChunkSource().getLightEngine(), true));
 			}
+		}
+	}
+
+	private static boolean hidesTerrainScreen() throws ReflectiveOperationException {
+		if (!ModList.get().isLoaded("rrls")) return false;
+		// Only the active public option permits the screenless branch, not mod presence alone.
+		Object config = Class.forName("com.github.dimadencep.mods.rrls.MainMod").getField("config").get(null);
+		return config.getClass().getField("worldLoadingHide").getBoolean(config);
+	}
+
+	private static String transferState(Minecraft mc) {
+		return "dimension=" + (mc.level == null ? null : mc.level.dimension().location()) + " screen=" + mc.screen
+			+ " scenario=" + NoLoadingScreen.scenario() + " loading=" + NoLoadingScreen.isLoading()
+			+ " placeholder=" + PlaceholderWorld.active() + " respawn=" + transfer.respawn
+			+ " position=" + transfer.position + " confirmed=" + transfer.confirmed + " interacted=" + transfer.interacted;
+	}
+
+	private static void verifyTransfer(Minecraft mc) {
+		if (System.nanoTime() - transferStart > 15_000_000_000L) fail("Transfer timeout: " + transferState(mc));
+		if (PlaceholderWorld.active() || NoLoadingScreen.isLoading()) fail("NLS activated with loadNewWorld=false: " + transferState(mc));
+	}
+
+	private static final class TransferTrace extends ChannelDuplexHandler {
+		volatile boolean respawn;
+		volatile boolean position;
+		volatile boolean confirmed;
+		volatile boolean interacted;
+
+		@Override
+		public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
+			if (msg instanceof SRespawnPacket) respawn = true;
+			if (msg instanceof SPlayerPositionLookPacket) position = true;
+			super.channelRead(ctx, msg);
+		}
+
+		@Override
+		public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
+			if (msg instanceof CConfirmTeleportPacket) confirmed = true;
+			if (msg instanceof CPlayerDiggingPacket || msg instanceof CUseEntityPacket
+				|| msg instanceof CPlayerTryUseItemPacket || msg instanceof CPlayerTryUseItemOnBlockPacket) interacted = true;
+			super.write(ctx, msg, promise);
 		}
 	}
 
@@ -1175,7 +1228,7 @@ public final class Probe1165 {
 						ch.writeAndFlush(mpOverworldJoinPkt);
 						ch.writeAndFlush(mpTagsPkt);
 						ch.writeAndFlush(mpCenterPkt);
-						for (SChunkDataPacket chunkPkt : mpOverworldChunks) {
+						for (IPacket<?> chunkPkt : mpOverworldChunks) {
 							ch.writeAndFlush(chunkPkt);
 						}
 						ch.writeAndFlush(mpPosPkt);
@@ -1196,9 +1249,9 @@ public final class Probe1165 {
 		});
 	}
 
-	private static void sendMpWorldData(final List<SChunkDataPacket> chunks) {
+	private static void sendMpWorldData(final List<IPacket<?>> chunks) {
 		sendMpPacket(mpCenterPkt);
-		for (SChunkDataPacket c : chunks) {
+		for (IPacket<?> c : chunks) {
 			sendMpPacket(c);
 		}
 		sendMpPacket(mpPosPkt);
@@ -1229,9 +1282,10 @@ public final class Probe1165 {
 		sawPlaceholder = false;
 		sawVanillaLoadScreen = false;
 		sawSavingWorldView = false;
-		maxImmersiveOrder = 0;
-		seenStages.clear();
-		Arrays.fill(stageTimesMs, 0L);
+		sawPreload = false;
+		sawPromotion = false;
+		visibleSections = 0;
+		skyLight = 0;
 		loadStartWallMs = System.currentTimeMillis();
 	}
 

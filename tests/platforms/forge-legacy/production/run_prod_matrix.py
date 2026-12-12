@@ -72,10 +72,8 @@ def prepare_run_dir(target_key: str, run_name: str, mod_jars: list, include_nls:
             "idle_time": 0,
             "uncap_menu_frame_rate": True,
             "states": {
-                "hovered": {"frame_rate_target": 60},
-                "unfocused": {"frame_rate_target": 60},
-                "invisible": {"frame_rate_target": 60},
-                "abandoned": {"frame_rate_target": 60},
+                state: {"frame_rate_target": 60, "volume_multipliers": {}, "graphics_state": "DEFAULT"}
+                for state in ("hovered", "unfocused", "invisible", "abandoned")
             },
         }, indent=2),
         encoding="utf-8",
@@ -149,7 +147,7 @@ def run_client(target_key: str, run_dir: Path, extra_props: dict, timeout_sec: i
     log_txt = latest_log.read_text(encoding="utf-8", errors="replace") if latest_log.is_file() else ""
     combined = out_txt + "\n" + log_txt + "\n" + err_txt
 
-    immersive_lines = [line for line in log_txt.splitlines() if "[immersive]" in line or "Immersive stage" in line]
+    preload_lines = [line for line in log_txt.splitlines() if "[preload]" in line or "[NLS-PROD]" in line]
     compat_lines = [line for line in log_txt.splitlines() if "Applying compatibility mixin" in line
                     or "Enabled EntityCulling" in line or "Enabled WaveyCapes" in line
                     or "Prepared " in line and "first-join classes" in line
@@ -168,7 +166,7 @@ def run_client(target_key: str, run_dir: Path, extra_props: dict, timeout_sec: i
         "unexpected_nls_failures": nls_failures,
         "refmap_warnings": nls_refmap_warns,
         "upstream_refmap_warnings": upstream_refmap_warns,
-        "immersive_logs": immersive_lines,
+        "preload_logs": preload_lines,
         "compat_logs": compat_lines,
         "run_dir": str(run_dir),
         "java": manifest["java"],
@@ -201,9 +199,8 @@ def run_mandatory(targets_filter=None):
         print(f"  -> [{status}] {t} exit={res['exit_code']} time={res['duration_sec']}s refmap_warns={len(res['refmap_warnings'])}", flush=True)
         for cl in res["compat_logs"]:
             print("    ", cl, flush=True)
-        for il in res["immersive_logs"]:
-            if "[immersive]" in il:
-                print("    ", il, flush=True)
+        for line in res["preload_logs"]:
+            print("    ", line, flush=True)
         if status != "PASS":
             print("  --- STDERR TAIL ---", "\n".join(res["stderr_tail"]), flush=True)
             print("  --- LOG TAIL ---", "\n".join(res["log_tail"]), flush=True)
@@ -267,9 +264,8 @@ def run_cohorts(targets_filter=None, cohort_filter=None, mandatory=False):
             print(f"  -> [PASS] {cohort_id} in {res['duration_sec']}s", flush=True)
             for cl in res["compat_logs"]:
                 print("    ", cl, flush=True)
-            for il in res["immersive_logs"]:
-                if "[immersive]" in il:
-                    print("    ", il, flush=True)
+            for line in res["preload_logs"]:
+                print("    ", line, flush=True)
         else:
             print(f"  -> [INVESTIGATING FAILURE] {cohort_id} exit={res['exit_code']} ({res['duration_sec']}s)", flush=True)
             print("  --- STDERR TAIL ---\n" + "\n".join(res["stderr_tail"]), flush=True)

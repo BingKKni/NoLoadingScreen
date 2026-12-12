@@ -18,8 +18,8 @@ import io.github.bingkkni.noloadingscreen.compat.CompatibilityMixinPlugin;
 import io.github.bingkkni.noloadingscreen.compat.EntityCullingCompatibility;
 import io.github.bingkkni.noloadingscreen.compat.SodiumCompatibility;
 import io.github.bingkkni.noloadingscreen.compat.WaveyCapesCompatibility;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveLoading;
-import io.github.bingkkni.noloadingscreen.core.ImmersiveStage;
+import io.github.bingkkni.noloadingscreen.core.WorldPreload;
+import net.minecraft.world.level.LightLayer;
 import io.github.bingkkni.noloadingscreen.core.LoadingScenario;
 import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
@@ -36,8 +36,6 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInitializer;
-import io.netty.channel.ChannelOutboundHandlerAdapter;
-import io.netty.channel.ChannelPromise;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.channel.nio.NioEventLoopGroup;
@@ -52,19 +50,15 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.ContainerObjectSelectionList;
-import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.GenericDirtMessageScreen;
@@ -98,8 +92,6 @@ import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.network.protocol.game.ClientboundSetChunkCacheCenterPacket;
 import net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateTagsPacket;
-import net.minecraft.network.protocol.game.ServerboundKeepAlivePacket;
-import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.handshake.ClientIntentionPacket;
 import net.minecraft.network.protocol.login.ClientboundGameProfilePacket;
 import net.minecraft.network.protocol.login.ServerboundHelloPacket;
@@ -107,7 +99,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagNetworkSerialization;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -155,31 +146,28 @@ public final class __CLASS_NAME__ {
 	private static boolean sawPlaceholder;
 	private static boolean sawVanillaLoadScreen;
 	private static boolean sawSavingWorldView;
-	private static int maxImmersiveOrder;
-	private static final Set<ImmersiveStage> seenStages = EnumSet.noneOf(ImmersiveStage.class);
-	private static final long[] stageTimesMs = new long[8];
+	private static boolean sawPreload;
+	private static boolean sawPromotion;
+	private static int visibleSections;
+	private static int skyLight;
+	private static int walkStartTick = -1;
+	private static double walkStartZ;
 	private static long loadStartWallMs;
 
 	private static void sampleEveryTick(final Minecraft mc) {
 		if (finished) return;
 		if (PlaceholderWorld.active()) sawPlaceholder = true;
 		if (SavingWorldView.saving() || SavingWorldView.visible() || SavingWorldView.pending()) sawSavingWorldView = true;
-		if (mc.screen instanceof LevelLoadingScreen || mc.screen instanceof ReceivingLevelScreen) {
+		if (mc.screen instanceof LevelLoadingScreen || mc.screen instanceof ReceivingLevelScreen
+			|| mc.screen instanceof ConnectScreen) {
 			sawVanillaLoadScreen = true;
 		}
-		if (ImmersiveLoading.active()) {
-			ImmersiveStage st = ImmersiveLoading.stage();
-			if (st != ImmersiveStage.INACTIVE) {
-				if (st.order() < maxImmersiveOrder) {
-					fail("Immersive stage regressed from " + maxImmersiveOrder + " to " + st);
-				}
-				if (!seenStages.contains(st)) {
-					seenStages.add(st);
-					stageTimesMs[st.order()] = System.currentTimeMillis() - loadStartWallMs;
-				}
-				maxImmersiveOrder = st.order();
-			}
-			hookImmersiveOutboundGate(mc);
+		sawPromotion |= WorldPreload.isPromotedSession();
+		if (WorldPreload.active() || PlaceholderWorld.hasPreloadedTerrain()) sawPreload = true;
+		if (PlaceholderWorld.hasPreloadedTerrain() && PlaceholderWorld.currentLevel() != null) {
+			visibleSections = Math.max(visibleSections, SceneRenderer.countRenderedSections(mc));
+			if (anvilPos != null) skyLight = Math.max(skyLight, PlaceholderWorld.currentLevel().getBrightness(LightLayer.SKY, anvilPos.above()));
+			if (visibleSections > 10 && skyLight > 0) TerrainProbe.capture("preview");
 		}
 	}
 
@@ -210,7 +198,7 @@ public final class __CLASS_NAME__ {
 	private enum CompatStep {
 		BOOT,
 		OPTIONS_CHECK,
-		WAIT_IMMERSIVE_WORLD,
+		WAIT_PRELOAD_WORLD,
 		IN_WORLD_VERIFY,
 		WAIT_SAVE_BACK,
 		DONE
@@ -219,32 +207,37 @@ public final class __CLASS_NAME__ {
 	private static CompatStep compatStep = CompatStep.BOOT;
 	private static final String COMPAT_WORLD = "nls_prod_compat_world";
 
+	private static boolean readyForTitle(final Minecraft mc) {
+		if (mc.getOverlay() != null) {
+			if (phaseFrames++ % 60 == 0) {
+				NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] waiting on overlay={} screen={}",
+					mc.getOverlay().getClass().getName(), mc.screen);
+			}
+			return false;
+		}
+		if (!(mc.screen instanceof TitleScreen)) {
+			if (mc.screen != null && phaseFrames++ % 15 == 0) {
+				NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] non-TitleScreen screen={} title='{}'",
+					mc.screen.getClass().getName(), mc.screen.getTitle().getString());
+				if (mc.screen.getClass().getName().contains("LoadingErrorScreen")) {
+					if (!LoadingModList.get().getErrors().isEmpty()) {
+						fail("Forge opened LoadingErrorScreen with errors: " + LoadingModList.get().getErrors());
+					}
+					NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] Dismissing warning-only LoadingErrorScreen (0 errors, warnings={})",
+						net.minecraftforge.fml.ModLoader.get().getWarnings());
+					mc.setScreen(new TitleScreen());
+					phaseFrames = 0;
+				}
+			}
+			return false;
+		}
+		return true;
+	}
+
 	private static void stepCompat(final Minecraft mc) throws Exception {
 		switch (compatStep) {
 			case BOOT -> {
-				if (mc.getOverlay() != null) {
-					if (phaseFrames++ % 60 == 0) {
-						NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] waiting on overlay={} screen={}",
-							mc.getOverlay().getClass().getName(), mc.screen);
-					}
-					return;
-				}
-				if (!(mc.screen instanceof TitleScreen)) {
-					if (mc.screen != null && phaseFrames++ % 15 == 0) {
-						NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] non-TitleScreen screen={} title='{}'",
-							mc.screen.getClass().getName(), mc.screen.getTitle().getString());
-						if (mc.screen.getClass().getName().contains("LoadingErrorScreen")) {
-							if (!LoadingModList.get().getErrors().isEmpty()) {
-								fail("Forge opened LoadingErrorScreen with errors: " + LoadingModList.get().getErrors());
-							}
-							NoLoadingScreen.LOGGER.info("[NLS-PROBE-BOOT] Dismissing warning-only LoadingErrorScreen (0 errors, warnings={})",
-								net.minecraftforge.fml.ModLoader.get().getWarnings());
-							mc.setScreen(new TitleScreen());
-							phaseFrames = 0;
-						}
-					}
-					return;
-				}
+				if (!readyForTitle(mc)) return;
 				phaseFrames++;
 				if (phaseFrames < 5) return;
 				verifyProductionSrgAndJava17();
@@ -263,26 +256,25 @@ public final class __CLASS_NAME__ {
 
 				NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 				cfg.enabled = true;
-				cfg.loadingOverlay = true;
+				cfg.overlayEnterWorld = true;
+				cfg.createWorld = true;
 				cfg.loadWorld = true;
-				cfg.immersiveMode = true;
+				cfg.preloadMode = true;
 				cfg.loadNewDimension = true;
 				cfg.saveWorld = true;
 				cfg.save();
 
 				resetLoadTrackers();
 				startCreateWorld(mc, COMPAT_WORLD, 1701277L);
-				compatStep = CompatStep.WAIT_IMMERSIVE_WORLD;
+				compatStep = CompatStep.WAIT_PRELOAD_WORLD;
 				phaseFrames = 0;
 			}
-			case WAIT_IMMERSIVE_WORLD -> {
-				check(!sawVanillaLoadScreen, "Vanilla loading screen leaked during immersive world create");
+			case WAIT_PRELOAD_WORLD -> {
+				check(!sawVanillaLoadScreen, "Vanilla loading screen leaked during preload world create");
 				if (mc.level != null && mc.player != null && !PlaceholderWorld.active()
-					&& !ImmersiveLoading.active() && ClientReadiness.loaded(mc.player)) {
+					&& !WorldPreload.active() && ClientReadiness.loaded(mc.player)) {
 					check(sawPlaceholder, "PlaceholderWorld did not activate during world create");
-					check(maxImmersiveOrder == ImmersiveStage.STAGE_7_DECORATIONS_AND_ENTITIES.order(),
-						"Did not reach Stage 7; seen=" + seenStages);
-					check(seenStages.size() == 7, "Immersive create skipped stages: " + seenStages);
+					check(sawPreload, "No world preload observed");
 					compatStep = CompatStep.IN_WORLD_VERIFY;
 					phaseFrames = 0;
 				}
@@ -293,10 +285,10 @@ public final class __CLASS_NAME__ {
 				int rendered = SceneRenderer.countRenderedSections(mc);
 				check(rendered > 0, "Expected rendered chunks > 0 in modded SRG world, got " + rendered);
 				verifyInWorldWaveyCapes(mc);
-				long totalImmersiveMs = System.currentTimeMillis() - loadStartWallMs;
+				long totalPreloadMs = System.currentTimeMillis() - loadStartWallMs;
 				NoLoadingScreen.LOGGER.info(
-					"[NLS-PROD-COMPAT] In-world verified ({}): renderedSections={} immersiveTotalMs={} seenStages={}",
-					TARGET_ID, Integer.valueOf(rendered), Long.valueOf(totalImmersiveMs), seenStages
+					"[NLS-PROD-COMPAT] In-world verified ({}): renderedSections={} preloadTotalMs={} sawPromotion={}",
+					TARGET_ID, Integer.valueOf(rendered), Long.valueOf(totalPreloadMs), sawPromotion
 				);
 				sawSavingWorldView = false;
 				compatStep = CompatStep.WAIT_SAVE_BACK;
@@ -313,8 +305,7 @@ public final class __CLASS_NAME__ {
 					String msg = "[NLS-PROD-COMPAT-PASS] target=" + TARGET_ID
 						+ " java=" + System.getProperty("java.version")
 						+ " naming=" + FMLLoader.getNaming()
-						+ " stages=" + seenStages
-						+ " stage7Ms=" + stageTimesMs[7]
+						+ " promoted=" + sawPromotion
 						+ " savingView=" + sawSavingWorldView;
 					NoLoadingScreen.LOGGER.info(msg);
 					System.out.println(msg);
@@ -403,8 +394,8 @@ public final class __CLASS_NAME__ {
 		SP_WAIT_MARKERS_SYNC,
 		SP_AFTER_SAVE_OFF_REOPEN_STANDARD,
 		SP_WAIT_STANDARD_REOPEN,
-		SP_AFTER_SAVE_ON_REOPEN_IMMERSIVE,
-		SP_WAIT_IMMERSIVE_REOPEN,
+		SP_AFTER_SAVE_ON_REOPEN_PRELOAD,
+		SP_WAIT_PRELOAD_REOPEN,
 		MP_START_SERVER_AND_JOIN_OFF,
 		MP_JOIN_OFF_STALL_CHECK,
 		MP_JOIN_OFF_WAIT_IN_WORLD,
@@ -434,13 +425,7 @@ public final class __CLASS_NAME__ {
 	private static BlockPos flowerPos;
 	private static final AtomicBoolean markersPlaced = new AtomicBoolean();
 	private static long standardReopenMs;
-	private static long immersiveReopenMs;
-	private static String immersiveReopenStages;
-
-	private static Channel hookedImmersiveChannel;
-	private static boolean injectedTestPacketsDuringImmersive;
-	private static final AtomicInteger leakedPrematureMovePackets = new AtomicInteger();
-	private static final AtomicInteger allowedControlPacketsDuringImmersive = new AtomicInteger();
+	private static long preloadReopenMs;
 
 	private static EventLoopGroup mpBossGroup;
 	private static EventLoopGroup mpWorkerGroup;
@@ -458,42 +443,10 @@ public final class __CLASS_NAME__ {
 	private static final List<ClientboundLevelChunkWithLightPacket> mpNetherChunks = new ArrayList<>();
 	private static ClientLevel mpFirstRemoteLevel;
 
-	private static void hookImmersiveOutboundGate(final Minecraft mc) {
-		if (mc.getConnection() == null) return;
-		Connection conn = mc.getConnection().getConnection();
-		if (conn == null || conn.channel() == null) return;
-		Channel ch = conn.channel();
-		if (ch != hookedImmersiveChannel) {
-			hookedImmersiveChannel = ch;
-			if (ch.pipeline().get("nls_probe_out") == null) {
-				ch.pipeline().addFirst("nls_probe_out", new ChannelOutboundHandlerAdapter() {
-					@Override
-					public void write(final ChannelHandlerContext ctx, final Object msg, final ChannelPromise promise) throws Exception {
-						if (ImmersiveLoading.active()) {
-							if (msg instanceof ServerboundMovePlayerPacket.Pos
-								|| msg instanceof ServerboundMovePlayerPacket.Rot
-								|| msg instanceof ServerboundMovePlayerPacket.StatusOnly) {
-								leakedPrematureMovePackets.incrementAndGet();
-							} else if (msg instanceof ServerboundKeepAlivePacket) {
-								allowedControlPacketsDuringImmersive.incrementAndGet();
-							}
-						}
-						super.write(ctx, msg, promise);
-					}
-				});
-			}
-		}
-		if (!injectedTestPacketsDuringImmersive && mc.player != null) {
-			injectedTestPacketsDuringImmersive = true;
-			mc.getConnection().send(new ServerboundMovePlayerPacket.Pos(mc.player.getX(), mc.player.getY(), mc.player.getZ(), false));
-			mc.getConnection().send(new ServerboundKeepAlivePacket(17012L));
-		}
-	}
-
 	private static void stepMandatory(final Minecraft mc) throws Exception {
 		switch (mandatoryStep) {
 			case BOOT_MODLIST_CONFIG -> {
-				if (mc.getOverlay() != null || !(mc.screen instanceof TitleScreen)) return;
+				if (!readyForTitle(mc)) return;
 				phaseFrames++;
 				if (phaseFrames < 5) return;
 				verifyProductionSrgAndJava17();
@@ -540,11 +493,12 @@ public final class __CLASS_NAME__ {
 				NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 				cfg.enabled = true;
 				cfg.loadWorld = false;
-				cfg.immersiveMode = true;
+				cfg.createWorld = false;
+				cfg.preloadMode = true;
 				cfg.loadNewDimension = true;
 				cfg.saveWorld = false;
 				cfg.save();
-				check(!cfg.singleplayerImmersive(), "loadWorld=false must suppress singleplayerImmersive()");
+				check(!cfg.singleplayerPreload(), "loadWorld=false must suppress singleplayerPreload()");
 
 				resetLoadTrackers();
 				startCreateWorld(mc, MANDATORY_WORLD, 314159265L);
@@ -553,10 +507,10 @@ public final class __CLASS_NAME__ {
 			}
 			case SP_CREATE_LOADWORLD_OFF -> {
 				check(!PlaceholderWorld.active(), "PlaceholderWorld must NOT activate when loadWorld=false");
-				check(!ImmersiveLoading.active(), "ImmersiveLoading must NOT activate when loadWorld=false");
+				check(!WorldPreload.active(), "WorldPreload must NOT activate when loadWorld=false");
 				if (mc.level != null && mc.player != null && ClientReadiness.loaded(mc.player)) {
 					check(sawVanillaLoadScreen, "Expected vanilla LevelLoadingScreen when loadWorld=false");
-					check(maxImmersiveOrder == 0, "Immersive stages must remain 0 when loadWorld=false");
+					check(!sawPreload, "Unexpected preload with world creation disabled");
 					mandatoryStep = MandatoryStep.SP_IN_WORLD_DIM_ON_TO_NETHER;
 					phaseFrames = 0;
 				}
@@ -571,7 +525,11 @@ public final class __CLASS_NAME__ {
 				server.execute(() -> {
 					ServerPlayer sp = server.getPlayerList().getPlayer(uuid);
 					ServerLevel nether = server.getLevel(Level.NETHER);
-					sp.teleportTo(nether, 8.5, 70.0, 8.5, 0.0F, 0.0F);
+					TerrainProbe.prepareNether((x, z) -> {
+						nether.setBlockAndUpdate(new BlockPos(x, 79, z), Blocks.GLOWSTONE.defaultBlockState());
+						for (int y = 80; y <= 84; y++) nether.setBlockAndUpdate(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
+					});
+					sp.teleportTo(nether, 8.5, 80.0, 8.5, 0.0F, 0.0F);
 				});
 				mandatoryStep = MandatoryStep.SP_WAIT_NETHER_DIM_ON;
 				phaseFrames = 0;
@@ -581,7 +539,7 @@ public final class __CLASS_NAME__ {
 					"ReceivingLevelScreen leaked when loadNewDimension=true");
 				if (mc.level != null && mc.level.dimension() == Level.NETHER && !PlaceholderWorld.active()) {
 					phaseFrames++;
-					if (phaseFrames >= 10) {
+					if (phaseFrames >= 10 && TerrainProbe.stable(mc, mandatoryStep.name())) {
 						mandatoryStep = MandatoryStep.SP_DIM_OFF_TO_END;
 						phaseFrames = 0;
 					}
@@ -604,7 +562,7 @@ public final class __CLASS_NAME__ {
 				check(!PlaceholderWorld.active(), "PlaceholderWorld must NOT activate when loadNewDimension=false");
 				if (mc.level != null && mc.level.dimension() == Level.END && mc.screen == null) {
 					phaseFrames++;
-					if (phaseFrames >= 10) {
+					if (phaseFrames >= 10 && TerrainProbe.stable(mc, mandatoryStep.name())) {
 						NoLoadingScreenConfig.get().loadNewDimension = true;
 						mandatoryStep = MandatoryStep.SP_BACK_TO_OVERWORLD_AND_MARKERS;
 						phaseFrames = 0;
@@ -621,7 +579,12 @@ public final class __CLASS_NAME__ {
 					ServerLevel nether = server.getLevel(Level.NETHER);
 					sp.teleportTo(ow, 8.5, 80.0, 8.5, 0.0F, 0.0F);
 					BlockPos base = sp.blockPosition();
-					ow.setBlockAndUpdate(base.below(), Blocks.STONE.defaultBlockState());
+					for (int dz = 0; dz <= 105; dz++) {
+						BlockPos path = base.south(dz);
+						ow.setBlockAndUpdate(path.below(), Blocks.STONE.defaultBlockState());
+						ow.setBlockAndUpdate(path, Blocks.AIR.defaultBlockState());
+						ow.setBlockAndUpdate(path.above(), Blocks.AIR.defaultBlockState());
+					}
 					ow.setBlockAndUpdate(base.east(2).below(), Blocks.STONE.defaultBlockState());
 					ow.setBlockAndUpdate(base.east(3).below(), Blocks.GRASS_BLOCK.defaultBlockState());
 					ow.setBlockAndUpdate(base.east(4).below(), Blocks.GRASS_BLOCK.defaultBlockState());
@@ -633,8 +596,9 @@ public final class __CLASS_NAME__ {
 					ow.setBlockAndUpdate(flowerPos, Blocks.POPPY.defaultBlockState());
 					ArmorStand stand = new ArmorStand(ow, base.getX() + 2.5, base.getY(), base.getZ() + 2.5);
 					stand.setNoGravity(true);
-					stand.setCustomName(literal("NlsImmersiveMarker"));
+					stand.setCustomName(literal("NlsPreloadMarker"));
 					ow.addFreshEntity(stand);
+					ow.getGameRules().getRule(GameRules.RULE_NATURAL_REGENERATION).set(false, server);
 					sp.setHealth(13.0F);
 
 					snapshotMultiplayerPackets(server, ow, nether);
@@ -644,6 +608,7 @@ public final class __CLASS_NAME__ {
 				phaseFrames = 0;
 			}
 			case SP_WAIT_MARKERS_SYNC -> {
+				check(++phaseFrames < 1200, "Marker sync timeout: placed=" + markersPlaced.get() + " health=" + (mc.player == null ? -1 : mc.player.getHealth()));
 				if (!markersPlaced.get() || mc.level == null || mc.level.dimension() != Level.OVERWORLD
 					|| mc.player == null || mc.player.getHealth() != 13.0F || PlaceholderWorld.active()) {
 					return;
@@ -661,7 +626,7 @@ public final class __CLASS_NAME__ {
 				if (mc.level != null || !(mc.screen instanceof TitleScreen)) return;
 				NoLoadingScreenConfig cfg = NoLoadingScreenConfig.get();
 				cfg.loadWorld = true;
-				cfg.immersiveMode = false;
+				cfg.preloadMode = false;
 				cfg.saveWorld = true;
 				resetLoadTrackers();
 				mandatoryStep = MandatoryStep.SP_WAIT_STANDARD_REOPEN;
@@ -681,51 +646,56 @@ public final class __CLASS_NAME__ {
 						mc.clearLevel(new GenericDirtMessageScreen(translatable("menu.savingLevel")));
 						check(sawSavingWorldView, "SavingWorldView must activate when saveWorld=true");
 						mc.setScreen(new TitleScreen());
-						mandatoryStep = MandatoryStep.SP_AFTER_SAVE_ON_REOPEN_IMMERSIVE;
+						mandatoryStep = MandatoryStep.SP_AFTER_SAVE_ON_REOPEN_PRELOAD;
 						phaseFrames = 0;
 					}
 				}
 			}
-			case SP_AFTER_SAVE_ON_REOPEN_IMMERSIVE -> {
+			case SP_AFTER_SAVE_ON_REOPEN_PRELOAD -> {
 				if (mc.level != null || !(mc.screen instanceof TitleScreen)) return;
 				NoLoadingScreenConfig.get().loadWorld = true;
-				NoLoadingScreenConfig.get().immersiveMode = true;
+				NoLoadingScreenConfig.get().preloadMode = true;
 				resetLoadTrackers();
-				hookedImmersiveChannel = null;
-				injectedTestPacketsDuringImmersive = false;
-				leakedPrematureMovePackets.set(0);
-				allowedControlPacketsDuringImmersive.set(0);
-				mandatoryStep = MandatoryStep.SP_WAIT_IMMERSIVE_REOPEN;
+				mandatoryStep = MandatoryStep.SP_WAIT_PRELOAD_REOPEN;
 				reopenWorld(mc, MANDATORY_WORLD);
 			}
-			case SP_WAIT_IMMERSIVE_REOPEN -> {
-				check(!sawVanillaLoadScreen, "Vanilla loading screen leaked during immersive reopen");
+			case SP_WAIT_PRELOAD_REOPEN -> {
+				check(!sawVanillaLoadScreen, "Vanilla loading screen leaked during preload reopen");
 				if (mc.level != null && mc.player != null && !PlaceholderWorld.active()
-					&& !ImmersiveLoading.active() && ClientReadiness.loaded(mc.player) && mc.player.tickCount >= 20) {
-					immersiveReopenMs = System.currentTimeMillis() - loadStartWallMs;
-					check(maxImmersiveOrder == ImmersiveStage.STAGE_7_DECORATIONS_AND_ENTITIES.order(),
-						"Immersive reopen missed Stage 7; seen=" + seenStages);
-					immersiveReopenStages = seenStages.toString();
-					check(seenStages.size() == 7, "Immersive reopen skipped stages: " + seenStages);
+					&& !WorldPreload.active() && ClientReadiness.loaded(mc.player) && mc.player.tickCount >= 20) {
+					if (walkStartTick < 0) {
+						preloadReopenMs = System.currentTimeMillis() - loadStartWallMs;
+						walkStartTick = mc.player.tickCount;
+						walkStartZ = mc.player.getZ();
+						TerrainProbe.capture("preloaded");
+					}
+					double moved = mc.player.getZ() - walkStartZ;
+					if (!TerrainProbe.travel(mc, moved, mc.player.tickCount - walkStartTick)) return;
+					int rendered = SceneRenderer.countRenderedSections(mc);
+					int sky = mc.level.getBrightness(LightLayer.SKY, anvilPos.above());
+					NoLoadingScreen.LOGGER.info("[NLS-PROD] returnZ={} rendered={} sky={} preloadSections={} preloadSky={} promoted={}",
+						moved, rendered, sky, visibleSections, skyLight, sawPromotion);
+					check(sawPromotion, "Preloaded world was not promoted");
+					check(visibleSections > 0, "No terrain rendered during preload");
+					check(skyLight > 0, "Missing sky light during preload");
+					check(mc.level.dimension() == Level.OVERWORLD, "Unexpected dimension after return");
+					check(rendered > 0, "No terrain rendered after preload");
+					check(sky > 0, "Missing sky light above marker");
+					check(sawPreload, "No world preload observed");
 					verifyInWorldWaveyCapes(mc);
-					check(injectedTestPacketsDuringImmersive, "Immersive outbound packet probe did not fire");
-					check(leakedPrematureMovePackets.get() == 0,
-						"Premature ServerboundMovePlayerPacket leaked over wire before Stage 7: " + leakedPrematureMovePackets.get());
-					check(allowedControlPacketsDuringImmersive.get() >= 1,
-						"Control ServerboundKeepAlivePacket was wrongly blocked during immersive loading");
-					check(mc.level.getBlockState(anvilPos).is(Blocks.ANVIL), "Deferred Anvil missing after Stage 7");
-					check(mc.level.getBlockState(grassPos).is(Blocks.GRASS), "Deferred Grass missing after Stage 7");
-					check(mc.level.getBlockState(flowerPos).is(Blocks.POPPY), "Deferred Poppy missing after Stage 7");
+					check(mc.level.getBlockState(anvilPos).is(Blocks.ANVIL), "Deferred Anvil missing after preload");
+					check(mc.level.getBlockState(grassPos).is(Blocks.GRASS), "Deferred Grass missing after preload");
+					check(mc.level.getBlockState(flowerPos).is(Blocks.POPPY), "Deferred Poppy missing after preload");
 					boolean foundStand = false;
 					for (Entity e : mc.level.entitiesForRendering()) {
-						if (e.getCustomName() != null && "NlsImmersiveMarker".equals(e.getCustomName().getString())) {
+						if (e.getCustomName() != null && "NlsPreloadMarker".equals(e.getCustomName().getString())) {
 							foundStand = true;
 							break;
 						}
 					}
-					check(foundStand, "Deferred NlsImmersiveMarker entity missing after Stage 7");
+					check(foundStand, "Deferred NlsPreloadMarker entity missing after preload");
 
-					NoLoadingScreenConfig.get().immersiveMode = false;
+					NoLoadingScreenConfig.get().preloadMode = false;
 					mc.level.disconnect();
 					mc.clearLevel(new GenericDirtMessageScreen(translatable("menu.savingLevel")));
 					mc.setScreen(new TitleScreen());
@@ -768,8 +738,9 @@ public final class __CLASS_NAME__ {
 				if (mc.level != null && mc.player != null && !(mc.screen instanceof ReceivingLevelScreen)
 					&& !(mc.screen instanceof ConnectScreen)) {
 					check(!mc.isLocalServer() && mc.getSingleplayerServer() == null, "Must be remote TCP multiplayer");
+					check(mc.level.dimension() == Level.OVERWORLD, "Unexpected multiplayer join dimension");
 					phaseFrames++;
-					if (phaseFrames >= 8) {
+					if (phaseFrames >= 8 && TerrainProbe.stable(mc, mandatoryStep.name())) {
 						mandatoryStep = MandatoryStep.MP_LOAD_NEW_WORLD_OFF_RESPAWN;
 						phaseFrames = 0;
 					}
@@ -795,7 +766,7 @@ public final class __CLASS_NAME__ {
 			case MP_LOAD_NEW_WORLD_OFF_WAIT_NETHER -> {
 				if (mc.level != null && mc.level.dimension() == Level.NETHER && mc.screen == null) {
 					phaseFrames++;
-					if (phaseFrames >= 8) {
+					if (phaseFrames >= 8 && TerrainProbe.stable(mc, mandatoryStep.name())) {
 						mandatoryStep = MandatoryStep.MP_LOAD_NEW_WORLD_ON_SUBSERVER;
 						phaseFrames = 0;
 					}
@@ -824,7 +795,7 @@ public final class __CLASS_NAME__ {
 				if (mc.level != null && mc.level.dimension() == Level.OVERWORLD
 					&& !PlaceholderWorld.active() && mc.screen == null) {
 					phaseFrames++;
-					if (phaseFrames >= 8) {
+					if (phaseFrames >= 8 && TerrainProbe.stable(mc, mandatoryStep.name())) {
 						mandatoryStep = MandatoryStep.MP_LOAD_NEW_WORLD_ON_DIM_AND_KICK;
 						phaseFrames = 0;
 					}
@@ -881,7 +852,8 @@ public final class __CLASS_NAME__ {
 					"Loading screen leaked during joinServer=true initial connection");
 				if (mc.level != null && mc.player != null && !PlaceholderWorld.active() && mc.screen == null) {
 					phaseFrames++;
-					if (phaseFrames >= 8) {
+					if (phaseFrames >= 8 && TerrainProbe.stable(mc, mandatoryStep.name())) {
+						check(mc.level.dimension() == Level.OVERWORLD, "Unexpected multiplayer join dimension");
 						mpFirstRemoteLevel = mc.level;
 						sendMpPacket(new ClientboundDisconnectPacket(literal("Kicked in-world")));
 						mandatoryStep = MandatoryStep.MP_IN_WORLD_KICK_ASSERT;
@@ -951,10 +923,7 @@ public final class __CLASS_NAME__ {
 					+ " java=" + System.getProperty("java.version")
 					+ " naming=" + FMLLoader.getNaming()
 					+ " standardReopenMs=" + standardReopenMs
-					+ " immersiveReopenMs=" + immersiveReopenMs
-					+ " leakedMovePkts=" + leakedPrematureMovePackets.get()
-					+ " allowedControlPkts=" + allowedControlPacketsDuringImmersive.get()
-					+ " stages=" + immersiveReopenStages;
+					+ " preloadReopenMs=" + preloadReopenMs;
 				NoLoadingScreen.LOGGER.info(summary);
 				System.out.println(summary);
 				mc.stop();
@@ -970,54 +939,36 @@ public final class __CLASS_NAME__ {
 			check(expectedTitle.equals(screen.getTitle().getString()),
 				"Options title mismatch: expected '" + expectedTitle + "', got '" + screen.getTitle().getString() + "'");
 		}
-		Field listField = NoLoadingScreenOptionsScreen.class.getDeclaredField("list");
-		listField.setAccessible(true);
-		ContainerObjectSelectionList<?> list = (ContainerObjectSelectionList<?>) listField.get(screen);
-		check(list != null && list.children().size() == 7, "Expected 7 rows in CategoryOptionsList");
-		int[] expectedChildCounts = new int[]{0, 2, 0, 2, 2, 0, 2};
-		int expectedLeftX = screen.width / 2 - 155;
-		int expectedRightX = expectedLeftX + 160;
-		for (int i = 0; i < 7; i++) {
-			ContainerObjectSelectionList.Entry<?> row = list.children().get(i);
-			List<? extends GuiEventListener> kids = row.children();
-			check(kids.size() == expectedChildCounts[i],
-				"Row " + i + " expected " + expectedChildCounts[i] + " widgets, got " + kids.size());
-			if (kids.size() == 2) {
-				AbstractWidget left = (AbstractWidget) kids.get(0);
-				AbstractWidget right = (AbstractWidget) kids.get(1);
-				int lx = __WIDGET_X_LEFT__;
-				int rx = __WIDGET_X_RIGHT__;
-				check(lx == expectedLeftX && rx == expectedRightX,
-					"Two-column symmetry mismatch on row " + i + ": left=" + lx + " right=" + rx);
-				String lt = left.getMessage().getString();
-				String rt = right.getMessage().getString();
-				check(!lt.matches("^\\d+\\..*") && !rt.matches("^\\d+\\..*"), "Option label must not show numbering");
-			}
+		List<AbstractWidget> widgets = new ArrayList<>();
+		for (Object child : screen.children()) if (child instanceof AbstractWidget widget) widgets.add(widget);
+		check(widgets.size() == 9, "Expected four option pairs and a Done button");
+		for (int i = 0; i < 8; i += 2) {
+			AbstractWidget left = widgets.get(i);
+			AbstractWidget right = widgets.get(i + 1);
+			check(__WIDGET_X_LEFT__ + __WIDGET_X_RIGHT__ + left.getWidth() == screen.width / 2 * 2,
+				"Expected a centered option pair");
 		}
-		List<FormattedCharSequence> lines = mc.font.split(translatable("noloadingscreen.option.immersiveMode.tooltip"), 170);
-		String rawTooltip = translatable("noloadingscreen.option.immersiveMode.tooltip").getString();
-		check(rawTooltip.split("\n", -1).length == 2 && lines.size() >= 2,
-			"Expected real 2-line immersiveMode tooltip");
 	}
 
 	private static void verifyScenarioPrecedenceAndMigration() throws Exception {
 		NoLoadingScreenConfig c = new NoLoadingScreenConfig();
 		c.loadWorld = true;
-		c.immersiveMode = true;
+		c.preloadMode = true;
 		c.loadNewDimension = true;
 		c.saveWorld = true;
 		c.joinServer = true;
 		c.loadNewWorld = true;
-		c.loadingOverlay = true;
+		c.overlayEnterWorld = true;
 		c.enabled = false;
-		check(!c.singleplayerLoadWorld() && !c.singleplayerImmersive()
+		check(!c.singleplayerLoadWorld() && !c.singleplayerPreload()
 			&& !c.singleplayerDimension() && !c.singleplayerSave()
 			&& !c.multiplayerJoin() && !c.multiplayerTransfer(),
 			"Master switch enabled=false must override all 6 scenarios");
 		c.enabled = true;
 		c.loadWorld = false;
-		check(!c.singleplayerLoadWorld() && !c.singleplayerImmersive(),
-			"loadWorld=false must disable singleplayerImmersive()");
+		c.createWorld = false;
+		check(!c.singleplayerLoadWorld() && !c.singleplayerPreload(),
+			"loadWorld=false must disable singleplayerPreload()");
 
 		Path tmp = Files.createTempFile("nls-mig-", ".json");
 		try {
@@ -1025,7 +976,7 @@ public final class __CLASS_NAME__ {
 				"{\"enabled\":true,\"loadingOverlay\":true,\"retainWorldOnKick\":true,\"multiplayerWaitSeconds\":30}",
 				StandardCharsets.UTF_8);
 			NoLoadingScreenConfig mig = NoLoadingScreenConfig.loadFrom(tmp);
-			check(mig.enabled && mig.loadingOverlay && mig.loadWorld && !mig.immersiveMode
+			check(mig.enabled && mig.overlayEnterWorld && mig.loadWorld && mig.preloadMode
 				&& mig.loadNewDimension && mig.saveWorld && !mig.joinServer && mig.loadNewWorld,
 				"Legacy migration failed");
 			mig.saveTo(tmp);
@@ -1132,9 +1083,10 @@ __VERSION_SPECIFIC_HELPERS__
 		sawPlaceholder = false;
 		sawVanillaLoadScreen = false;
 		sawSavingWorldView = false;
-		maxImmersiveOrder = 0;
-		seenStages.clear();
-		Arrays.fill(stageTimesMs, 0L);
+		sawPreload = false;
+		sawPromotion = false;
+		visibleSections = 0;
+		skyLight = 0;
 		loadStartWallMs = System.currentTimeMillis();
 	}
 
@@ -1452,6 +1404,8 @@ def build_one(target_id: str, class_name: str, java_src_path: Path, loader_major
         java_run = str(Path(os.environ.get("NLS_JDK17", "D:/Program Files/JDK17")) / "bin/java.exe")
 
     compile_cp = [str(nls_dev)] + [str(p) for p in libs if p.suffix == ".jar"]
+    lwjgl = WORKSPACE / "build/prod-forge-compat" / target_id / "libraries/org/lwjgl"
+    compile_cp.extend(str(jar) for jar in lwjgl.rglob("*.jar") if "natives" not in jar.name)
     cp_arg_file = work / "javac_cp.txt"
     cp_joined = os.pathsep.join(compile_cp).replace("\\", "/")
     if is_java8:
@@ -1460,6 +1414,7 @@ def build_one(target_id: str, class_name: str, java_src_path: Path, loader_major
         cp_arg_file.write_text(f'-cp "{cp_joined}"\n', encoding="utf-8")
         cmd = [javac, "-proc:none", "--release", "17", "-encoding", "UTF-8", f"@{cp_arg_file}", "-d", str(classes_dir), str(java_src_path)]
 
+    cmd.append(str(Path(__file__).with_name("TerrainProbe.java")))
     res = subprocess.run(cmd, capture_output=True, text=True, encoding="gbk", errors="replace", timeout=120)
     if res.returncode != 0:
         print("JAVAC STDOUT:", res.stdout)
