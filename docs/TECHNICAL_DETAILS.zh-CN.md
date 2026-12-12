@@ -137,6 +137,27 @@ GPU 验证入口：
 - **第三方兼容与独立资源加载**：Fabric、NeoForge 与 Forge 共 32 组旧版兼容组合在最低 JVM 上全部通过且无 NLS 回退（含 21 模组 Fabric 1.20.1 + BadOptimizations 保留保存画面，以及 Forge 1.20.1 确定性光标回调验证）；全部 6 个 Fabric 目标在不外装完整 Fabric API 时均正确渲染中英文设置页。
 - **已记录的范围说明**：未启用光影包渲染验证；Dynamic FPS 组合在保持模组启用的前提下使用了隔离的后台帧率配置；旧版 Forge 多人验证使用预捕获数据包 TCP 夹具而非完整代理。
 
+### 1.3 渲染兼容复验
+
+`SodiumWarmupTargets` 分别探测管理器、构建上下文和缓存，不触发类初始化。预热成功不能证明地形可见，需另查已渲染区段、光照与截图。以下样本不替代历史矩阵，也不保证所有搭配均兼容。
+
+以下 Sodium 样本通过了创建、保存和预加载重开，晋升后均无全量地形重载：
+
+| Minecraft | Fabric | NeoForge |
+|---|---|---|
+| 26.1 与 26.1.1 | 0.8.9 | 0.8.9 |
+| 26.1.2 | 0.9.4 | 0.9.2 |
+| 26.2 | 0.9.4 | 0.9.1 |
+| 26.3 | 0.9.4 | 0.9.4；另测 0.9.3 + Iris 1.12.3 |
+
+- **渲染**：部分早期画面只有天空，随后可见地形。未启用光影包。Forge 26.x 仅测无第三方模组的基线。
+- **旧版 Forge**：1.16.5、1.18.2、1.19.2、1.20.1 的 Embeddium 与 Rubidium 均成功预热三类目标。两款渲染器还分别通过了 1.16.5 的 Oculus + RoadRunner 组合及 1.18.2 的 Oculus + Radium 组合。先用 `build_probes.py` 重建探针，再运行 `run_prod_matrix.py cohort-mandatory`。探针检查预加载光照、地形可见性，以及在 4 区块视距下前进 96 格再折返。测试 JVM 可加 `-Dnls.probe.screenshots=true` 截图。并发测试记录的帧间隔不作为帧率基准。
+- **本地专服**：Fabric 1.20.1、1.21.1、1.21.11 及 NeoForge 1.21.1 搭配 Sodium 完成主世界 → 下界 → 主世界往返。Fabric 1.20.1 与 NeoForge 1.21.1 的整组测试分别加载 21 和 17 个第三方 JAR（含依赖）。仅验证同协议进服，不涵盖协议转换、回放与在线认证。
+- **Forge 专服**：1.16.5 的八模组组合（含 ViaForge）通过服务器列表连接，`joinServer` 开关两种状态均通过；1.18.2 使用 Embeddium + Oculus + Radium。两版均通过命令往返下界并完成重连。部分下界截图视野受遮挡，维度变化经服务端日志确认。未测试自然传送门。
+- **移除 NLS 后仍可复现的故障**：Sodium 0.9.4 在 NeoForge 26.1.2.109、26.2.0.88 上均在 MixinExtras 转换时失败。NeoForge 21.11.45 + Sodium 0.8.14 开启开发用 B3D 验证层时在 `ShaderChunkRenderer.begin` 崩溃；关闭该验证层后，后者与 NLS 一同通过创建、保存和重开。
+- **OpenGL 诊断**：Forge 1.18.2 搭配 Embeddium 0.3.18、Oculus 1.6.4、Radium 0.7.10，安装和移除 NLS 后切维度均记录 `glUnmapBuffer GL_INVALID_OPERATION`，两组均能显示地形并重连。Forge 1.19.2 搭配 Embeddium 也出现同类错误，该版本未做对应的无 NLS 对照。
+- **二进制不匹配**：Sodium 0.8.9 调用 `SectionRenderingContext` 四参数构造方法，NeoForge 26.1.2.109 仅提供三参数版本。该搭配在构建区块网格时失败。
+
 ### 26.3 历史环境记录
 
 1.2 基线使用 `-PsmokeJvmArgs=-XX:-TieredCompilation` 完成 26.3 GPU 与创建／保存／重进验证。在当时的 Windows／AMD RX 580 环境中，默认 HotSpot 分层编译会在带模组和对照运行中偶发原生退出（`0xC0000005`、`0xC0000374`、`0xC0000409`）。调试捕获指向 C1／运行时解析与 Minecraft SDL3 的交互；关闭 C1 后连续 42 次运行未出现这些退出。该可选测试参数不是游戏默认要求，也不能证明 1.3 新场景已通过。

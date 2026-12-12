@@ -137,6 +137,27 @@ The Preload Mode rollout has 18/18 build/check and 18/18 world-GPU smoke results
 - **Compatibility & resources**: all 32 legacy third-party compatibility cohorts across Fabric, NeoForge, and Forge pass on their minimum JVMs without NLS fallback (including BadOptimizations retained saving on a 21-mod Fabric 1.20.1 stack and deterministic cursor-callback verification on Forge 1.20.1); all six Fabric targets pass standalone English/Chinese settings GPU rendering without an external Fabric API bundle.
 - **Recorded scope boundaries**: shaderpack rendering correctness was not exercised (no shaderpack selected), Dynamic FPS compatibility runs kept the mod enabled with an isolated background FPS override, and Forge legacy multiplayer checks use a captured-packet TCP fixture rather than a full proxy.
 
+### 1.3 renderer compatibility follow-up
+
+`SodiumWarmupTargets` probes the manager, build context and cache independently without initializing classes. A successful warmup does not prove terrain is visible. Check rendered sections, light and screenshots separately. These samples do not replace the historical matrix or guarantee all combinations.
+
+Sodium samples that passed creation, save and preload reopen with no full terrain reload after promotion:
+
+| Minecraft | Fabric | NeoForge |
+|---|---|---|
+| 26.1 and 26.1.1 | 0.8.9 | 0.8.9 |
+| 26.1.2 | 0.9.4 | 0.9.2 |
+| 26.2 | 0.9.4 | 0.9.1 |
+| 26.3 | 0.9.4 | 0.9.4; separately 0.9.3 + Iris 1.12.3 |
+
+- **Rendering**: Some early frames showed only sky before terrain appeared. No shaderpack was selected. Forge 26.x ran without third-party mods.
+- **Legacy Forge**: Embeddium and Rubidium each resolved all three warmup roles on 1.16.5, 1.18.2, 1.19.2 and 1.20.1. On 1.16.5 and 1.18.2, each renderer also passed with Oculus and RoadRunner or Radium respectively. Rebuild the probes with `build_probes.py` before `run_prod_matrix.py cohort-mandatory`. The probe checks preload lighting, visible terrain and a 96-block trip out and back at four-chunk view distance. Set `-Dnls.probe.screenshots=true` on the test JVM for screenshots. Frame gaps from concurrent tests are not an FPS benchmark.
+- **Local dedicated servers**: Fabric 1.20.1, 1.21.1 and 1.21.11 and NeoForge 1.21.1 completed Overworld → Nether → Overworld transfers with Sodium. The Fabric 1.20.1 and NeoForge 1.21.1 stacks included 21 and 17 third-party JARs including dependencies. This checks same-protocol joins, not translation, replay or online authentication.
+- **Forge dedicated servers**: On 1.16.5, the eight-mod stack including ViaForge passed saved-server entry with `joinServer` both off and on. On 1.18.2, Embeddium + Oculus + Radium passed entry. Both clients transferred to the Nether and back by command and reconnected. Some Nether views were obstructed; server logs confirmed the dimension changes. These tests do not exercise natural portals.
+- **Failures reproduced without NLS**: Sodium 0.9.4 failed during MixinExtras transformation on NeoForge 26.1.2.109 and 26.2.0.88. NeoForge 21.11.45 + Sodium 0.8.14 failed in `ShaderChunkRenderer.begin` with the development B3D validation layer enabled. With that layer off, the latter passed creation, save and reopen with NLS.
+- **OpenGL diagnostics**: Forge 1.18.2 with Embeddium 0.3.18, Oculus 1.6.4 and Radium 0.7.10 logged `glUnmapBuffer GL_INVALID_OPERATION` on dimension changes with and without NLS. Both clients rendered terrain and reconnected. Forge 1.19.2 with Embeddium also logged this error; no matching control was run there.
+- **Binary mismatch**: Sodium 0.8.9 calls a four-argument `SectionRenderingContext` constructor, but NeoForge 26.1.2.109 supplies only three arguments. This pairing failed during chunk meshing.
+
 ### Historical 26.3 environment findings
 
 The 1.2 baseline completed 26.3 GPU and create/save/reopen checks with `-PsmokeJvmArgs=-XX:-TieredCompilation`. On the tested Windows/AMD RX 580 system, default HotSpot tiered compilation intermittently produced native exits (`0xC0000005`, `0xC0000374`, `0xC0000409`) in both modded and control runs. Debugger captures implicated C1/runtime resolution interacting with Minecraft's SDL3 runtime; disabling C1 removed those exits in 42 consecutive runs. This opt-in test flag is not a default game requirement or proof that new 1.3 scenarios passed.
