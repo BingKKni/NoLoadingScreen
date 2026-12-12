@@ -20,12 +20,6 @@ public final class SodiumCompatibility {
 		"net.caffeinemc.mods.sodium.client.services.FluidRendererFactory"
 	};
 
-	private static final String[] LEGACY_WARMUP_CLASSES = {
-		"me.jellysquid.mods.sodium.client.render.chunk.RenderSectionManager",
-		"me.jellysquid.mods.sodium.client.render.chunk.compile.ChunkBuildContext",
-		"me.jellysquid.mods.sodium.client.render.chunk.compile.pipeline.BlockRenderCache"
-	};
-
 	private SodiumCompatibility() {}
 
 	public static boolean enabled() {
@@ -47,8 +41,9 @@ public final class SodiumCompatibility {
 		if (modId == null) return;
 		Optional<String> version = CompatibilityProbe.modVersion(modId);
 		if (!version.isPresent()) return;
-		boolean modernNamespace = hasClass(MODERN_WARMUP_CLASSES[0]);
-		String[] candidates = modernNamespace ? MODERN_WARMUP_CLASSES : LEGACY_WARMUP_CLASSES;
+		boolean modernNamespace = SodiumWarmupTargets.hasClass(MODERN_WARMUP_CLASSES[0]);
+		String[] candidates = modernNamespace ? MODERN_WARMUP_CLASSES
+			: SodiumWarmupTargets.legacy(SodiumWarmupTargets::hasClass);
 		List<String> targets = new ArrayList<String>(candidates.length + 1);
 		for (String name : candidates) targets.add(name);
 		if (modernNamespace) {
@@ -70,15 +65,6 @@ public final class SodiumCompatibility {
 				modId,
 				version.get()
 			);
-		}
-	}
-
-	private static boolean hasClass(final String className) {
-		try {
-			Class.forName(className, false, SodiumCompatibility.class.getClassLoader());
-			return true;
-		} catch (Throwable ignored) {
-			return false;
 		}
 	}
 }

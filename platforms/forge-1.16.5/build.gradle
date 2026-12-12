@@ -58,6 +58,7 @@ def sourceLayers = [
             '**/core/TitleAnimation.java',
             '**/core/RetainedLightQueue.java',
             '**/compat/CompatibilityMixinPlugin.java',
+            '**/compat/SodiumWarmupTargets.java',
             '**/compat/ReplayProbe.java'
     }
 ]

@@ -195,4 +195,12 @@ tasks.register('verifyColdStartGpu', JavaExec) {
 	}
 }
 
-check.dependsOn movementTest, verifyMixins, verifyReplayCompatibility, verifyReplayAbsent
+tasks.register('sodiumWarmupTest', JavaExec) {
+	group = 'verification'
+	description = 'Check renderer warmup targets without initializing optional classes.'
+	dependsOn testClasses
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'io.github.bingkkni.noloadingscreen.compat.SodiumWarmupTargetsTest'
+}
+
+check.dependsOn movementTest, sodiumWarmupTest, verifyMixins, verifyReplayCompatibility, verifyReplayAbsent

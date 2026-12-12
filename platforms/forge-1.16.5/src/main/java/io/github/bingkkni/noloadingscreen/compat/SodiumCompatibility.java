@@ -8,12 +8,6 @@ public final class SodiumCompatibility {
 	public static final String MOD_ID = "sodium";
 	static final String[] RENDERER_MOD_IDS = {"embeddium", "rubidium", "magnesium", "sodium"};
 
-	private static final String[] LEGACY_WARMUP_CLASSES = {
-		"me.jellysquid.mods.sodium.client.render.chunk.RenderSectionManager",
-		"me.jellysquid.mods.sodium.client.render.chunk.compile.ChunkBuildContext",
-		"me.jellysquid.mods.sodium.client.render.chunk.compile.pipeline.BlockRenderCache"
-	};
-
 	private SodiumCompatibility() {}
 
 	public static boolean enabled() {
@@ -32,8 +26,9 @@ public final class SodiumCompatibility {
 		if (modId == null) return;
 		Optional<String> version = CompatibilityProbe.modVersion(modId);
 		if (!version.isPresent()) return;
-		int resolved = JoinClassWarmup.resolveAll(LEGACY_WARMUP_CLASSES);
-		if (resolved == LEGACY_WARMUP_CLASSES.length) {
+		String[] targets = SodiumWarmupTargets.legacy(SodiumWarmupTargets::hasClass);
+		int resolved = JoinClassWarmup.resolveAll(targets);
+		if (resolved == targets.length) {
 			CompatibilityProbe.LOGGER.info(
 				"Prepared {} {} ({}) first-join classes",
 				Integer.valueOf(resolved),
@@ -44,7 +39,7 @@ public final class SodiumCompatibility {
 			CompatibilityProbe.LOGGER.warn(
 				"Prepared {}/{} {} ({}) first-join classes; missing internal types were skipped",
 				Integer.valueOf(resolved),
-				Integer.valueOf(LEGACY_WARMUP_CLASSES.length),
+				Integer.valueOf(targets.length),
 				modId,
 				version.get()
 			);
