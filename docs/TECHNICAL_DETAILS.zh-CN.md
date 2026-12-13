@@ -4,7 +4,7 @@
 
 ## 1. 构建目标与工具链
 
-1.3 版本定义了 **18 个构建目标**，覆盖 **24 个游戏与加载器组合**，每个目标都会生成正式包和源码包。`26.1.x` 产物无需重新编译即可同时用于 `26.1`、`26.1.1` 和 `26.1.2`；旧版 Fabric 产物则精确声明 Minecraft 版本，以免波浪号范围放行不兼容的后续补丁版。
+1.3.1 版本定义了 **18 个构建目标**，覆盖 **24 个游戏与加载器组合**，每个目标都会生成正式包和源码包。`26.1.x` 产物无需重新编译即可同时用于 `26.1`、`26.1.1` 和 `26.1.2`；旧版 Fabric 产物则精确声明 Minecraft 版本，以免波浪号范围放行不兼容的后续补丁版。
 
 | Minecraft | 加载器 | 最低运行 Java | Gradle 项目 | 正式文件名后缀 |
 |---|---|---:|---|---|
@@ -27,7 +27,7 @@
 | 1.18.2 | Forge | 17 | `platforms/forge-1.18.2` | `Forge-1.18.2.jar` |
 | 1.16.5 | Forge | 8 | `platforms/forge-1.16.5` | `Forge-1.16.5.jar` |
 
-正式文件名统一以 `NoLoadingScreen-1.3-` 开头。1.21.11 及以下版本需要混淆映射，26.1 起本体不再混淆。旧版 Fabric 使用 Intermediary，旧版 Forge 使用 SRG 和 Mixin refmap。Forge 1.16.5 的编译和运行均基于原生 Java 8（字节码版本 52）；Java 17、21、25 目标的字节码上限分别为 61、65、69。
+正式文件名统一以 `NoLoadingScreen-1.3.1-` 开头。1.21.11 及以下版本需要混淆映射，26.1 起本体不再混淆。旧版 Fabric 使用 Intermediary，旧版 Forge 使用 SRG 和 Mixin refmap。Forge 1.16.5 的编译和运行均基于原生 Java 8（字节码版本 52）；Java 17、21、25 目标的字节码上限分别为 61、65、69。
 
 Gradle 需使用 **JDK 25** 启动，同时安装各目标对应的最低版本 JDK 供工具链发现。CI 将运行 JDK 与 Gradle JDK 分开安装，因为高版本 Java 能跑通 Gradle 并不代表满足最低运行环境要求。
 
@@ -45,7 +45,7 @@ Gradle 需使用 **JDK 25** 启动，同时安装各目标对应的最低版本 
 验证同一系列产物跨补丁版本的兼容性时，需传入 `-PverificationJar` 绝对路径，并在每次运行前后核对 SHA-256：
 
 ```bash
-./gradlew -p platforms/fabric-26.1 check -PtestMinecraftVersion=26.1.1 -PverificationJar=/absolute/path/NoLoadingScreen-1.3-Fabric-26.1.x.jar
+./gradlew -p platforms/fabric-26.1 check -PtestMinecraftVersion=26.1.1 -PverificationJar=/absolute/path/NoLoadingScreen-1.3.1-Fabric-26.1.x.jar
 ```
 
 Forge 26.3 编译基线为 `66.0.0`，NeoForge 26.3 为 `26.3.0.76`。CI 还会通过 `-PtestForgeVersion` 和 `-PtestNeoForgeVersion` 在 Forge `66.1.9` 与 NeoForge `26.3.0.118` 上验证未修改的基线产物。

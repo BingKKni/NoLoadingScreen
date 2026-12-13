@@ -4,7 +4,7 @@
 
 ## 1. Targets and toolchains
 
-Version 1.3 defines **18 build targets** covering **24 game/loader combinations**. Each target produces a playable JAR and a sources JAR. The `26.1.x` artifact covers `26.1`, `26.1.1`, and `26.1.2` without rebuilding. Legacy Fabric artifacts declare their exact Minecraft version so a tilde range will not admit incompatible later patch releases.
+Version 1.3.1 defines **18 build targets** covering **24 game/loader combinations**. Each target produces a playable JAR and a sources JAR. The `26.1.x` artifact covers `26.1`, `26.1.1`, and `26.1.2` without rebuilding. Legacy Fabric artifacts declare their exact Minecraft version so a tilde range will not admit incompatible later patch releases.
 
 | Minecraft | Loader | Minimum runtime Java | Gradle project | Release filename suffix |
 |---|---|---:|---|---|
@@ -27,7 +27,7 @@ Version 1.3 defines **18 build targets** covering **24 game/loader combinations*
 | 1.18.2 | Forge | 17 | `platforms/forge-1.18.2` | `Forge-1.18.2.jar` |
 | 1.16.5 | Forge | 8 | `platforms/forge-1.16.5` | `Forge-1.16.5.jar` |
 
-Release filenames are prefixed with `NoLoadingScreen-1.3-`. Minecraft 1.21.11 and earlier require mappings, while 26.1 onward ships unobfuscated. Legacy Fabric builds map to Intermediary, and legacy Forge builds use SRG with Mixin refmaps. Forge 1.16.5 compiles and runs on native Java 8 (classfile version 52); Java 17, 21, and 25 targets cap classfiles at versions 61, 65, and 69.
+Release filenames are prefixed with `NoLoadingScreen-1.3.1-`. Minecraft 1.21.11 and earlier require mappings, while 26.1 onward ships unobfuscated. Legacy Fabric builds map to Intermediary, and legacy Forge builds use SRG with Mixin refmaps. Forge 1.16.5 compiles and runs on native Java 8 (classfile version 52); Java 17, 21, and 25 targets cap classfiles at versions 61, 65, and 69.
 
 Launch Gradle with **JDK 25**, with each target's minimum JDK installed for toolchain discovery. CI provisions the runtime JDK separately from the Gradle JDK because launching Gradle on a newer JDK does not verify minimum-runtime compatibility.
 
@@ -45,7 +45,7 @@ Every release packaging task copies its playable JAR to the repository's `build/
 To validate an unchanged family JAR across patch releases, pass an absolute `-PverificationJar` path and compare its SHA-256 before and after each run:
 
 ```bash
-./gradlew -p platforms/fabric-26.1 check -PtestMinecraftVersion=26.1.1 -PverificationJar=/absolute/path/NoLoadingScreen-1.3-Fabric-26.1.x.jar
+./gradlew -p platforms/fabric-26.1 check -PtestMinecraftVersion=26.1.1 -PverificationJar=/absolute/path/NoLoadingScreen-1.3.1-Fabric-26.1.x.jar
 ```
 
 Forge 26.3 compiles against `66.0.0` and NeoForge 26.3 against `26.3.0.76`. CI also runs the unmodified baseline JARs against Forge `66.1.9` (`-PtestForgeVersion`) and NeoForge `26.3.0.118` (`-PtestNeoForgeVersion`).

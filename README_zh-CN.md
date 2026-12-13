@@ -80,7 +80,7 @@ NoLoadingScreen 是一款**纯客户端**模组，支持 Fabric、NeoForge 和 F
 | 1.16.5 | Forge | `>= 36.2.34` | 8 |
 
 1. 安装达到上表版本要求的 [Fabric Loader](https://fabricmc.net/use/installer)、[NeoForge](https://neoforged.net/) 或 [Forge](https://files.minecraftforge.net/)。
-2. 前往 [Releases](https://github.com/BingKKni/NoLoadingScreen/releases) 下载对应版本的 JAR（例如 `NoLoadingScreen-1.3-Fabric-1.20.1.jar`）。
+2. 前往 [Releases](https://github.com/BingKKni/NoLoadingScreen/releases) 下载对应版本的 JAR（例如 `NoLoadingScreen-1.3.1-Fabric-1.20.1.jar`）。
 3. 将文件放进 `.minecraft/mods/` 目录后启动游戏。
 
 ## 游戏内设置

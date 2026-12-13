@@ -80,7 +80,7 @@ Pick the download matching your Minecraft version and mod loader. The `26.1.x` J
 | 1.16.5 | Forge | `>= 36.2.34` | 8 |
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer), [NeoForge](https://neoforged.net/), or [Forge](https://files.minecraftforge.net/) at or above the version listed above.
-2. Download the matching JAR from [Releases](https://github.com/BingKKni/NoLoadingScreen/releases) (for example, `NoLoadingScreen-1.3-Fabric-1.20.1.jar`).
+2. Download the matching JAR from [Releases](https://github.com/BingKKni/NoLoadingScreen/releases) (for example, `NoLoadingScreen-1.3.1-Fabric-1.20.1.jar`).
 3. Put the JAR into `.minecraft/mods/` and launch the game.
 
 ## Settings
