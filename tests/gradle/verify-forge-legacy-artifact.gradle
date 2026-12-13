@@ -1,8 +1,4 @@
-// ASM belongs to this verification script, not the Forge plugin classloader.
-buildscript {
-    repositories { mavenCentral() }
-    dependencies { classpath 'org.ow2.asm:asm-tree:9.9.1' }
-}
+import java.lang.classfile.ClassFile
 
 tasks.named('verifyReleaseArtifact') {
     doLast {
@@ -29,12 +25,11 @@ tasks.named('verifyReleaseArtifact') {
             if (capeMixinEntry == null) {
                 throw new GradleException("Missing PlayerCapeStateMixin.class in ${artifact.name}")
             }
-            def capeNode = new org.objectweb.asm.tree.ClassNode()
-            zip.getInputStream(capeMixinEntry).withCloseable {
-                new org.objectweb.asm.ClassReader(it).accept(capeNode, org.objectweb.asm.ClassReader.SKIP_CODE)
+            def fieldNames = zip.getInputStream(capeMixinEntry).withCloseable { stream ->
+                ClassFile.of().parse(stream.readAllBytes()).fields().collect { it.fieldName().stringValue() }
             }
-            if (!capeNode.fields.any { it.name.startsWith('f_') } || capeNode.fields.any { it.name == 'xCloak' }) {
-                throw new GradleException("Unremapped @Shadow fields in PlayerCapeStateMixin of ${artifact.name}: ${capeNode.fields*.name}")
+            if (!fieldNames.any { it.startsWith('f_') } || fieldNames.contains('xCloak')) {
+                throw new GradleException("Unremapped @Shadow fields in PlayerCapeStateMixin of ${artifact.name}: ${fieldNames}")
             }
         }
     }
