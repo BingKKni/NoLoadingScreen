@@ -19,6 +19,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.ServerLinks;
 import net.minecraft.world.Difficulty;
@@ -123,6 +124,13 @@ public final class SceneFactory {
 		} catch (RuntimeException e) {
 			NoLoadingScreen.LOGGER.debug("Placeholder world keeps the default time of day", e);
 		}
+	}
+
+	public static ClientboundLightUpdatePacketData installChunkData(
+		final ClientLevel level, final ClientboundLevelChunkWithLightPacket packet
+	) {
+		level.getChunkSource().replaceWithPacketData(packet.x(), packet.z(), packet.chunkData());
+		return packet.lightData();
 	}
 
 	public static int chunkX(final ClientboundLevelChunkWithLightPacket packet) {

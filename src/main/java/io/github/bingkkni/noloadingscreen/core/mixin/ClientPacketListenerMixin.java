@@ -11,6 +11,7 @@ import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
 import io.github.bingkkni.noloadingscreen.core.SettingsCommand;
 import io.github.bingkkni.noloadingscreen.core.TransferHud;
 import io.github.bingkkni.noloadingscreen.core.WorldPreload;
+import io.github.bingkkni.noloadingscreen.core.platform.PreloadChunkTarget;
 import io.github.bingkkni.noloadingscreen.core.platform.SceneFactory;
 import java.util.BitSet;
 import net.minecraft.client.Minecraft;
@@ -26,6 +27,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
 import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
@@ -33,6 +35,7 @@ import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.DimensionType;
 import org.objectweb.asm.Opcodes;
 import net.minecraft.world.level.LightLayer;
@@ -46,7 +49,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Coordinates play-protocol transitions, transfer HUD continuity, and outgoing message guards. */
 @Mixin(ClientPacketListener.class)
-public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
+public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, PreloadChunkTarget {
 	@Shadow private ClientLevel level;
 	@Shadow private int serverChunkRadius;
 	@Shadow public abstract boolean hasClientLoaded();
@@ -54,6 +57,22 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget {
 	@Override
 	public void nls$bindLevel(final ClientLevel level) {
 		this.level = level;
+	}
+
+	@Shadow protected abstract void applyLightData(int x, int z, ClientboundLightUpdatePacketData data, boolean dirty);
+	@Shadow protected abstract void enableChunkLight(LevelChunk chunk, int x, int z);
+
+	@Override
+	public void nls$installPreloadChunk(final ClientboundLevelChunkWithLightPacket packet) {
+		int x = SceneFactory.chunkX(packet);
+		int z = SceneFactory.chunkZ(packet);
+		var light = SceneFactory.installChunkData(this.level, packet);
+		this.level.queueLightUpdate(() -> {
+			this.applyLightData(x, z, light, false);
+			LevelChunk chunk = this.level.getChunkSource().getChunk(x, z, false);
+			if (chunk == null) return;
+			this.enableChunkLight(chunk, x, z);
+		});
 	}
 
 	@WrapOperation(

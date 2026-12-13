@@ -711,7 +711,7 @@ public final class WorldPreloadPlatform {
 			: buildChunkPacket(level.registryAccess(), level.dimensionType().hasSkyLight(), chunk, includeBlockEntities);
 		WorldPreload.beginPacketInjection();
 		try {
-			listener.handleLevelChunkWithLight(packet);
+			PreloadChunkTarget.install(listener, packet);
 		} finally {
 			WorldPreload.endPacketInjection();
 		}

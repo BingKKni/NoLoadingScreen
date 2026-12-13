@@ -2,6 +2,7 @@ package io.github.bingkkni.noloadingscreen.verification;
 
 import com.mojang.serialization.Dynamic;
 import io.github.bingkkni.noloadingscreen.core.AnvilRegionReader;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderConnection;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
@@ -17,6 +18,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -24,8 +26,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReferenceArray;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
+import net.minecraft.client.multiplayer.ClientChunkCache;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.LayeredRegistryAccess;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
@@ -35,8 +40,12 @@ import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.network.Connection;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.PacketProcessor;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.server.RegistryLayer;
@@ -51,6 +60,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.DataLayer;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import net.minecraft.world.level.chunk.UpgradeData;
@@ -322,6 +332,7 @@ final class WorldPreloadVerification {
 					check(decoded != null, "DecodedChunk succeeds for valid 26.2 chunk payload");
 					check(decoded.sectionBytes().length > 0, "DecodedChunk encodes non-empty section bytes");
 					check(decoded.heightmaps().containsKey(Heightmap.Types.WORLD_SURFACE), "DecodedChunk keeps client heightmaps");
+					verifyPreloadChunkDispatch(decoded);
 					int lightIndex = 4 - decoded.minLightSection();
 					check(decoded.skyLight()[lightIndex] != null && decoded.skyLight()[lightIndex].get(0, 0, 0) == 15,
 						"DecodedChunk preserves sky light nibbles");
@@ -358,6 +369,70 @@ final class WorldPreloadVerification {
 		} finally {
 			deleteRecursively(tempRoot);
 		}
+	}
+
+	private static void verifyPreloadChunkDispatch(final WorldPreloadPlatform.DecodedChunk decoded) throws Exception {
+		var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+		unsafeField.setAccessible(true);
+		var unsafe = (sun.misc.Unsafe) unsafeField.get(null);
+		var listener = (RecordingListener) unsafe.allocateInstance(RecordingListener.class);
+		var level = (ClientLevel) unsafe.allocateInstance(ClientLevel.class);
+		var cache = (RecordingCache) unsafe.allocateInstance(RecordingCache.class);
+		var source = ClientLevel.class.getDeclaredField("chunkSource");
+		source.setAccessible(true);
+		source.set(level, cache);
+		var queue = new ArrayDeque<Runnable>();
+		var lightQueue = ClientLevel.class.getDeclaredField("lightUpdateQueue");
+		lightQueue.setAccessible(true);
+		lightQueue.set(level, queue);
+		PreloadLevelTarget.class.cast(listener).nls$bindLevel(level);
+
+		for (int entry = 1; entry <= 2; entry++) {
+			listener.connection = new PlaceholderConnection();
+			check(WorldPreloadPlatform.mountChunk(listener, level, decoded, true), "Placeholder chunk installed");
+			check(cache.installs == entry && queue.size() == entry, "Each preload installs data and queues light once");
+			check(listener.callbacks == entry - 1, "No live callback before login or on re-entry");
+			check(!WorldPreload.isInjectingPacket(), "Mount releases injection guard");
+			listener.connection = new Connection(PacketFlow.CLIENTBOUND);
+			WorldPreloadPlatform.mountChunk(listener, level, decoded, true);
+			check(listener.callbacks == entry, "Live listener still receives the packet");
+		}
+	}
+
+	private static final class RecordingListener extends ClientPacketListener {
+		private Connection connection;
+		private int callbacks;
+
+		private RecordingListener() { super(null, null, null); }
+
+		@Override public Connection getConnection() { return connection; }
+
+		@Override
+		public void handleLevelChunkWithLight(final ClientboundLevelChunkWithLightPacket packet) {
+			callbacks++;
+		}
+	}
+
+	private static final class RecordingCache extends ClientChunkCache {
+		private int installs;
+		private int chunkX, chunkZ;
+
+		private RecordingCache() { super(null, 0); }
+
+		@Override
+		public LevelChunk replaceWithPacketData(
+			final int x, final int z, final FriendlyByteBuf sections, final Map<Heightmap.Types, long[]> heights,
+			final Consumer<ClientboundLevelChunkPacketData.BlockEntityTagOutput> blockEntities
+		) {
+			check(sections.isReadable() && heights.containsKey(Heightmap.Types.WORLD_SURFACE) && blockEntities != null,
+				"Preload forwards sections, heightmaps and block entity consumer");
+			installs++;
+			chunkX = x;
+			chunkZ = z;
+			return null;
+		}
+
+		@Override public boolean hasChunk(int x, int z) { return installs > 0 && chunkX == x && chunkZ == z; }
 	}
 
 	private static void verifyPreloadBindingContracts() throws ReflectiveOperationException {
