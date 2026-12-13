@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import io.github.bingkkni.noloadingscreen.core.JoinClassWarmup;
 import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
@@ -183,12 +184,23 @@ public abstract class MinecraftMixin {
 		try {
 			original.call(access, packs, stem, rules, newWorld);
 		} finally {
+			LoadingWaitLoop.endScreenTick((Minecraft) (Object) this);
 			LoadingWaitLoop.end();
 		}
 	}
 
+	// Expose the local before screen tick callbacks, even when an overlay keeps the wait alive.
+	@Inject(
+		method = "doWorldLoad",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/LevelLoadingScreen;tick()V", shift = At.Shift.BEFORE)
+	)
+	private void nls$bootScreenTick(final CallbackInfo ci, @Local final LevelLoadingScreen screen) {
+		if (NoLoadingScreen.acceleratesSingleplayerWorld()) LoadingWaitLoop.beginScreenTick((Minecraft) (Object) this, screen);
+	}
+
 	@Redirect(method = "doWorldLoad", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;renderFrame(Z)V"))
 	private void nls$bootWaitFrame(final Minecraft minecraft, final boolean advanceGameTime) {
+		LoadingWaitLoop.endScreenTick(minecraft);
 		if (LoadingWaitLoop.active() && PlaceholderWorld.active()) LoadingWaitLoop.frame(minecraft);
 		else WaitFrame.draw(minecraft, advanceGameTime);
 	}

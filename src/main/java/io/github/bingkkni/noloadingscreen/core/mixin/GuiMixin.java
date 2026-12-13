@@ -12,6 +12,7 @@ import io.github.bingkkni.noloadingscreen.core.gui.LoadingCanvas;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingCreativeInventoryScreen;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingHud;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingInventoryScreen;
+import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
@@ -22,13 +23,21 @@ import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.LevelLoadTracker;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /** Screen transitions, placeholder HUD ticking, and fallback screen stripping (26.2+). */
 @Mixin(Gui.class)
-public abstract class GuiMixin {
+public abstract class GuiMixin implements ClientUi.TickScreenAccess {
+	@Shadow private Screen screen;
+
+	@Override
+	public void nls$setTickScreen(final Screen screen) {
+		this.screen = screen;
+	}
+
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Hud;tick(Z)V"))
 	private void nls$tickPlaceholderHud(final Hud hud, final boolean paused, final Operation<Void> original) {
 		boolean bound = PlaceholderWorld.bind();

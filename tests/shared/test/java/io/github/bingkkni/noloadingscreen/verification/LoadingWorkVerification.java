@@ -2,10 +2,12 @@ package io.github.bingkkni.noloadingscreen.verification;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import io.github.bingkkni.noloadingscreen.core.JoinPhase;
+import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
+import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -15,6 +17,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.PacketListener;
@@ -39,6 +44,7 @@ final class LoadingWorkVerification {
 		try {
 			set(Minecraft.class, minecraft, "gameThread", Thread.currentThread());
 			NoLoadingScreen.onDisconnected();
+			verifyBootScreenTick();
 			verifyPackets(minecraft);
 			verifyDynamicFrameBudget(minecraft);
 			verifyTasks(minecraft);
@@ -47,6 +53,32 @@ final class LoadingWorkVerification {
 			System.out.println("LoadingWorkVerification: " + assertions + " assertions passed (FIFO budgets, dynamic FPS & frame-boundary isolation, managed waits, view distance).");
 		} finally {
 			if (previous == null) set(Minecraft.class, null, "instance", null);
+		}
+	}
+
+	private static void verifyBootScreenTick() throws ReflectiveOperationException {
+		Minecraft client = allocate(Minecraft.class);
+		set(Minecraft.class, client, "gui", allocate(Gui.class));
+		LevelLoadingScreen loading = allocate(LevelLoadingScreen.class);
+		loading.width = 320;
+		loading.height = 240;
+		PauseScreen pause = allocate(PauseScreen.class);
+		LoadingWaitLoop.begin();
+		try {
+			LoadingWaitLoop.beginScreenTick(client, loading);
+			check(ClientUi.screen(client) == loading, "Tick callbacks see the vanilla local loading screen");
+			LoadingWaitLoop.endScreenTick(client);
+			check(ClientUi.screen(client) == null, "Wait frames and input see the masked screen");
+
+			LoadingWaitLoop.beginScreenTick(client, loading);
+			ClientUi.setTickScreen(client, pause);
+			LoadingWaitLoop.endScreenTick(client);
+			check(ClientUi.screen(client) == pause, "Tick cleanup preserves a callback replacement");
+			LoadingWaitLoop.beginScreenTick(client, loading);
+			check(ClientUi.screen(client) == pause, "The next tick leaves an open local screen alone");
+		} finally {
+			LoadingWaitLoop.endScreenTick(client);
+			LoadingWaitLoop.end();
 		}
 	}
 

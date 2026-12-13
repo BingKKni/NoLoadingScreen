@@ -12,6 +12,15 @@ import org.jspecify.annotations.Nullable;
 public final class ClientUi {
 	private ClientUi() {}
 
+	public static void initTickScreen(final Minecraft client, final Screen screen) {
+		var window = client.getWindow();
+		screen.init(window.getGuiScaledWidth(), window.getGuiScaledHeight());
+	}
+
+	public static void setTickScreen(final Minecraft client, final @Nullable Screen screen) {
+		client.screen = screen;
+	}
+
 	public static @Nullable Screen screen(final Minecraft client) { return client.screen; }
 	public static @Nullable Overlay overlay(final Minecraft client) { return client.getOverlay(); }
 	public static void setScreen(final Minecraft client, final @Nullable Screen screen) { client.setScreen(screen); }

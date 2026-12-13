@@ -6,11 +6,13 @@ import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import io.github.bingkkni.noloadingscreen.core.platform.WaitFrame;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 
 /** Local-only frame pump for vanilla's synchronous resource and save waits. */
 public final class LoadingWaitLoop {
 	private static DeltaTracker.Timer clock;
+	private static LevelLoadingScreen tickingScreen;
 	private static int depth;
 	private static boolean pollingInput;
 	private static boolean drawing;
@@ -31,6 +33,24 @@ public final class LoadingWaitLoop {
 
 	public static boolean active() {
 		return depth > 0;
+	}
+
+	/** Vanilla ticks a local screen even when the placeholder has hidden it from the UI. */
+	public static void beginScreenTick(final Minecraft client, final LevelLoadingScreen screen) {
+		if (!active() || ClientUi.screen(client) != null) return;
+		// Suppressing setScreen also skips the first layout and its per-screen event registration.
+		if (screen.width == 0 && screen.height == 0) {
+			ClientUi.initTickScreen(client, screen);
+			if (ClientUi.screen(client) != null) return;
+		}
+		tickingScreen = screen;
+		ClientUi.setTickScreen(client, screen);
+	}
+
+	public static void endScreenTick(final Minecraft client) {
+		if (tickingScreen == null) return;
+		if (ClientUi.screen(client) == tickingScreen) ClientUi.setTickScreen(client, null);
+		tickingScreen = null;
 	}
 
 	public static DeltaTracker renderTime(final DeltaTracker vanilla) {
