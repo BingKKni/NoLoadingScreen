@@ -1,4 +1,14 @@
-"""Shared log checks for real-client acceptance runners."""
+"""Shared helpers for real-client acceptance runners."""
+from pathlib import Path
+
+
+def project_version() -> str:
+    properties = Path(__file__).resolve().parents[3] / "gradle.properties"
+    for line in properties.read_text(encoding="utf-8").splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "version" and value.strip():
+            return value.strip()
+    raise ValueError(f"Missing version in {properties}")
 
 
 def unexpected_nls_failures(log_text: str) -> list:

@@ -2,10 +2,14 @@
 import os
 import shutil
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
 WORKSPACE = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(WORKSPACE / "tests/shared/python"))
+from nls_acceptance import project_version
+
 SCRATCH = WORKSPACE / "build" / "forge-acceptance" / "production"
 SCRATCH.mkdir(parents=True, exist_ok=True)
 GRADLE_CACHE = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches"
@@ -1393,15 +1397,13 @@ def build_one(target_id: str, class_name: str, java_src_path: Path, loader_major
     renamer_log = WORKSPACE / "platforms" / target_id / "build" / "minecraftforge" / "renamer" / log_sub / "log.txt"
     map_file, libs = parse_renamer_log(renamer_log)
 
-    if is_java8:
-        nls_dev = WORKSPACE / "platforms" / target_id / "build" / "tmp" / "devJar" / "NoLoadingScreen-1.3-Forge-1.16.5-dev.jar"
-        javac = str(Path(os.environ.get("NLS_JDK8", "D:/Program Files/JDK8")) / "bin/javac.exe")
-        java_run = str(Path(os.environ.get("NLS_JDK17", "D:/Program Files/JDK17")) / "bin/java.exe")
-    else:
-        mc_ver = target_id.split("-", 1)[1]
-        nls_dev = WORKSPACE / "platforms" / target_id / "build" / "libs" / f"NoLoadingScreen-1.3-Forge-{mc_ver}-dev.jar"
-        javac = str(Path(os.environ.get("NLS_JDK17", "D:/Program Files/JDK17")) / "bin/javac.exe")
-        java_run = str(Path(os.environ.get("NLS_JDK17", "D:/Program Files/JDK17")) / "bin/java.exe")
+    mc_ver = target_id.split("-", 1)[1]
+    dev_dir = "tmp/devJar" if is_java8 else "libs"
+    nls_dev = WORKSPACE / "platforms" / target_id / "build" / dev_dir / f"NoLoadingScreen-{project_version()}-Forge-{mc_ver}-dev.jar"
+    jdk17 = Path(os.environ.get("NLS_JDK17", "D:/Program Files/JDK17"))
+    compiler = Path(os.environ.get("NLS_JDK8", "D:/Program Files/JDK8")) if is_java8 else jdk17
+    javac = str(compiler / "bin/javac.exe")
+    java_run = str(jdk17 / "bin/java.exe")
 
     compile_cp = [str(nls_dev)] + [str(p) for p in libs if p.suffix == ".jar"]
     lwjgl = WORKSPACE / "build/prod-forge-compat" / target_id / "libraries/org/lwjgl"

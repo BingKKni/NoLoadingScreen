@@ -207,8 +207,10 @@ public final class ForgeClientVerification {
 		check(artifactProp != null && !artifactProp.isEmpty(), "Missing -Dnls.verify.artifact");
 		File artifact = new File(artifactProp);
 		check(artifact.isFile(), "Release artifact JAR does not exist: " + artifact.getAbsolutePath());
+		String version = System.getProperty("nls.verify.modVersion");
+		check(version != null && !version.isEmpty(), "Missing -Dnls.verify.modVersion");
 		check(
-			"NoLoadingScreen-1.3-Forge-1.16.5.jar".equals(artifact.getName()),
+			("NoLoadingScreen-" + version + "-Forge-1.16.5.jar").equals(artifact.getName()),
 			"Unexpected release artifact name: " + artifact.getName()
 		);
 
