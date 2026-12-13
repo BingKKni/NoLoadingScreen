@@ -107,6 +107,7 @@ NoLoadingScreen 是一款**纯客户端**模组，支持 Fabric、NeoForge 和 F
 - **画面与渲染**：Sodium、Iris、ImmediatelyFast、Sodium Extra、Reese's Sodium Options、MoreCulling、EntityCulling、Particle Core、WaveyCapes，以及旧版 Forge（1.16.5–1.20.1）上的 Embeddium、Rubidium、Oculus
 - **性能优化**：Lithium、FerriteCore、ModernFix、BadOptimizations、Dynamic FPS、Remove Reloading Screen（RRLS），以及旧版 Forge（1.16.5–1.20.1）上的 Radium、RoadRunner
 - **回放与录制**：ReplayMod、ReForgedPlay、Flashback（回放播放、拖动时间轴和导出视频时自动退让，录制过程不受影响）
+- **游戏辅助**：Tweakeroo（Fabric，需安装对应版本的 MaLiLib）
 - **联机与菜单**：ViaFabricPlus（Fabric）、ViaForge（提供对应版本的 Forge / NeoForge）、Mod Menu（Fabric）、Cloth Config
 
 ## 使用说明

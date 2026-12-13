@@ -110,6 +110,10 @@ Forge 26.3 编译基线为 `66.0.0`，NeoForge 26.3 为 `26.3.0.76`。CI 还会�
 
 兼容测试按 `Fabric -> NeoForge -> Forge` 顺序排查，为每个目标选取最新受支持版与下载量最高版及其依赖；以 Modrinth 单版本下载量为主，存在依赖差异的 CurseForge 组合单独取样。Forge 社区分支（`Embeddium`/`Rubidium`、`Oculus`、`Radium`/`RoadRunner`）与上游 `Sodium`/`Iris`/`Lithium` 分别记录，闭源且混淆的模组不纳入兼容实现。
 
+**Tweakeroo 与 Fabric Screen API**：在 1.21.1 及以上目标中，`PreloadChunkTarget` 直接挂载离线预览区块并将光照更新入队。只有真实连接才触发收包回调，避免 Tweakeroo 在登录前访问尚未创建或上次登录遗留的 `FakeWorld`。若启动浮层延长了等待时间，`LoadingWaitLoop` 会为 tick 回调初始化隐藏的原版加载界面，在渲染前清除临时绑定，并保留回调中打开的新界面。
+
+回归测试时安装 Tweakeroo、匹配的 MaLiLib 和 Fabric API，开启预加载模式，**启动后第一次进世界就打开已有存档**。检查挂载区块数大于零、原地晋升成功且服务端区块正常到达，再用 `--quickPlaySingleplayer` 复测启动浮层仍在显示的情况。先建图再重进可能因 `FakeWorld` 已初始化而掩盖崩溃。
+
 GPU 验证入口：
 
 - 现代目标：`verifyRepairGpu -PassetsDir=/assets -PassetIndex=<index>`

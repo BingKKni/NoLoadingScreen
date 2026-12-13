@@ -107,6 +107,7 @@ Compatibility support covers these mods where versions exist for your Minecraft 
 - **Rendering & Visuals**: Sodium, Iris, ImmediatelyFast, Sodium Extra, Reese's Sodium Options, MoreCulling, EntityCulling, Particle Core, WaveyCapes, plus Embeddium, Rubidium, and Oculus on Forge (1.16.5–1.20.1)
 - **Performance**: Lithium, FerriteCore, ModernFix, BadOptimizations, Dynamic FPS, Remove Reloading Screen (RRLS), plus Radium and RoadRunner on Forge (1.16.5–1.20.1)
 - **Replay & Recording**: ReplayMod, ReForgedPlay, Flashback (yields during replay playback, seeking, and export while leaving recording intact)
+- **Gameplay**: Tweakeroo (Fabric, with a matching version of MaLiLib)
 - **Multiplayer & Menus**: ViaFabricPlus (Fabric), ViaForge (Forge / NeoForge where available), Mod Menu (Fabric), Cloth Config
 
 ## Notes

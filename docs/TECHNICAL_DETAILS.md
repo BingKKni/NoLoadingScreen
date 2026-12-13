@@ -110,6 +110,10 @@ Replay compatibility uses `ReplayCompatibility` and `ReplayProbe` to detect **Re
 
 Third-party compatibility surveys proceed in `Fabric -> NeoForge -> Forge` order, sampling the latest supported release and the most-downloaded release for each target along with required dependencies. Modrinth per-version download counts serve as the primary metric, with conflicting CurseForge pairings tested separately. Forge forks (`Embeddium`/`Rubidium`, `Oculus`, `Radium`/`RoadRunner`) are tracked separately from upstream `Sodium`/`Iris`/`Lithium`. Closed-source obfuscated mods are excluded.
 
+**Tweakeroo and Fabric Screen API.** On 1.21.1 and later targets, `PreloadChunkTarget` installs offline preview chunks and queues their lighting without dispatching a live packet before login. This keeps Tweakeroo from accessing a missing or stale `FakeWorld`. Real connections still receive normal chunk callbacks. If an overlay prolongs the startup wait, `LoadingWaitLoop` initializes the hidden vanilla loading screen for tick callbacks and clears it before rendering unless a callback replaced it.
+
+For regression testing, start a fresh client with Tweakeroo, matching MaLiLib and Fabric API. Open an existing save with Preload Mode enabled **before any other world login**. Check for nonzero mounted chunks, in-place promotion and normal server chunk delivery. Repeat with `--quickPlaySingleplayer` to cover startup overlay timing. Creating a world first can mask the crash by initializing `FakeWorld`.
+
 GPU verification entry points:
 
 - Modern targets: `verifyRepairGpu -PassetsDir=/assets -PassetIndex=<index>`
