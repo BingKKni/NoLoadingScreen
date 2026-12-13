@@ -16,42 +16,38 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Project%20License-orange" alt="License"></a>
 </p>
 
-NoLoadingScreen is a **client-only** mod for Fabric, NeoForge, and Forge. It skips the "Loading terrain" and "Reconfiguring" screens when entering or saving singleplayer worlds, traveling through portals, or switching multiplayer sub-servers. Instead of cutting to a blocked waiting screen, the game keeps the world on screen while chunks load.
+NoLoadingScreen is a **client-only** mod for Fabric, NeoForge, and Forge. It removes loading screens so entering, switching, and saving worlds flow smoothly without breaking your pace.
 
-## What It Does
+## Side-by-Side Comparisons
 
-### Entering & Creating Singleplayer Worlds
+Each clip shows vanilla Minecraft on the left and NoLoadingScreen on the right. Some clips have part of the wait trimmed for brevity; actual loading times vary by hardware and world.
 
-With **Preload Mode** (on by default), entering an existing save loads nearby chunks from disk while the internal server starts, so you can look around, walk, sprint, and jump right away.
+### Entering a Singleplayer World
+
+With **Preload Mode**, opening an existing save lets you see the world and start walking, sprinting, and jumping right away while loading finishes.
+
+> Please turn off Preload Mode in technical Minecraft modpacks and heavy modpacks to avoid unexpected issues.
 
 <p align="center">
-  <img src="image/en/enter_world.png" alt="Singleplayer Enter World Comparison" width="850">
+  <img src="image/enter_world.gif" alt="Opening the same save with vanilla on the left and Preload Mode showing terrain first on the right" width="850">
 </p>
 
-When creating a new world, spawn chunks appear for look-around preview as soon as they finish generating, then hand over once server rules and world time sync.
+When creating a new world, **Preload Mode** lets you preview the spawn terrain early and look around until the world finishes loading.
+
+### Switching Sub-Servers
+
+When switching between servers on a network, the world you left stays visible until the next one is ready. Chat history, screen titles, and action bar messages carry over smoothly while loading.
 
 <p align="center">
-  <img src="image/en/create_world.png" alt="Singleplayer Create World Comparison" width="850">
+  <img src="image/multiplayer_hop.gif" alt="Side-by-side comparison of switching servers in vanilla Minecraft versus with NoLoadingScreen" width="850">
 </p>
 
-### Multiplayer Sub-Server & Dimension Switching
+### Going Through Portals
 
-When switching sub-servers or dimensions on a multiplayer network, the world you just left remains visible and interactive until the new server is ready. Chat history, screen titles, and actionbar messages carry over instead of cutting off.
-
-<p align="center">
-  <img src="image/en/multiplayer_hop.png" alt="Multiplayer Switching Comparison" width="850">
-</p>
-
-### Dimension Portals & Saving
-
-Crossing Nether or End portals transitions straight into the destination dimension, and saving a singleplayer world keeps your view visible until saving finishes.
+When going through a Nether or End portal, NoLoadingScreen also removes the loading screen—you can keep moving in your current world until the destination finishes loading and switches over cleanly.
 
 <p align="center">
-  <img src="image/en/dimension_portal.png" alt="Dimension Portal Comparison" width="850">
-</p>
-
-<p align="center">
-  <img src="image/en/save_world.png" alt="Save World Comparison" width="850">
+  <img src="image/dimension_portal.gif" alt="Going through a Nether portal, where only the vanilla side on the left shows the loading screen" width="850">
 </p>
 
 ## Installation
@@ -59,7 +55,7 @@ Crossing Nether or End portals transitions straight into the destination dimensi
 Pick the download matching your Minecraft version and mod loader. The `26.1.x` JAR works across `26.1`, `26.1.1`, and `26.1.2`.
 
 | Minecraft | Loader | Required Loader Version | Java |
-|---|---|---|---|
+|:---:|:---:|:---:|:---:|
 | 26.1.x (26.1 / 26.1.1 / 26.1.2) | Fabric | `>= 0.19.3` | 25 |
 | 26.1.x (26.1 / 26.1.1 / 26.1.2) | NeoForge | `>= 26.1.0.19-beta` / `>= 26.1.1.15-beta` / `>= 26.1.2.109` | 25 |
 | 26.1.x (26.1 / 26.1.1 / 26.1.2) | Forge | `>= 62.0.9` / `>= 63.0.2` / `>= 64.1.3` | 25 |
@@ -81,11 +77,11 @@ Pick the download matching your Minecraft version and mod loader. The `26.1.x` J
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer), [NeoForge](https://neoforged.net/), or [Forge](https://files.minecraftforge.net/) at or above the version listed above.
 2. Download the matching JAR from [Releases](https://github.com/BingKKni/NoLoadingScreen/releases) (for example, `NoLoadingScreen-1.3.1-Fabric-1.20.1.jar`).
-3. Put the JAR into `.minecraft/mods/` and launch the game.
+3. Put the JAR into `.minecraft/mods/` and launch the game to play.
 
 ## Settings
 
-Open the settings screen anytime with `/nls` (also `/noloadingscreen` or `/noloadscreens`, with Tab completion), through [Mod Menu](https://modrinth.com/mod/modmenu) on Fabric, through the Mods menu on NeoForge or Forge, or by editing `.minecraft/config/noloadingscreen.json`.
+Run `/nls` (or `/noloadingscreen` / `/noloadscreens`) in-game to open the settings screen, or open NoLoadingScreen's config page from your mod list.
 
 | Option | Default | What It Does |
 |:--|:--:|:--|
@@ -98,24 +94,21 @@ Open the settings screen anytime with `/nls` (also `/noloadingscreen` or `/noloa
 | Join Server | Off | Hides loading screens on the first multiplayer connection |
 | Load New World | On | Keeps the old view on screen during multiplayer dimension and backend server changes |
 
-Settings are grouped into master, singleplayer, and multiplayer sections. Any transition already in progress finishes with its starting settings, and changes take effect on the next transition. If Preload Mode conflicts with another mod, you can disable it without turning off Load World.
-
 ## Compatibility
 
-Compatibility support covers these mods where versions exist for your Minecraft release and loader:
+NoLoadingScreen is compatible with the following mods:
 
 - **Rendering & Visuals**: Sodium, Iris, ImmediatelyFast, Sodium Extra, Reese's Sodium Options, MoreCulling, EntityCulling, Particle Core, WaveyCapes, plus Embeddium, Rubidium, and Oculus on Forge (1.16.5–1.20.1)
 - **Performance**: Lithium, FerriteCore, ModernFix, BadOptimizations, Dynamic FPS, Remove Reloading Screen (RRLS), plus Radium and RoadRunner on Forge (1.16.5–1.20.1)
 - **Replay & Recording**: ReplayMod, ReForgedPlay, Flashback (yields during replay playback, seeking, and export while leaving recording intact)
-- **Gameplay**: Tweakeroo (Fabric, with a matching version of MaLiLib)
-- **Multiplayer & Menus**: ViaFabricPlus (Fabric), ViaForge (Forge / NeoForge where available), Mod Menu (Fabric), Cloth Config
+- **Gameplay**: Tweakeroo (Fabric)
+- **Multiplayer & Menus**: ViaFabricPlus (Fabric), ViaForge (Forge / NeoForge), Mod Menu (Fabric), Cloth Config
 
 ## Notes
 
-- Preload Mode loads nearby terrain from disk when opening an existing save; during the opening frames, when generating a new world, or if Preload Mode is turned off, briefly seeing sky before chunks appear is normal.
-- Initial server connections keep the vanilla connection screen unless Join Server is enabled. Authentication, resource-pack prompts, error screens, and cancellation remain available.
-- Sending chat messages or commands is paused during an active transition to prevent accidental input mid-switch.
-- Multiplayer anti-cheat rules vary by server. If you run into unexpected behavior on a specific server, please open an issue with the details.
+- Preload Mode changes how worlds load, so players using technical Minecraft modpacks or large modpacks are advised to turn it off—or back up their worlds before testing on existing saves.
+- While switching worlds or sub-servers in multiplayer, NoLoadingScreen briefly pauses sending chat messages and commands to prevent accidental input mid-switch.
+- While we test compatibility across common multiplayer setups, server anti-cheat rules vary widely. On a small number of servers, you may occasionally run into rubberbanding or similar quirks during a server switch (especially if holding W to move forward mid-transfer). If you encounter this, please open an issue with the details.
 
 ## For Developers
 
