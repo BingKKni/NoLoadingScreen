@@ -1,25 +1,25 @@
 package io.github.bingkkni.noloadingscreen.core.platform;
 
+import io.github.bingkkni.noloadingscreen.core.CapeState;
 import io.github.bingkkni.noloadingscreen.core.mixin.LivingEntityAccessor;
 import io.github.bingkkni.noloadingscreen.core.mixin.SwingStateAccessor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 
-/**
- * 26.3 replaced the attackAnim/oAttackAnim pair with {@code LivingEntity.SwingState}, and every
- * swing carries the item's {@code SwingAnimation} component. Still animation state only: the
- * client-side {@code LivingEntity.swing} sends nothing, and {@code LocalPlayer}'s packet-sending
- * overload no longer exists.
- */
+/** 26.3 占位玩家挥臂与披风状态适配（改用 SwingState 与 SwingAnimation）。 */
 public final class PlayerAnimation {
 	private PlayerAnimation() {}
 
-	/** {@code LivingEntity.baseTick}'s swing progress step. */
+	public static CapeState capeState(final LocalPlayer player) {
+		return (CapeState) player.avatarState();
+	}
+
+	// 推进 SwingState 挥臂进度（对应 LivingEntity.baseTick）
 	public static void tickSwing(final LocalPlayer player) {
 		((LivingEntityAccessor) player).nls$swingState().tick();
 	}
 
-	/** The condition {@code LivingEntity.tick} uses to point the body at the view while swinging. */
+	// 判断是否处于挥臂状态，用于同步身体朝向视线
 	public static boolean swinging(final LocalPlayer player) {
 		return ((SwingStateAccessor) ((LivingEntityAccessor) player).nls$swingState()).nls$animation() > 0.0F;
 	}

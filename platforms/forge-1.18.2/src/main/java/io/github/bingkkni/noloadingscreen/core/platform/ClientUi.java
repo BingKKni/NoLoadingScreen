@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.GenericDirtMessageScreen;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -14,7 +15,7 @@ import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.world.entity.HumanoidArm;
 import org.jspecify.annotations.Nullable;
 
-/** Typed access to client UI ownership and legacy chat components for Minecraft 1.18.2. */
+/** 1.18.2 客户端界面与旧版文本组件（TextComponent/TranslatableComponent）适配。 */
 public final class ClientUi {
 	private static final Component SAVING_LEVEL = new TranslatableComponent("menu.savingLevel");
 	private static final Component ABORT_CONNECTION = new TranslatableComponent("connect.aborted");
@@ -31,6 +32,10 @@ public final class ClientUi {
 
 	public static Component savingLevel() {
 		return SAVING_LEVEL;
+	}
+
+	public static boolean isSavingScreen(final @Nullable Screen screen) {
+		return screen instanceof GenericDirtMessageScreen && SAVING_LEVEL.equals(screen.getTitle());
 	}
 
 	public static Component abortConnection() {

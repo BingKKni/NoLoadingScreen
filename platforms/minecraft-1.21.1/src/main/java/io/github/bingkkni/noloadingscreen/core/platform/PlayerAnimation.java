@@ -1,12 +1,17 @@
 package io.github.bingkkni.noloadingscreen.core.platform;
 
+import io.github.bingkkni.noloadingscreen.core.CapeState;
 import io.github.bingkkni.noloadingscreen.core.mixin.LivingEntityAccessor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 
-/** Arm swing bookkeeping for the disposable player; animation state only, never a packet. */
+/** 1.21.1 占位玩家挥臂与披风状态适配（不发网络包）。 */
 public final class PlayerAnimation {
 	private PlayerAnimation() {}
+
+	public static CapeState capeState(final LocalPlayer player) {
+		return (CapeState) player;
+	}
 
 	public static void tickSwing(final LocalPlayer player) {
 		player.oAttackAnim = player.attackAnim;

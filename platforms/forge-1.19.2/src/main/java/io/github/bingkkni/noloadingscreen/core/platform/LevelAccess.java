@@ -10,12 +10,16 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.pattern.BlockInWorld;
 import net.minecraft.world.phys.Vec3;
 
-/** Chunk readiness and entity level/ground access for Minecraft 1.18.2 - 1.19.2. */
+/** 1.18.2–1.19.2 区块就绪检查与实体所在世界、冒险放置判定适配。 */
 public final class LevelAccess {
 	private LevelAccess() {}
 
 	public static Level entityLevel(final Entity entity) {
 		return entity.level;
+	}
+
+	public static void addLocalEntity(final ClientLevel level, final Entity entity) {
+		level.putNonPlayerEntity(entity.getId(), entity);
 	}
 
 	public static boolean isOnGround(final Entity entity) {

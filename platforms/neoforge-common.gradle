@@ -28,23 +28,27 @@ neoForge {
 		noloadingscreen { sourceSet sourceSets.main }
 	}
 }
-def sharedJava = fileTree('../../src/main/java') {
-	exclude '**/platform/FabricBootstrap.java', '**/platform/LoaderServices.java', '**/platform/ClientUi.java'
-	exclude '**/platform/ClientRuntime.java', '**/platform/SceneFactory.java', '**/platform/EnvironmentWarmup.java'
-	exclude '**/platform/SceneRenderer.java', '**/platform/PlayerEnvironment.java', '**/platform/WaitFrame.java'
-	exclude '**/platform/LevelAccess.java', '**/platform/InventoryAccess.java', '**/platform/RegistryLoader.java'
-	exclude '**/platform/FrameSurface.java', '**/platform/ClientReadiness.java', '**/platform/WorldPreloadPlatform.java'
-	exclude '**/gui/LoadingCanvas.java', '**/gui/InventoryScreenAdapter.java', '**/gui/ScenarioOptionsScreen.java'
-	exclude '**/mixin/EntityAccessor.java', '**/mixin/ParticleEngineMixin.java', '**/mixin/ClientPacketListenerMixin.java'
-	exclude '**/mixin/MinecraftMixin.java', '**/mixin/GuiMixin.java', '**/mixin/HudMixin.java'
-	exclude '**/mixin/LevelRendererMixin.java', '**/mixin/LevelExtractorMixin.java', '**/mixin/LevelRendererAccessor.java'
-	exclude '**/mixin/LevelLoadTrackerMixin.java', '**/mixin/GameRendererMixin.java', '**/mixin/GameRendererAccessor.java', '**/mixin/LivingEntityAccessor.java'
-	exclude '**/compat/ModMenuIntegration.java', '**/compat/mixin/RendererWorldHandoffMixin.java',
-		'**/compat/mixin/RetainedEntityVisibilityMixin.java', '**/compat/mixin/RetainedBlockEntityVisibilityMixin.java'
+def sourceLayers = [
+	fileTree('src/main/java'),
+	fileTree('../neoforge-common/src/main/java'),
+	fileTree('../../src/main/java') {
+		exclude '**/platform/FabricBootstrap.java', '**/compat/ModMenuIntegration.java',
+			'**/platform/FrameSurface.java', '**/mixin/LevelRendererAccessor.java'
+	}
+]
+def selected = [:]
+sourceLayers.each { layer ->
+	layer.visit { entry ->
+		if (!entry.directory) selected.putIfAbsent(entry.relativePath.pathString, entry.file)
+	}
 }
-sourceSets.main.java.setSrcDirs(['../neoforge-common/src/main/java', 'src/main/java'])
-tasks.named('compileJava', JavaCompile) { source sharedJava }
-tasks.named('sourcesJar', Jar) { from sharedJava }
+sourceSets.main.java.setSrcDirs([])
+tasks.named('compileJava', JavaCompile) { source selected.values() }
+tasks.named('sourcesJar', Jar) {
+	selected.each { path, sourceFile ->
+		from(sourceFile) { into path.substring(0, path.lastIndexOf('/')) }
+	}
+}
 sourceSets.main.resources.srcDirs '../../src/main/resources', '../neoforge-common/src/main/resources'
 def targetTestDir = file("../../tests/platforms/${projectDir.name}/test/java")
 sourceSets.test.java.setSrcDirs(['../../tests/platforms/neoforge-common/test/java'] + (targetTestDir.directory ? [targetTestDir] : []))

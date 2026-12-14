@@ -4,12 +4,13 @@ import io.github.bingkkni.noloadingscreen.core.TransferHud;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
-/** Typed access to client UI ownership for Minecraft 26.2+. */
+/** 26.2+ 客户端界面、聊天与覆盖层访问适配。 */
 public final class ClientUi {
 	private ClientUi() {}
 
@@ -34,6 +35,9 @@ public final class ClientUi {
 	public static void systemMessage(final Minecraft client, final Component message) { client.gui.chatListener().handleSystemMessage(message, false); }
 	public static void localMessage(final ChatComponent chat, final Component message) { chat.addClientSystemMessage(message); }
 	public static Component savingLevel() { return Gui.SAVING_LEVEL; }
+	public static boolean isSavingScreen(final @Nullable Screen screen) {
+		return screen instanceof GenericMessageScreen && savingLevel().equals(screen.getTitle());
+	}
 
 	public static void resetTransferOverlays(final Minecraft client) {
 		client.gui.hud.getBossOverlay().reset();

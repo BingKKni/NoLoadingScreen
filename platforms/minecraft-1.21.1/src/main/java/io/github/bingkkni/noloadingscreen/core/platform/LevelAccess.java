@@ -11,16 +11,20 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.pattern.BlockInWorld;
 import net.minecraft.world.phys.Vec3;
 
-/** Chunk readiness and entity level/ground access for Minecraft 1.21.1. */
+/** 1.21.1 区块加载查询、实体世界与物品放置权限适配。 */
 public final class LevelAccess {
 	private LevelAccess() {}
 
 	public static void release(final LevelLoadStatusManager manager) {
-		// LevelLoadStatusManagerMixin advances vanilla's state machine during manager.tick().
+		// 1.21.1 由 LevelLoadStatusManagerMixin 在 manager.tick() 中放行状态机
 	}
 
 	public static Level entityLevel(final Entity entity) {
 		return entity.level();
+	}
+
+	public static void addLocalEntity(final ClientLevel level, final Entity entity) {
+		level.addEntity(entity);
 	}
 
 	public static boolean isOnGround(final Entity entity) {

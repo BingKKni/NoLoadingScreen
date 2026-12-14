@@ -46,6 +46,7 @@ def sourceLayers = [
 		exclude '**/platform/FabricBootstrap.java',
 			'**/compat/ModMenuIntegration.java',
 			'**/platform/FrameSurface.java',
+			'**/platform/WorldPreloadBridge.java',
 			'**/mixin/AvatarAccessor.java',
 			'**/mixin/ClientAvatarStateMixin.java',
 			'**/mixin/LevelLoadTrackerMixin.java',

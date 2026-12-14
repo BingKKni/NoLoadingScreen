@@ -4,12 +4,13 @@ import io.github.bingkkni.noloadingscreen.core.TransferHud;
 import io.github.bingkkni.noloadingscreen.core.mixin.MinecraftFrameAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
-/** Minecraft 1.21.1 UI helpers. */
+/** 1.21.1 客户端界面、聊天与跨服 HUD 操作适配。 */
 public final class ClientUi {
 	private ClientUi() {}
 
@@ -52,6 +53,10 @@ public final class ClientUi {
 
 	public static Component savingLevel() {
 		return Component.translatable("menu.savingLevel");
+	}
+
+	public static boolean isSavingScreen(final @Nullable Screen screen) {
+		return screen instanceof GenericMessageScreen && savingLevel().equals(screen.getTitle());
 	}
 
 	public static void resetTransferOverlays(final Minecraft client) {

@@ -3,12 +3,13 @@ package io.github.bingkkni.noloadingscreen.core.platform;
 import io.github.bingkkni.noloadingscreen.core.TransferHud;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
-/** Minecraft 26.1 keeps screen, overlay and chat ownership on Minecraft. */
+/** 26.1 界面、叠层与聊天访问适配（所有权仍在 Minecraft 上）。 */
 public final class ClientUi {
 	private ClientUi() {}
 
@@ -29,6 +30,9 @@ public final class ClientUi {
 	public static void systemMessage(final Minecraft client, final Component message) { client.getChatListener().handleSystemMessage(message, false); }
 	public static void localMessage(final ChatComponent chat, final Component message) { chat.addClientSystemMessage(message); }
 	public static Component savingLevel() { return Component.translatable("menu.savingLevel"); }
+	public static boolean isSavingScreen(final @Nullable Screen screen) {
+		return screen instanceof GenericMessageScreen && savingLevel().equals(screen.getTitle());
+	}
 
 	public static void resetTransferOverlays(final Minecraft client) {
 		client.gui.getBossOverlay().reset();

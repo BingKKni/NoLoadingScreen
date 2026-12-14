@@ -1,12 +1,17 @@
 package io.github.bingkkni.noloadingscreen.core.platform;
 
+import io.github.bingkkni.noloadingscreen.core.CapeState;
 import io.github.bingkkni.noloadingscreen.core.mixin.LivingEntityAccessor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 
-/** Arm swing and walk animation bookkeeping for the disposable player (1.18.2 - 1.19.2). */
+/** 1.18.2–1.19.2 占位玩家挥臂、步态与披风状态适配。 */
 public final class PlayerAnimation {
 	private PlayerAnimation() {}
+
+	public static CapeState capeState(final LocalPlayer player) {
+		return (CapeState) player;
+	}
 
 	public static void updateWalk(final LocalPlayer player, final float distance) {
 		player.animationSpeedOld = player.animationSpeed;

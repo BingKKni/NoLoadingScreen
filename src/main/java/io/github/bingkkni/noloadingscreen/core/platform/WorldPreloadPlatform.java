@@ -43,26 +43,18 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.WorldStem;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.clock.ClockNetworkState;
-import net.minecraft.world.clock.ClockState;
-import net.minecraft.world.clock.PackedClockStates;
-import net.minecraft.world.clock.ServerClockManager;
-import net.minecraft.world.clock.WorldClock;
-import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.level.ChunkPos;
@@ -82,15 +74,13 @@ import net.minecraft.world.level.dimension.BuiltinDimensionTypes;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.WorldGenSettings;
-import net.minecraft.world.level.saveddata.WeatherData;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import net.minecraft.world.level.storage.WorldData;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Read-only save inspection, Anvil region decoding, chunk mounting, and motion handoff (26.2+). */
+/** 1.21.11+ 只读存档解析、Anvil 区块解码、挂载与运动交接。 */
 public final class WorldPreloadPlatform {
 	private static final long NOON_TICKS = 6000L;
 
@@ -176,7 +166,7 @@ public final class WorldPreloadPlatform {
 	}
 
 	public static WorldData worldDataOf(final WorldStem stem) {
-		return stem.worldDataAndGenSettings().data();
+		return WorldPreloadBridge.worldDataOf(stem);
 	}
 
 	public static boolean isIntegratedServer(final MinecraftServer server) {
@@ -195,12 +185,13 @@ public final class WorldPreloadPlatform {
 	}
 
 	public static WorldEnvironment newWorldEnvironment(final ServerLevel level) {
-		return new WorldEnvironment(level.getOverworldClockTime(), true, level.getRainLevel(1.0F), level.getThunderLevel(1.0F));
+		return new WorldEnvironment(WorldPreloadBridge.dayTimeOf(level), true, level.getRainLevel(1.0F), level.getThunderLevel(1.0F));
 	}
 
+	// 在服务端线程截取已就绪且光照正确的生成区块快照
 	public static @Nullable DecodedChunk snapshotGeneratedChunk(final ServerLevel level, final int x, final int z) {
 		var source = level.getChunkSource();
-		long column = ChunkPos.pack(x, z);
+		long column = WorldPreloadBridge.packChunkPos(x, z);
 		LevelChunk chunk = source.chunkMap.getChunkToSend(column);
 		var lightEngine = source.getLightEngine();
 		if (chunk == null || !chunk.isLightCorrect() || !lightEngine.lightOnInColumn(SectionPos.getZeroNode(x, z))) return null;
@@ -224,6 +215,7 @@ public final class WorldPreloadPlatform {
 		player.resetFallDistance();
 	}
 
+	// 只读解析旧档出生点、维度与玩家能力，仅匹配当前 DataVersion
 	public static @Nullable SpawnTarget readSpawnTarget(
 		final LevelStorageSource.@Nullable LevelStorageAccess access,
 		final @Nullable Dynamic<?> levelDataTag,
@@ -260,13 +252,14 @@ public final class WorldPreloadPlatform {
 
 		GameType gameType = GameType.byId(playerTag.getIntOr("playerGameType", GameType.SURVIVAL.getId()));
 		CompoundTag abilities = playerTag.getCompoundOrEmpty("abilities");
-		// Respect world NBT flight permissions rather than inferring flight from Creative mode.
+		// 严格遵循存档 NBT 的飞行权限，不按创造模式擅自开启
 		boolean mayFly = abilities.contains("mayfly")
 			? abilities.getBooleanOr("mayfly", false)
 			: gameType == GameType.SPECTATOR;
 		boolean flying = mayFly && (abilities.contains("flying")
 			? abilities.getBooleanOr("flying", false)
 			: gameType == GameType.SPECTATOR);
+		// 骑乘、睡眠或死亡状态下禁止占位期提前位移
 		boolean movementAllowed = !playerTag.contains("RootVehicle")
 			&& !playerTag.contains("SleepingX")
 			&& playerTag.getFloatOr("Health", 20.0F) > 0.0F;
@@ -300,7 +293,7 @@ public final class WorldPreloadPlatform {
 			.result()
 			.orElse(null);
 
-		List<Path> candidates = new ArrayList<Path>(4);
+		List<Path> candidates = new ArrayList<>(4);
 		Path playerDir = access.getLevelPath(LevelResource.PLAYER_DATA_DIR);
 		Path oldPlayerDir = access.getLevelPath(LevelResource.PLAYER_OLD_DATA_DIR);
 		if (profileUuid != null) candidates.add(playerDir.resolve(profileUuid + ".dat"));
@@ -358,8 +351,7 @@ public final class WorldPreloadPlatform {
 	) {
 		if (stem == null) return null;
 		RegistryAccess.Frozen registries = stem.registries().compositeAccess();
-		WorldData data = stem.worldDataAndGenSettings().data();
-		WorldGenSettings gen = stem.worldDataAndGenSettings().genSettings();
+		WorldData data = WorldPreloadBridge.worldDataOf(stem);
 
 		Holder<DimensionType> dimType = null;
 		int seaLevel = 63;
@@ -377,7 +369,7 @@ public final class WorldPreloadPlatform {
 		}
 		if (dimType == null) return null;
 
-		long biomeZoomSeed = BiomeManager.obfuscateSeed(gen.options().seed());
+		long biomeZoomSeed = BiomeManager.obfuscateSeed(WorldPreloadBridge.worldSeedOf(stem));
 		return new WorldStemSettings(
 			registries,
 			data.enabledFeatures(),
@@ -396,54 +388,14 @@ public final class WorldPreloadPlatform {
 		final @Nullable WorldEnvironment env,
 		final long gameTime
 	) {
-		if (env == null) return;
-		long overworldTicks = env.hasClock() ? env.overworldTicks() : NOON_TICKS;
-		try {
-			Holder<WorldClock> clock = registries.lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(WorldClocks.OVERWORLD);
-			listener.clockManager().handleUpdates(
-				gameTime,
-				Map.of(clock, new ClockNetworkState(overworldTicks, 0.0F, 1.0F))
-			);
-		} catch (RuntimeException ignored) {
-			// Real server clock sync updates the connection shortly after login.
-		}
+		WorldPreloadBridge.seedConnectionClock(listener, registries, env, gameTime, NOON_TICKS);
 	}
 
 	public static WorldEnvironment readEnvironment(
 		final LevelStorageSource.LevelStorageAccess access,
 		final RegistryAccess registries
 	) {
-		long overworldTicks = NOON_TICKS;
-		boolean hasClock = false;
-		float rainLevel = 0.0F;
-		float thunderLevel = 0.0F;
-
-		try {
-			Path path = ServerClockManager.TYPE.id().withSuffix(".dat").resolveAgainst(access.getLevelPath(LevelResource.DATA));
-			CompoundTag data = NbtIo.readCompressed(path, NbtAccounter.defaultQuota()).getCompoundOrEmpty("data");
-			var clock = registries.lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(WorldClocks.OVERWORLD);
-			ClockState state = PackedClockStates.CODEC.parse(RegistryOps.create(NbtOps.INSTANCE, registries), data)
-				.result().map(packed -> packed.clocks().get(clock)).orElse(null);
-			if (state != null) {
-				overworldTicks = state.totalTicks();
-				hasClock = true;
-			}
-		} catch (IOException | RuntimeException ignored) {
-			// Default noon clock remains safe when saved clock data is absent.
-		}
-
-		try {
-			Optional<WeatherData> weather = LevelStorageSource.readExistingSavedData(access, registries, WeatherData.TYPE).result();
-			if (weather.isPresent()) {
-				WeatherData data = weather.get();
-				rainLevel = data.isRaining() ? 1.0F : 0.0F;
-				thunderLevel = data.isThundering() ? 1.0F : 0.0F;
-			}
-		} catch (RuntimeException ignored) {
-			// Default clear weather remains safe when weather data is absent.
-		}
-
-		return new WorldEnvironment(overworldTicks, hasClock, rainLevel, thunderLevel);
+		return WorldPreloadBridge.readEnvironment(access, registries, NOON_TICKS);
 	}
 
 	public static Object createDecoderContext(final WorldStemSettings settings) {
@@ -470,6 +422,7 @@ public final class WorldPreloadPlatform {
 		);
 	}
 
+	// 后台线程解压并解码 Anvil 区块为可挂载快照与区块包
 	public static @Nullable DecodedChunk decodeChunk(
 		final int chunkX,
 		final int chunkZ,
@@ -504,10 +457,11 @@ public final class WorldPreloadPlatform {
 			NoLoadingScreen.LOGGER.debug("[preload] failed to parse chunk {},{}", chunkX, chunkZ, e);
 			return null;
 		}
+		// 仅保留校验通过的完整光照区块
 		if (parsed == null || !parsed.lightCorrect() || !parsed.chunkStatus().isOrAfter(ChunkStatus.FULL)) {
 			return null;
 		}
-		if (parsed.chunkPos().x() != chunkX || parsed.chunkPos().z() != chunkZ) {
+		if (WorldPreloadBridge.chunkX(parsed.chunkPos()) != chunkX || WorldPreloadBridge.chunkZ(parsed.chunkPos()) != chunkZ) {
 			return null;
 		}
 
@@ -546,10 +500,11 @@ public final class WorldPreloadPlatform {
 			sectionBytes = new byte[rawBuf.readableBytes()];
 			rawBuf.readBytes(sectionBytes);
 		} finally {
+			// 释放临时序列化缓冲区
 			rawBuf.release();
 		}
 
-		Map<Heightmap.Types, long[]> heightmaps = new EnumMap<Heightmap.Types, long[]>(Heightmap.Types.class);
+		Map<Heightmap.Types, long[]> heightmaps = new EnumMap<>(Heightmap.Types.class);
 		for (Map.Entry<Heightmap.Types, long[]> entry : parsed.heightmaps().entrySet()) {
 			if (entry.getKey().sendToClient() && entry.getValue() != null) {
 				heightmaps.put(entry.getKey(), entry.getValue().clone());
@@ -587,6 +542,7 @@ public final class WorldPreloadPlatform {
 		);
 	}
 
+	// 仅保留坐标合法的原版命名空间方块实体
 	private static List<BlockEntitySeed> extractSafeBlockEntities(
 		final int chunkX,
 		final int chunkZ,
@@ -594,7 +550,7 @@ public final class WorldPreloadPlatform {
 		final List<CompoundTag> tags
 	) {
 		if (tags.isEmpty()) return List.of();
-		List<BlockEntitySeed> seeds = new ArrayList<BlockEntitySeed>();
+		List<BlockEntitySeed> seeds = new ArrayList<>();
 		for (CompoundTag tag : tags) {
 			String idStr = tag.getStringOr("id", "");
 			if (idStr.isEmpty()) continue;
@@ -627,7 +583,7 @@ public final class WorldPreloadPlatform {
 			buf.writeVarInt(heightmaps.size());
 			for (Map.Entry<Heightmap.Types, long[]> entry : heightmaps.entrySet()) {
 				Heightmap.Types.STREAM_CODEC.encode(buf, entry.getKey());
-				ByteBufCodecs.LONG_ARRAY.encode(buf, entry.getValue());
+				WorldPreloadBridge.writeHeightmapLongs(buf, entry.getValue());
 			}
 
 			buf.writeVarInt(chunk.sectionBytes().length);
@@ -640,7 +596,7 @@ public final class WorldPreloadPlatform {
 				buf.writeByte(packedXZ);
 				buf.writeShort(seed.pos().getY());
 				ByteBufCodecs.registry(Registries.BLOCK_ENTITY_TYPE).encode(buf, seed.type());
-				ByteBufCodecs.OPTIONAL_COMPOUND_TAG.encode(buf, Optional.of(seed.tag()));
+				WorldPreloadBridge.writeBlockEntityTag(buf, seed.tag());
 			}
 
 			DataLayer[] sky = chunk.skyLight();
@@ -650,8 +606,8 @@ public final class WorldPreloadPlatform {
 			BitSet blockYMask = new BitSet(lightCount);
 			BitSet emptySkyYMask = new BitSet(lightCount);
 			BitSet emptyBlockYMask = new BitSet(lightCount);
-			List<byte[]> skyUpdates = new ArrayList<byte[]>(hasSkyLight ? lightCount : 0);
-			List<byte[]> blockUpdates = new ArrayList<byte[]>(lightCount);
+			List<byte[]> skyUpdates = new ArrayList<>(hasSkyLight ? lightCount : 0);
+			List<byte[]> blockUpdates = new ArrayList<>(lightCount);
 
 			for (int i = 0; i < lightCount; i++) {
 				if (hasSkyLight) {
@@ -672,21 +628,18 @@ public final class WorldPreloadPlatform {
 				}
 			}
 
-			PreloadLightPacket.writeMask(buf, skyYMask);
-			PreloadLightPacket.writeMask(buf, blockYMask);
-			PreloadLightPacket.writeMask(buf, emptySkyYMask);
-			PreloadLightPacket.writeMask(buf, emptyBlockYMask);
-			buf.writeVarInt(skyUpdates.size());
-			for (byte[] bytes : skyUpdates) buf.writeByteArray(bytes);
-			buf.writeVarInt(blockUpdates.size());
-			for (byte[] bytes : blockUpdates) buf.writeByteArray(bytes);
+			WorldPreloadBridge.writeLightSectionData(
+				buf, skyYMask, blockYMask, emptySkyYMask, emptyBlockYMask, skyUpdates, blockUpdates
+			);
 
 			return ClientboundLevelChunkWithLightPacket.STREAM_CODEC.decode(buf);
 		} finally {
+			// 释放临时发包编码缓冲
 			raw.release();
 		}
 	}
 
+	// 在客户端主线程将预解码区块包注入占位 ClientLevel
 	public static boolean mountChunk(
 		final @Nullable ClientPacketListener listener,
 		final ClientLevel level,
@@ -701,11 +654,13 @@ public final class WorldPreloadPlatform {
 		try {
 			PreloadChunkTarget.install(listener, packet);
 		} finally {
+			// 确保异常时也清除包注入标记
 			WorldPreload.endPacketInjection();
 		}
 		return level.getChunkSource().hasChunk(chunk.chunkX(), chunk.chunkZ());
 	}
 
+	// 构建区块网格前冲刷待处理光照队列
 	public static void flushLightBeforeRegions(final @Nullable ClientLevel level) {
 		if (level != null && (LoadingWork.active() || WorldPreload.hasPendingPromotionLight(level))) {
 			flushLightUpdates(level);
@@ -715,13 +670,14 @@ public final class WorldPreloadPlatform {
 	public static void flushLightUpdates(final ClientLevel level) {
 		((RetainedLightQueue) level).nls$flushLightQueue();
 		level.getChunkSource().getLightEngine().runLightUpdates();
-		WorldPreload.dirtyCommittedPromotionLight(level);
+		WorldPreloadBridge.afterLightFlushed(level);
 	}
 
 	public static boolean isUnverifiedSeed(final ChunkPos pos, final WorldPreload.SeedChecker checker) {
-		return checker.contains(pos.x(), pos.z());
+		return checker.contains(WorldPreloadBridge.chunkX(pos), WorldPreloadBridge.chunkZ(pos));
 	}
 
+	// 校验预加载 ClientLevel 元数据是否与真实登录包完全一致
 	public static boolean matchesLoginMetadata(
 		final ClientLevel candidate,
 		final WorldStemSettings settings,
@@ -741,20 +697,21 @@ public final class WorldPreloadPlatform {
 		if (!matches) {
 			NoLoadingScreen.LOGGER.info(
 				"[preload] login metadata diverged (dim={} minY={} height={} sky={} debug={} flat={} sea={} hardcore={} seed={}); rebuilding",
-				Boolean.valueOf(candidate.dimension().equals(spawn.dimension())),
-				Boolean.valueOf(candidate.dimensionType().minY() == spawn.dimensionType().value().minY()),
-				Boolean.valueOf(candidate.dimensionType().height() == spawn.dimensionType().value().height()),
-				Boolean.valueOf(candidate.dimensionType().hasSkyLight() == spawn.dimensionType().value().hasSkyLight()),
-				Boolean.valueOf(candidate.isDebug() == spawn.isDebug()),
-				Boolean.valueOf(settings.isFlat() == spawn.isFlat()),
-				Boolean.valueOf(settings.seaLevel() == spawn.seaLevel()),
-				Boolean.valueOf(settings.hardcore() == packet.hardcore()),
-				Boolean.valueOf(settings.biomeZoomSeed() == spawn.seed())
+				candidate.dimension().equals(spawn.dimension()),
+				candidate.dimensionType().minY() == spawn.dimensionType().value().minY(),
+				candidate.dimensionType().height() == spawn.dimensionType().value().height(),
+				candidate.dimensionType().hasSkyLight() == spawn.dimensionType().value().hasSkyLight(),
+				candidate.isDebug() == spawn.isDebug(),
+				settings.isFlat() == spawn.isFlat(),
+				settings.seaLevel() == spawn.seaLevel(),
+				settings.hardcore() == packet.hardcore(),
+				settings.biomeZoomSeed() == spawn.seed()
 			);
 		}
 		return matches;
 	}
 
+	// 将占位期合法位移与朝向同步给服务端真实玩家
 	public static boolean applyServerMotionSync(
 		final ServerPlayer player,
 		final PreloadMotionState snap,
@@ -792,6 +749,7 @@ public final class WorldPreloadPlatform {
 		return true;
 	}
 
+	// 采样客户端占位玩家的位置、速度、朝向与姿态快照
 	public static PreloadMotionState captureClientMotionState(
 		final LocalPlayer player,
 		final String dimensionId,
@@ -829,6 +787,7 @@ public final class WorldPreloadPlatform {
 		);
 	}
 
+	// 交接时将占位期客户端运动与视角状态回填到真实玩家
 	public static void applyClientMotionState(
 		final LocalPlayer player,
 		final PreloadMotionState state,

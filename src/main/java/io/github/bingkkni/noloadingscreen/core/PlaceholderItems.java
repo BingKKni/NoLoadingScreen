@@ -2,6 +2,7 @@ package io.github.bingkkni.noloadingscreen.core;
 
 import io.github.bingkkni.noloadingscreen.core.mixin.EntityAccessor;
 import io.github.bingkkni.noloadingscreen.core.mixin.ItemEntityAccessor;
+import io.github.bingkkni.noloadingscreen.core.platform.LevelAccess;
 import io.github.bingkkni.noloadingscreen.core.platform.PlayerAnimation;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -12,7 +13,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
-/** Client-local dropped item entities inside the disposable placeholder world. */
+/** 占位世界中的本地掉落物物理模拟与拾取处理。 */
 public final class PlaceholderItems {
 	private static final Map<ItemEntity, Integer> items = new IdentityHashMap<>();
 	private static int nextId = -1;
@@ -23,6 +24,7 @@ public final class PlaceholderItems {
 		return items.containsKey(entity);
 	}
 
+	// 清理全部本地掉落物并确保集合置空
 	public static void clear() {
 		try {
 			for (ItemEntity item : items.keySet()) item.discard();
@@ -45,19 +47,21 @@ public final class PlaceholderItems {
 		if (!held.isEmpty()) drop(player, held.split(wholeStack ? held.getCount() : 1));
 	}
 
+	// 分配负实体 ID 生成本地掉落物并挂载到占位世界
 	public static void drop(final LocalPlayer player, final ItemStack stack) {
 		if (!PlaceholderWorld.owns(player) || stack.isEmpty()) return;
-		ClientLevel level = (ClientLevel) player.level();
+		ClientLevel level = (ClientLevel) LevelAccess.entityLevel(player);
 		ItemEntity item = new ItemEntity(level, player.getX(), player.getEyeY() - 0.3, player.getZ(), stack.copy());
 		while (level.getEntity(nextId) != null) nextId--;
 		item.setId(nextId--);
 		item.setDeltaMovement(player.getLookAngle().scale(0.3).add(0.0, 0.1, 0.0));
 		item.setOldPosAndRot();
-		level.addEntity(item);
+		LevelAccess.addLocalEntity(level, item);
 		items.put(item, 40);
 		PlayerAnimation.swingAttack(player);
 	}
 
+	// 每刻推进本地掉落物重力碰撞与玩家近距拾取
 	public static void tick(final LocalPlayer player) {
 		if (!PlaceholderWorld.owns(player)) return;
 		for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
@@ -94,7 +98,7 @@ public final class PlaceholderItems {
 			animation.nls$age(animation.nls$age() + 1);
 		}
 		if (player.isSpectator()) return;
-		for (ItemEntity item : player.level().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(1.0, 0.5, 1.0))) {
+		for (ItemEntity item : LevelAccess.entityLevel(player).getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(1.0, 0.5, 1.0))) {
 			ItemEntityAccessor pickup = (ItemEntityAccessor) item;
 			int delay = pickup.nls$pickupDelay();
 			if (!owns(item) && delay > 0 && delay < 32767) pickup.nls$pickupDelay(delay - 1);

@@ -3,12 +3,13 @@ package io.github.bingkkni.noloadingscreen.core.platform;
 import io.github.bingkkni.noloadingscreen.core.TransferHud;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
-/** Minecraft 1.21 UI remains owned by Minecraft, not the later Gui controller. */
+/** 1.21 客户端界面、聊天与跨服 HUD 操作适配（UI 仍由 Minecraft 持有）。 */
 public final class ClientUi {
 	private ClientUi() {}
 
@@ -29,6 +30,9 @@ public final class ClientUi {
 	public static void systemMessage(final Minecraft client, final Component message) { client.getChatListener().handleSystemMessage(message, false); }
 	public static void localMessage(final ChatComponent chat, final Component message) { chat.addMessage(message); }
 	public static Component savingLevel() { return Component.translatable("menu.savingLevel"); }
+	public static boolean isSavingScreen(final @Nullable Screen screen) {
+		return screen instanceof GenericMessageScreen && savingLevel().equals(screen.getTitle());
+	}
 
 	public static void resetTransferOverlays(final Minecraft client) {
 		client.gui.getBossOverlay().reset();
