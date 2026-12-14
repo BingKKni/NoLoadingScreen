@@ -60,10 +60,7 @@ def prepare_run_dir(target_key: str, run_name: str, mod_jars: list, include_nls:
     mods_dir.mkdir(parents=True, exist_ok=True)
     cfg_dir.mkdir(parents=True, exist_ok=True)
 
-    if target_key != "forge-1.16.5":
-        (cfg_dir / "fml.toml").write_text("earlyWindowControl = false\nsplashscreen = false\n", encoding="utf-8")
-    else:
-        (cfg_dir / "fml.toml").write_text("splashscreen = false\n", encoding="utf-8")
+    (cfg_dir / "fml.toml").write_text("earlyWindowControl = false\nsplashscreen = false\n", encoding="utf-8")
 
     # Keep Dynamic FPS enabled while setting unfocused/invisible target FPS to 60 so background test windows render frames
     (cfg_dir / "dynamic_fps.json").write_text(
@@ -180,7 +177,7 @@ def run_client(target_key: str, run_dir: Path, extra_props: dict, timeout_sec: i
 
 def run_mandatory(targets_filter=None):
     results = {}
-    targets = ["forge-1.16.5", "forge-1.18.2", "forge-1.19.2", "forge-1.20.1"]
+    targets = ["forge-1.18.2", "forge-1.19.2", "forge-1.20.1"]
     if targets_filter:
         targets = [t for t in targets if t in targets_filter]
 

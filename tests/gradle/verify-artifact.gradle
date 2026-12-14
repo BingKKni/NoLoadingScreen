@@ -1,4 +1,4 @@
-// Verifies distributable artifacts across Java 8 (52), Java 17 (61), Java 21 (65), and Java 25 (69) builds.
+// Verifies distributable artifacts across Java 17 (61), Java 21 (65), and Java 25 (69) builds.
 tasks.register('verifyReleaseArtifact') {
     group = 'verification'
     description = 'Check release metadata, shared icon, exact target Java classfile version, refmap, and test/loader isolation.'
@@ -9,7 +9,7 @@ tasks.register('verifyReleaseArtifact') {
         def iconPath = 'assets/noloadingscreen/icon.png'
         def metadataIconPath = project.findProperty('artifactIcon') ?: iconPath
         def sourceIcon = new File(repositoryRoot, 'src/main/resources/' + iconPath)
-        int expectedMajor = [8: 52, 17: 61, 21: 65, 25: 69][targetJavaVersion as int]
+        int expectedMajor = [17: 61, 21: 65, 25: 69][targetJavaVersion as int]
         if (expectedMajor == 0) throw new GradleException("Unsupported targetJavaVersion: ${targetJavaVersion}")
 
         new java.util.zip.ZipFile(artifact).withCloseable { zip ->

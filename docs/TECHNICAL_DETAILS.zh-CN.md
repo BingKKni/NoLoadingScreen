@@ -4,10 +4,10 @@
 
 ## 1. 构建目标与工具链
 
-1.3.1 版本定义了 **18 个构建目标**，覆盖 **24 个游戏与加载器组合**，每个目标都会生成正式包和源码包。`26.1.x` 产物无需重新编译即可同时用于 `26.1`、`26.1.1` 和 `26.1.2`；旧版 Fabric 产物则精确声明 Minecraft 版本，以免波浪号范围放行不兼容的后续补丁版。
+主线定义了 **17 个构建目标**，覆盖 **23 个游戏与加载器组合**（Forge 1.16.5 / Java 8 已归档至 `legacy/1.16.5` 分支），每个目标都会生成正式包和源码包。`26.1.x` 产物无需重新编译即可同时用于 `26.1`、`26.1.1` 和 `26.1.2`；旧版 Fabric 产物则精确声明 Minecraft 版本，以免波浪号范围放行不兼容的后续补丁版。
 
 | Minecraft | 加载器 | 最低运行 Java | Gradle 项目 | 正式文件名后缀 |
-|---|---|---:|---|---|
+|:---:|:---:|:---:|:---:|:---:|
 | 26.1.x | Fabric | 25 | `platforms/fabric-26.1` | `Fabric-26.1.x.jar` |
 | 26.1.x | NeoForge | 25 | `platforms/neoforge-26.1` | `NeoForge-26.1.x.jar` |
 | 26.1.x | Forge | 25 | `platforms/forge-26.1` | `Forge-26.1.x.jar` |
@@ -25,17 +25,16 @@
 | 1.20.1 | Forge | 17 | `platforms/forge-1.20.1` | `Forge-1.20.1.jar` |
 | 1.19.2 | Forge | 17 | `platforms/forge-1.19.2` | `Forge-1.19.2.jar` |
 | 1.18.2 | Forge | 17 | `platforms/forge-1.18.2` | `Forge-1.18.2.jar` |
-| 1.16.5 | Forge | 8 | `platforms/forge-1.16.5` | `Forge-1.16.5.jar` |
 
-正式文件名统一以 `NoLoadingScreen-1.3.1-` 开头。1.21.11 及以下版本需要混淆映射，26.1 起本体不再混淆。旧版 Fabric 使用 Intermediary，旧版 Forge 使用 SRG 和 Mixin refmap。Forge 1.16.5 的编译和运行均基于原生 Java 8（字节码版本 52）；Java 17、21、25 目标的字节码上限分别为 61、65、69。
+正式文件名统一以 `NoLoadingScreen-1.3.1-` 开头。1.21.11 及以下版本需要混淆映射，26.1 起本体不再混淆。旧版 Fabric 使用 Intermediary，旧版 Forge 使用 SRG 和 Mixin refmap。Java 17、21、25 目标的字节码上限分别为 61、65、69。
 
 Gradle 需使用 **JDK 25** 启动，同时安装各目标对应的最低版本 JDK 供工具链发现。CI 将运行 JDK 与 Gradle JDK 分开安装，因为高版本 Java 能跑通 Gradle 并不代表满足最低运行环境要求。
 
 ```bash
-./gradlew buildAll       # 编译全部 18 个正式目标并汇总至 build/dist
+./gradlew buildAll       # 编译全部 17 个正式目标并汇总至 build/dist
 ./gradlew build check
 ./gradlew -p platforms/fabric-1.20.1 build check
-./gradlew -p platforms/forge-1.16.5 build check
+./gradlew -p platforms/forge-1.18.2 build check
 ```
 
 每次正式打包任务都会把最终 JAR 复制到根目录 `build/dist/`，同时保留各自的 `build/libs/`；`build/dist/` 只收集可直接安装的正式包，不收源码、开发或测试包。`buildAll` 只编译打包不跑测试，单目标 `build` 也只处理当前选中的目标。`build/dist/` 中其他版本的旧文件会保留，直到根目录执行 `clean`。
@@ -52,7 +51,7 @@ Forge 26.3 编译基线为 `66.0.0`，NeoForge 26.3 为 `26.3.0.76`。CI 还会�
 
 ## 2. 结构与加载机制
 
-正式源码位于 `src/main` 及按版本分层的 `platforms/` 覆盖层中。游戏版本与加载器差异收口在 `core/platform/` 和对应 Mixin 宿主里。`minecraft-1.21.1` 为 Fabric 和 NeoForge 共用原版适配；`minecraft-1.20.1` 服务 Fabric/Forge，并作为 Forge 1.19.2 与 1.18.2 的共用基础层；Forge 1.16.5 保留兼容 Java 8 的宿主实现，不把现代语法限制扩散到新版本源码。
+正式源码位于 `src/main` 及按版本分层的 `platforms/` 覆盖层中。游戏版本与加载器差异收口在 `core/platform/` 和对应 Mixin 宿主里。`minecraft-1.21.1` 为 Fabric 和 NeoForge 共用原版适配；`minecraft-1.20.1` 服务 Fabric/Forge，并作为 Forge 1.19.2 与 1.18.2 的共用基础层。主线共享代码统一采用 Java 17+ 基线。
 
 纳入版本管理的测试源码、夹具、Mixin、资源、启动器和验证脚本都在 `tests/` 下，保持共享层和平台层分离（Gradle 脚本在 `tests/gradle`，双端联机代理夹具在 `tests/serverAcceptance`）。生成的类文件、下载的第三方 JAR、日志与隔离存档放在 `build/` 或依赖缓存里，不会打进正式包。
 
@@ -61,7 +60,7 @@ Forge 26.3 编译基线为 `66.0.0`，NeoForge 26.3 为 `26.3.0.76`。CI 还会�
 配置文件包含八项功能开关和六项分场景加载信息浮层开关：
 
 | 字段 | 默认值 | 范围 |
-|---|---|---|
+|:---:|:---:|:---:|
 | `enabled` | `true` | 总开关 |
 | `loadWorld` | `true` | 单人进入已有世界（兼容 `enterWorld` 别名） |
 | `createWorld` | `true` | 单人创建新世界 |
@@ -75,7 +74,7 @@ Forge 26.3 编译基线为 `66.0.0`，NeoForge 26.3 为 `26.3.0.76`。CI 还会�
 
 旧配置文件里的 `loadingOverlay: true` 在缺少新浮层字段时会自动迁移为全部 6 项开启；`loadWorld: false` 且没有 `createWorld` 时则同步迁移为 `createWorld: false`。设置页分为主界面和两个二级菜单（「加载世界」与「加载信息浮层」，底部均有「返回」按钮）；某场景的功能关闭时，浮层二级菜单里对应的按钮会锁定为不可点击并显示为开，同时保留原有的持久化设置，等重新开启功能后恢复。`/nls`、`/noloadingscreen`、`/noloadscreens` 在全部版本与加载器下都受 `ChatScreen.keyPressed` 保护不会被回车直接关掉，并通过本地 Brigadier 节点把命令补全合并进客户端聊天提示中，不修改服务端命令树。
 
-进入加载流程时会捕获全部八项设置（包括禁用的项目）。启动、登录和占位失败回退沿用同一份快照，直到世界就绪、取消或出现致命错误才释放。在单人世界资源准备阶段取消或断开时，会在服务端启动前中止后续开图流程，并关闭已加载的 `WorldStem` 和存档锁；原版确认弹窗只会释放占位世界，不会误取消后续加载。保存流程使用独立策略快照；Forge 1.16.5 通过私有重定位的 Java 8 MixinExtras 做异常安全清理，防止保存失败后残留策略或世界引用。
+进入加载流程时会捕获全部八项设置（包括禁用的项目）。启动、登录和占位失败回退沿用同一份快照，直到世界就绪、取消或出现致命错误才释放。在单人世界资源准备阶段取消或断开时，会在服务端启动前中止后续开图流程，并关闭已加载的 `WorldStem` 和存档锁；原版确认弹窗只会释放占位世界，不会误取消后续加载。保存流程使用独立策略快照并保证异常安全清理，防止保存失败后残留策略或世界引用。
 
 `JoinClassTypes` 提供可重映射的通用预热类引用，版本专有类型放进 `EnvironmentWarmup`。这样旧版 Fabric 重映射后类名依然有效，旧版本游戏也不会去加载尚不存在的新类。
 
@@ -85,14 +84,14 @@ Forge 26.3 编译基线为 `66.0.0`，NeoForge 26.3 为 `26.3.0.76`。CI 还会�
 
 ### 预加载模式与原地晋升
 
-全部 18 个目标（`26.3` 到 `1.16.5` Forge）均采用三段式流水线预加载与原地晋升：
+全部 17 个目标（`26.3` 到 `1.18.2` Forge）均采用三段式流水线预加载与原地晋升：
 
 1. **只读 Anvil 预取与后台解码**：`WorldPreload.begin` 解析玩家存档 NBT（`Pos`、`Rotation`、`Dimension`、`playerGameType`、`abilities.mayfly`/`abilities.flying` 与移动权限），通过 `AnvilRegionReader` 按出生点向外螺旋序只读预取 `.mca`/`.mcc` 压缩数据（每批读完立刻关闭 `FileChannel`）。维度配置与注册表就绪后，后台线程在 `WorldPreloadPlatform` 完成区块段、高度图和光照解包并预构区块数据包，主线程在 `WorldPreload.pump` 中按帧预算限量挂载并批量刷新光照。
 2. **飞行权限与姿态锁定**：是否允许飞行严格读取存档 NBT 中的 `abilities.mayfly`（仅当字段缺失时按旁观模式兜底，不直接按创造模式推断），并用 `abilities.flying` 保留浮空状态；加载期间通过 `PlaceholderControls.setFlightToggleLocked(true)` 锁定飞行切换（屏蔽双击空格起飞或取消飞行）。出生区块挂载后按原版速度允许提前行走、疾跑、潜行和跳跃，活动范围限制在已挂载区块内（处于骑乘、睡眠或生命值 `<= 0` 时退回仅允许转头）。
 3. **原地晋升与动作交接**：本地服务器发来登录包且元数据校验一致后，`WorldPreload.tryBeginPromotion` 原地分离预加载的 `ClientLevel` / `ClientWorld`（`PromotableClientLevel` / `PromotableClientWorld`），不重建渲染引擎或已编译区块网格。`PlayerListMixin` 在登录包发出前调用 `WorldPreload.applyServerSync`，将预加载期间的位置、视角、疾跑、潜行、着地与速度同步到集成服务端 `ServerPlayer`（受 `MAX_PRELOAD_TRAVEL_DIST` 与世界边界限制）；客户端在登录和初始传送/属性包到达时，除非检测到第三方模组在入服时主动传送了玩家，否则保留当前位置与疾跑状态并正常应用服务端属性和药水效果。`dirtyCommittedPromotionLight` 和 `LevelRendererMixin` 的即时可见性钩子保证已预加载区块在晋升后正确更新光照并直接显示。
 4. **新建世界首区块流式预览**：单人新建世界且同时开启 `createWorld` 与 `preloadMode` 时，服务端 `setInitialSpawn` 与 `prepareLevels` 保持原版和第三方模组完整生命周期不变。`MinecraftServerMixin` 与 `NewWorldPreview` 在服务端线程观察出生点与已达到 `FULL` 状态的周边区块（半径上限为 3），将其序列化为不可变 `DecodedChunk` 快照推入 `WorldPreload.readyQueue`；客户端惰性切换到可晋升场景并限制为**仅允许转头环顾**（`movementAllowed = false`，不向服务端回传位移），若预览无法安装则回退保留 `LevelLoadingScreen`，待建图完成发来登录包后原地晋升并应用游戏规则、时间、天气、奖励箱及模组初始逻辑。
 
-在 `1.16.5`–`1.20.1` 上，合成场景会在挂载前初始化区块缓存中心、绑定鼠标转头回调并使用占位时间插值第一人称手部动画。鼠标按键、滚轮和移动回调在执行时绑定占位世界并在 `finally` 中释放（包括同步进入世界过程中的嵌套回调）。保留场景下的挖掘通过离线连接调用原版交互控制器，碎屑进入本地独立推进与渲染的粒子组并保留原版音效，临时方块改动不会写回存档。旧版 Forge 模组图标置于 JAR 根目录以匹配模组列表资源接口。在 Forge `26.1`–`26.3` 上，`ForgeSectionCompilerMixin` 为异步工作线程中的 `SectionCompiler#compile` 提供当前占位世界或晋升中的世界，避免 `Minecraft#level` 暂为 `null` 时抛出空指针并泄漏 `SectionBufferBuilderPack` 缓冲池导致后续区块停止渲染。
+在 `1.18.2`–`1.20.1` 上，合成场景会在挂载前初始化区块缓存中心、绑定鼠标转头回调并使用占位时间插值第一人称手部动画。鼠标按键、滚轮和移动回调在执行时绑定占位世界并在 `finally` 中释放（包括同步进入世界过程中的嵌套回调）。保留场景下的挖掘通过离线连接调用原版交互控制器，碎屑进入本地独立推进与渲染的粒子组并保留原版音效，临时方块改动不会写回存档。旧版 Forge 模组图标置于 JAR 根目录以匹配模组列表资源接口。在 Forge `26.1`–`26.3` 上，`ForgeSectionCompilerMixin` 为异步工作线程中的 `SectionCompiler#compile` 提供当前占位世界或晋升中的世界，避免 `Minecraft#level` 暂为 `null` 时抛出空指针并泄漏 `SectionBufferBuilderPack` 缓冲池导致后续区块停止渲染。
 
 加载期间的暂停菜单拦截覆盖整个加速加载流程，而非仅限占位世界存在期。Esc 和直接打开原版 `PauseScreen` 的请求在晋升阶段仍会被拦截，就绪后恢复原版菜单。单人加载菜单只保留“回到游戏”，防止原版“保存并退出”打断尚未完成的加载；如果在更早的单人资源准备阶段取消，则会干净中止后续开图并释放 `WorldStem` 与存档锁。在已经进入预加载/开图之后的中途强行退出路径尚未作为独立退出流程实现，目前仍通过只保留“回到游戏”的暂停菜单拦截来规避。
 
@@ -118,7 +117,7 @@ GPU 验证入口：
 
 - 现代目标：`verifyRepairGpu -PassetsDir=/assets -PassetIndex=<index>`
 - Fabric 1.21.11 / 1.21.1 与 NeoForge 1.21.1：`verifyWorldGpu`
-- Fabric 1.20.1 与 Forge 1.16.5–1.20.1：`verifyGpuSmoke`
+- Fabric 1.20.1 与 Forge 1.18.2–1.20.1：`verifyGpuSmoke`
 - 根目录 Fabric 冷启动：`verifyFirstJoinGpu -PassetsDir=/assets -PassetIndex=<index>`
 - 全部 Fabric 目标：`verifyResourceGpu -PassetsDir=/assets -PassetIndex=<index>`（在不安装完整 Fabric API 时渲染中英文设置页；正式 JAR 内嵌对应版本的官方资源加载模块与所需的 API-base）
 - 真实双后端代理切换：`tests/serverAcceptance`（Velocity `3.4.0-SNAPSHOT` + 两台 Fabric 专用服务端，覆盖 `A -> B -> A` 开关切换、踢出、取消与重连）
@@ -142,7 +141,7 @@ GPU 验证入口：
 以下 Sodium 样本通过了创建、保存和预加载重进，晋升后均未发生全量地形重载：
 
 | Minecraft | Fabric | NeoForge |
-|---|---|---|
+|:---:|:---:|:---:|
 | 26.1 与 26.1.1 | 0.8.9 | 0.8.9 |
 | 26.1.2 | 0.9.4 | 0.9.2 |
 | 26.2 | 0.9.4 | 0.9.1 |

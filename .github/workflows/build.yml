@@ -21,7 +21,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      GRADLE_OPTS: '-Dorg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64'
+      GRADLE_OPTS: '-Dorg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64'
     strategy:
       fail-fast: false
       max-parallel: 9
@@ -55,10 +55,6 @@ jobs:
             java: '17'
             project: 'platforms/forge-1.18.2'
             artifacts: 'platforms/forge-1.18.2/build/libs/'
-          - target: forge-1.16.5
-            java: '8'
-            project: 'platforms/forge-1.16.5'
-            artifacts: 'platforms/forge-1.16.5/build/libs/'
           - target: fabric-26.2
             java: '25'
             project: '.'

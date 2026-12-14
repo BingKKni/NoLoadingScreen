@@ -1,8 +1,0 @@
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        mavenCentral()
-        maven { url = 'https://maven.minecraftforge.net/' }
-    }
-}
-rootProject.name = 'noloadingscreen-forge-1.16.5'

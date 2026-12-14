@@ -4,10 +4,10 @@
 
 ## 1. Targets and toolchains
 
-Version 1.3.1 defines **18 build targets** covering **24 game/loader combinations**. Each target produces a playable JAR and a sources JAR. The `26.1.x` artifact covers `26.1`, `26.1.1`, and `26.1.2` without rebuilding. Legacy Fabric artifacts declare their exact Minecraft version so a tilde range will not admit incompatible later patch releases.
+Mainline defines **17 build targets** covering **23 game/loader combinations** (Forge 1.16.5 / Java 8 is archived on the `legacy/1.16.5` branch). Each target produces a playable JAR and a sources JAR. The `26.1.x` artifact covers `26.1`, `26.1.1`, and `26.1.2` without rebuilding. Legacy Fabric artifacts declare their exact Minecraft version so a tilde range will not admit incompatible later patch releases.
 
 | Minecraft | Loader | Minimum runtime Java | Gradle project | Release filename suffix |
-|---|---|---:|---|---|
+|:---:|:---:|:---:|:---:|:---:|
 | 26.1.x | Fabric | 25 | `platforms/fabric-26.1` | `Fabric-26.1.x.jar` |
 | 26.1.x | NeoForge | 25 | `platforms/neoforge-26.1` | `NeoForge-26.1.x.jar` |
 | 26.1.x | Forge | 25 | `platforms/forge-26.1` | `Forge-26.1.x.jar` |
@@ -25,17 +25,16 @@ Version 1.3.1 defines **18 build targets** covering **24 game/loader combination
 | 1.20.1 | Forge | 17 | `platforms/forge-1.20.1` | `Forge-1.20.1.jar` |
 | 1.19.2 | Forge | 17 | `platforms/forge-1.19.2` | `Forge-1.19.2.jar` |
 | 1.18.2 | Forge | 17 | `platforms/forge-1.18.2` | `Forge-1.18.2.jar` |
-| 1.16.5 | Forge | 8 | `platforms/forge-1.16.5` | `Forge-1.16.5.jar` |
 
-Release filenames are prefixed with `NoLoadingScreen-1.3.1-`. Minecraft 1.21.11 and earlier require mappings, while 26.1 onward ships unobfuscated. Legacy Fabric builds map to Intermediary, and legacy Forge builds use SRG with Mixin refmaps. Forge 1.16.5 compiles and runs on native Java 8 (classfile version 52); Java 17, 21, and 25 targets cap classfiles at versions 61, 65, and 69.
+Release filenames are prefixed with `NoLoadingScreen-1.3.1-`. Minecraft 1.21.11 and earlier require mappings, while 26.1 onward ships unobfuscated. Legacy Fabric builds map to Intermediary, and legacy Forge builds use SRG with Mixin refmaps. Java 17, 21, and 25 targets cap classfiles at versions 61, 65, and 69.
 
 Launch Gradle with **JDK 25**, with each target's minimum JDK installed for toolchain discovery. CI provisions the runtime JDK separately from the Gradle JDK because launching Gradle on a newer JDK does not verify minimum-runtime compatibility.
 
 ```bash
-./gradlew buildAll       # Assemble all 18 release targets into build/dist
+./gradlew buildAll       # Assemble all 17 release targets into build/dist
 ./gradlew build check
 ./gradlew -p platforms/fabric-1.20.1 build check
-./gradlew -p platforms/forge-1.16.5 build check
+./gradlew -p platforms/forge-1.18.2 build check
 ```
 
 Every release packaging task copies its playable JAR to the repository's `build/dist/` while leaving `build/libs/` untouched. Sources, dev, and test archives are excluded. `buildAll` assembles all targets without running tests, whereas `build` only builds the selected target. Existing JARs from other targets remain in `build/dist/` until root `clean` runs.
@@ -52,7 +51,7 @@ Forge 26.3 compiles against `66.0.0` and NeoForge 26.3 against `26.3.0.76`. CI a
 
 ## 2. Layout and loading behavior
 
-Production code lives under `src/main` and versioned `platforms/` overlays. Version and loader differences are isolated in `core/platform/` and the corresponding Mixin hosts. `minecraft-1.21.1` shares vanilla adapters between Fabric and NeoForge; `minecraft-1.20.1` serves Fabric/Forge and backs the Forge 1.19.2 and 1.18.2 overlays. Forge 1.16.5 keeps Java 8-compatible hosts instead of lowering syntax across newer targets.
+Production code lives under `src/main` and versioned `platforms/` overlays. Version and loader differences are isolated in `core/platform/` and the corresponding Mixin hosts. `minecraft-1.21.1` shares vanilla adapters between Fabric and NeoForge; `minecraft-1.20.1` serves Fabric/Forge and backs the Forge 1.19.2 and 1.18.2 overlays. Shared code targets Java 17+ across all mainline builds.
 
 Tracked test sources, fixtures, Mixins, resources, launchers, and verification scripts belong under `tests/`, organized into shared and platform layers (`tests/gradle` for Gradle verification scripts; `tests/serverAcceptance` for dedicated-server fixtures). Generated classes, downloaded third-party JARs, logs, and isolated saves stay under `build/` or dependency caches and never enter release artifacts.
 
@@ -61,7 +60,7 @@ Tracked test sources, fixtures, Mixins, resources, launchers, and verification s
 The config file exposes eight scenario/mode switches and six per-scenario loading overlay switches:
 
 | Field | Default | Scope |
-|---|---|---|
+|:---:|:---:|:---:|
 | `enabled` | `true` | Master switch |
 | `loadWorld` | `true` | Singleplayer existing-world entry (accepts `enterWorld` alias) |
 | `createWorld` | `true` | Singleplayer new-world creation |
@@ -75,7 +74,7 @@ The config file exposes eight scenario/mode switches and six per-scenario loadin
 
 Legacy `loadingOverlay: true` migrates all six overlay flags to `true` when none of the split overlay keys are present; legacy `loadWorld: false` without `createWorld` migrates `createWorld: false`. Settings expose a root screen plus two sub-screens ("Load World" and "Loading Info Overlay", each with a bottom "Back" button). When a scenario toggle is off, its overlay toggle locks inactive showing ON while preserving the stored preference for when the scenario is re-enabled. `/nls`, `/noloadingscreen`, and `/noloadscreens` are protected from `ChatScreen.keyPressed` screen clearing across all loaders and versions, and register local Brigadier completions without altering the server command tree.
 
-Entering a load captures all eight settings, including disabled entries. Boot, login, and placeholder fallback follow that snapshot until readiness, cancellation, or a terminal failure clears it. Cancelling or disconnecting during singleplayer resource preparation aborts the world-open continuation before server startup and closes the loaded `WorldStem` and storage lock; confirmation dialogs dismiss only the placeholder without cancelling continuation. Saving captures its own snapshot; Forge 1.16.5 runs exception-safe teardown with a privately relocated Java 8 MixinExtras runtime so a failed save cannot leave stale state behind.
+Entering a load captures all eight settings, including disabled entries. Boot, login, and placeholder fallback follow that snapshot until readiness, cancellation, or a terminal failure clears it. Cancelling or disconnecting during singleplayer resource preparation aborts the world-open continuation before server startup and closes the loaded `WorldStem` and storage lock; confirmation dialogs dismiss only the placeholder without cancelling continuation. Saving captures its own snapshot and runs exception-safe teardown so a failed save cannot leave stale state behind.
 
 `JoinClassTypes` holds remappable class literals for common warmup definitions, while version-specific types live in `EnvironmentWarmup`. This keeps legacy Fabric names valid after remapping and avoids resolving newer classes on older game versions.
 
@@ -85,14 +84,14 @@ Initial multiplayer hiding is opt-in (`joinServer: false`). Its placeholder star
 
 ### Preload mode and in-place promotion
 
-Across all 18 targets (`26.3` down to `1.16.5` Forge), `preloadMode` uses a pipelined preload and in-place promotion path:
+Across all 17 targets (`26.3` down to `1.18.2` Forge), `preloadMode` uses a pipelined preload and in-place promotion path:
 
 1. **Read-only Anvil prefetch & decode**: `WorldPreload.begin` reads saved player state (`Pos`, `Rotation`, `Dimension`, `playerGameType`, `abilities.mayfly`/`abilities.flying`, and movement eligibility) and prefetches compressed `.mca`/`.mcc` payloads in spawn-first spiral order through `AnvilRegionReader`, closing `FileChannel` handles immediately after each batch. Once dimension config and registries are ready, worker threads decode sections, heightmaps, and light layers into chunk packets in `WorldPreloadPlatform`, while `WorldPreload.pump` mounts bounded batches per frame and flushes lighting once per batch.
 2. **Flight & input policy**: Flight capability comes strictly from saved NBT (`abilities.mayfly`, falling back to `SPECTATOR` only when absent—never inferred from Creative mode), with `abilities.flying` preserving mid-air state. `PlaceholderControls.setFlightToggleLocked(true)` disables double-tap Space flight toggling until the real server finishes loading. Once the spawn chunk mounts, walking, sprinting, sneaking, and jumping run at vanilla speed within mounted chunks (falling back to look-only if `RootVehicle`, `SleepingX`, or `Health <= 0`).
 3. **In-place promotion & motion handoff**: When the integrated server connects and `ClientboundLoginPacket` metadata matches, `WorldPreload.tryBeginPromotion` detaches the preloaded `ClientLevel` / `ClientWorld` without tearing down renderer state or chunk meshes (`PromotableClientLevel` / `PromotableClientWorld`). Before outgoing login packets flush, `PlayerListMixin` invokes `WorldPreload.applyServerSync`, copying preloaded position, look, sprint, crouch, ground state, and velocity onto `ServerPlayer` (clamped to `MAX_PRELOAD_TRAVEL_DIST` and the world border). Across login, initial `handleMovePlayer`, and `ClientboundUpdateAttributesPacket`, `WorldPreload` preserves client position, pose, and sprint unless a third-party mod relocates the player on join, while applying server attributes and effects normally. `dirtyCommittedPromotionLight` and `LevelRendererMixin` instant-visibility hooks keep preloaded sections lit and prevent fade-in stalls on promotion.
 4. **New-world creation streaming preview**: When creating a world with `createWorld` and `preloadMode` enabled, `IntegratedServer` runs `setInitialSpawn` and `prepareLevels` unmodified so vanilla and modded startup logic executes normally. `MinecraftServerMixin` and `NewWorldPreview` observe `prepareLevels` on the server thread, snapshotting `FULL` spawn and nearby chunks (radius capped at 3) into immutable `DecodedChunk` entries on `WorldPreload.readyQueue`. The client lazily swaps in a promotable level restricted to **look-around only** (`movementAllowed = false`, no position sync back to the server), keeping a `LevelLoadingScreen` creation fallback if the preview cannot be installed, then promotes in place on login so game rules, time, weather, bonus chests, and mod join hooks apply cleanly.
 
-On `1.16.5`–`1.20.1`, synthetic scenes center chunk storage before mounting, bind cursor look callbacks, and interpolate hands on placeholder time. Mouse button, scroll, and movement callbacks bind the placeholder for execution and release it in `finally`, including nested callbacks during synchronous world entry. Retained-scene mining invokes native game-mode controllers behind an offline connection, capturing debris into local particle groups and preserving native sound dispatch without writing block changes back to disk. Legacy Forge logos sit at the JAR root for the mod-list resource API. On Forge `26.1`–`26.3`, `ForgeSectionCompilerMixin` supplies the active placeholder or promoting level to async `SectionCompiler#compile` worker threads when `Minecraft#level` is temporarily `null`, preventing an NPE that would leak `SectionBufferBuilderPack` buffers and halt chunk meshing.
+On `1.18.2`–`1.20.1`, synthetic scenes center chunk storage before mounting, bind cursor look callbacks, and interpolate hands on placeholder time. Mouse button, scroll, and movement callbacks bind the placeholder for execution and release it in `finally`, including nested callbacks during synchronous world entry. Retained-scene mining invokes native game-mode controllers behind an offline connection, capturing debris into local particle groups and preserving native sound dispatch without writing block changes back to disk. Legacy Forge logos sit at the JAR root for the mod-list resource API. On Forge `26.1`–`26.3`, `ForgeSectionCompilerMixin` supplies the active placeholder or promoting level to async `SectionCompiler#compile` worker threads when `Minecraft#level` is temporarily `null`, preventing an NPE that would leak `SectionBufferBuilderPack` buffers and halt chunk meshing.
 
 The loading pause menu tracks the full accelerated loading lifecycle rather than placeholder lifetime alone. Escape and vanilla `PauseScreen` requests stay guarded through promotion and restore the normal pause screen once ready. In singleplayer, the loading pause menu exposes only Resume so vanilla Save & Quit cannot interrupt an unfinished load; cancelling during early resource preparation aborts continuation and closes `WorldStem` and the storage lock cleanly. Cleanly aborting an already-started preload after resource preparation is not implemented as a separate quit path and remains prevented by this pause-menu guard.
 
@@ -118,7 +117,7 @@ GPU verification entry points:
 
 - Modern targets: `verifyRepairGpu -PassetsDir=/assets -PassetIndex=<index>`
 - Fabric 1.21.11 / 1.21.1 and NeoForge 1.21.1: `verifyWorldGpu`
-- Fabric 1.20.1 and Forge 1.16.5–1.20.1: `verifyGpuSmoke`
+- Fabric 1.20.1 and Forge 1.18.2–1.20.1: `verifyGpuSmoke`
 - Root Fabric cold entry: `verifyFirstJoinGpu -PassetsDir=/assets -PassetIndex=<index>`
 - Every Fabric target: `verifyResourceGpu -PassetsDir=/assets -PassetIndex=<index>` (renders English and Chinese settings without the full Fabric API bundle; release JARs embed the official resource-loader module and API-base where needed)
 - Dual-backend proxy transfer lifecycle: `tests/serverAcceptance` (Velocity `3.4.0-SNAPSHOT` + two dedicated Fabric Minecraft servers for `A -> B -> A` transfers, kick, cancel, and reconnect)
@@ -142,7 +141,7 @@ Recorded 1.3 verification coverage spans:
 Sodium builds that passed world creation, save, and Preload Mode reopen with no full terrain reload after promotion:
 
 | Minecraft | Fabric | NeoForge |
-|---|---|---|
+|:---:|:---:|:---:|
 | 26.1 and 26.1.1 | 0.8.9 | 0.8.9 |
 | 26.1.2 | 0.9.4 | 0.9.2 |
 | 26.2 | 0.9.4 | 0.9.1 |

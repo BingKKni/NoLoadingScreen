@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/BingKKni/NoLoadingScreen/actions/workflows/build.yml"><img src="https://github.com/BingKKni/NoLoadingScreen/actions/workflows/build.yml/badge.svg" alt="build"></a>
-  <a href="docs/TECHNICAL_DETAILS.md"><img src="https://img.shields.io/badge/Minecraft-1.16.5%20to%2026.3-brightgreen" alt="Minecraft"></a>
+  <a href="docs/TECHNICAL_DETAILS.md"><img src="https://img.shields.io/badge/Minecraft-1.18.2%20to%2026.3-brightgreen" alt="Minecraft"></a>
   <a href="docs/TECHNICAL_DETAILS.md"><img src="https://img.shields.io/badge/Loader-Fabric%20%2F%20NeoForge%20%2F%20Forge-dbd0b4" alt="Loaders"></a>
   <img src="https://img.shields.io/badge/Environment-Client-blue" alt="Environment">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Project%20License-orange" alt="License"></a>
@@ -73,7 +73,6 @@ Pick the download matching your Minecraft version and mod loader. The `26.1.x` J
 | 1.20.1 | Forge | `>= 47.4.0` | 17 |
 | 1.19.2 | Forge | `>= 43.4.0` | 17 |
 | 1.18.2 | Forge | `>= 40.3.0` | 17 |
-| 1.16.5 | Forge | `>= 36.2.34` | 8 |
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer), [NeoForge](https://neoforged.net/), or [Forge](https://files.minecraftforge.net/) at or above the version listed above.
 2. Download the matching JAR from [Releases](https://github.com/BingKKni/NoLoadingScreen/releases) (for example, `NoLoadingScreen-1.3.1-Fabric-1.20.1.jar`).
@@ -98,8 +97,8 @@ Run `/nls` (or `/noloadingscreen` / `/noloadscreens`) in-game to open the settin
 
 NoLoadingScreen is compatible with the following mods:
 
-- **Rendering & Visuals**: Sodium, Iris, ImmediatelyFast, Sodium Extra, Reese's Sodium Options, MoreCulling, EntityCulling, Particle Core, WaveyCapes, plus Embeddium, Rubidium, and Oculus on Forge (1.16.5–1.20.1)
-- **Performance**: Lithium, FerriteCore, ModernFix, BadOptimizations, Dynamic FPS, Remove Reloading Screen (RRLS), plus Radium and RoadRunner on Forge (1.16.5–1.20.1)
+- **Rendering & Visuals**: Sodium, Iris, ImmediatelyFast, Sodium Extra, Reese's Sodium Options, MoreCulling, EntityCulling, Particle Core, WaveyCapes, plus Embeddium, Rubidium, and Oculus on Forge (1.18.2–1.20.1)
+- **Performance**: Lithium, FerriteCore, ModernFix, BadOptimizations, Dynamic FPS, Remove Reloading Screen (RRLS), plus Radium and RoadRunner on Forge (1.18.2–1.20.1)
 - **Replay & Recording**: ReplayMod, ReForgedPlay, Flashback (yields during replay playback, seeking, and export while leaving recording intact)
 - **Gameplay**: Tweakeroo (Fabric)
 - **Multiplayer & Menus**: ViaFabricPlus (Fabric), ViaForge (Forge / NeoForge), Mod Menu (Fabric), Cloth Config

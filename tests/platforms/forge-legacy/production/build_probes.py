@@ -1470,9 +1470,6 @@ displayName="NLS Production Probe"
 
 
 def main():
-    # 1.16.5 (Java 8)
-    build_one("forge-1.16.5", "Probe1165", Path(__file__).with_name("Probe1165.java"), 36, 6, True)
-
     # 1.18.2, 1.19.2, 1.20.1 (Java 17)
     specs = [
         ("forge-1.18.2", "Probe1182", 40, 8, "left.x", "right.x", HELPERS_1182),

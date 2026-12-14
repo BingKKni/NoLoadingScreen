@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/BingKKni/NoLoadingScreen/actions/workflows/build.yml"><img src="https://github.com/BingKKni/NoLoadingScreen/actions/workflows/build.yml/badge.svg" alt="build"></a>
-  <a href="docs/TECHNICAL_DETAILS.zh-CN.md"><img src="https://img.shields.io/badge/Minecraft-1.16.5%20to%2026.3-brightgreen" alt="Minecraft"></a>
+  <a href="docs/TECHNICAL_DETAILS.zh-CN.md"><img src="https://img.shields.io/badge/Minecraft-1.18.2%20to%2026.3-brightgreen" alt="Minecraft"></a>
   <a href="docs/TECHNICAL_DETAILS.zh-CN.md"><img src="https://img.shields.io/badge/Loader-Fabric%20%2F%20NeoForge%20%2F%20Forge-dbd0b4" alt="Loaders"></a>
   <img src="https://img.shields.io/badge/Environment-Client-blue" alt="Environment">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Project%20License-orange" alt="License"></a>
@@ -73,7 +73,6 @@ NoLoadingScreen 是一款**纯客户端**模组，支持 Fabric、NeoForge 和 F
 | 1.20.1 | Forge | `>= 47.4.0` | 17 |
 | 1.19.2 | Forge | `>= 43.4.0` | 17 |
 | 1.18.2 | Forge | `>= 40.3.0` | 17 |
-| 1.16.5 | Forge | `>= 36.2.34` | 8 |
 
 1. 安装达到上表版本要求的 [Fabric Loader](https://fabricmc.net/use/installer)、[NeoForge](https://neoforged.net/) 或 [Forge](https://files.minecraftforge.net/) 加载器或前置。
 2. 前往 [Releases](https://github.com/BingKKni/NoLoadingScreen/releases) 下载对应版本的 JAR（例如 `NoLoadingScreen-1.3.1-Fabric-1.20.1.jar`）。
@@ -98,8 +97,8 @@ NoLoadingScreen 是一款**纯客户端**模组，支持 Fabric、NeoForge 和 F
 
 NoLoadingScreen 兼容以下 Mod：
 
-- **画面与渲染**：Sodium、Iris、ImmediatelyFast、Sodium Extra、Reese's Sodium Options、MoreCulling、EntityCulling、Particle Core、WaveyCapes，以及旧版 Forge（1.16.5–1.20.1）上的 Embeddium、Rubidium、Oculus
-- **性能优化**：Lithium、FerriteCore、ModernFix、BadOptimizations、Dynamic FPS、Remove Reloading Screen（RRLS），以及旧版 Forge（1.16.5–1.20.1）上的 Radium、RoadRunner
+- **画面与渲染**：Sodium、Iris、ImmediatelyFast、Sodium Extra、Reese's Sodium Options、MoreCulling、EntityCulling、Particle Core、WaveyCapes，以及旧版 Forge（1.18.2–1.20.1）上的 Embeddium、Rubidium、Oculus
+- **性能优化**：Lithium、FerriteCore、ModernFix、BadOptimizations、Dynamic FPS、Remove Reloading Screen（RRLS），以及旧版 Forge（1.18.2–1.20.1）上的 Radium、RoadRunner
 - **回放与录制**：ReplayMod、ReForgedPlay、Flashback（回放播放、拖动时间轴和导出视频时自动退让，录制过程不受影响）
 - **游戏辅助**：Tweakeroo（Fabric）
 - **联机与菜单**：ViaFabricPlus（Fabric）、ViaForge（Forge / NeoForge）、Mod Menu（Fabric）、Cloth Config
