@@ -34,6 +34,8 @@ run/
 
 # local
 
+AGENTS.md
+CLAUDE.md
 log/
 .opencode/
 .workbuddy-ai/
