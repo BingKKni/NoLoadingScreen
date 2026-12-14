@@ -42,7 +42,7 @@ import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Manages a temporary retained or synthetic scene while vanilla has no active world (1.20.1). */
+/** 1.20.1 占位世界管理器，在无真实世界期间维护接管旧场景或合成/预载场景。 */
 public final class PlaceholderWorld {
 	private static final int CHUNK_RADIUS = 2;
 	private static final int SEA_LEVEL = 63;
@@ -89,7 +89,7 @@ public final class PlaceholderWorld {
 
 	private static void applyFlightPolicy(final LocalPlayer localPlayer) {
 		var abilities = localPlayer.getAbilities();
-		// Strictly inherit server-granted flight abilities; only vanilla spectator allows noclip.
+		// 严格继承服务端飞行权限，仅非晋升旁观模式开启穿墙
 		controls.restrictFlight(abilities.mayfly);
 		if (abilities.mayfly && gameMode.getPlayerMode() == GameType.SPECTATOR) controls.setFlying(true);
 		abilities.flying = controls.flying();
@@ -155,7 +155,7 @@ public final class PlaceholderWorld {
 		return building;
 	}
 
-	// --- Adopting ---
+	// --- 接管旧世界 ---
 
 	public static boolean adopt(
 		final ClientLevel oldLevel,
@@ -204,11 +204,12 @@ public final class PlaceholderWorld {
 			try {
 				inheritedPermissions.apply(oldPlayer);
 			} finally {
+				// 恢复权限应用前的占位绑定
 				unbind();
 			}
 			initializeMovement();
 			restoreView(dismissScreen);
-			NoLoadingScreen.LOGGER.info("Adopted the outgoing world for the placeholder (captured gameMode={})", Boolean.valueOf(oldGameMode != null));
+			NoLoadingScreen.LOGGER.info("Adopted the outgoing world for the placeholder (captured gameMode={})", oldGameMode != null);
 		} catch (Throwable t) {
 			NoLoadingScreen.LOGGER.warn("Could not adopt the outgoing world, falling back to vanilla", t);
 			uninstall();
@@ -217,7 +218,7 @@ public final class PlaceholderWorld {
 		return true;
 	}
 
-	// --- Synthesising ---
+	// --- 合成与预载占位世界 ---
 
 	public static boolean synthesise(
 		final RegistryAccess.Frozen registries,
@@ -335,6 +336,7 @@ public final class PlaceholderWorld {
 			gameMode = null;
 			return false;
 		} finally {
+			// 复位占位构建中标志
 			building = false;
 		}
 
@@ -402,6 +404,7 @@ public final class PlaceholderWorld {
 		localPlayer.setOnGround(!flying);
 	}
 
+	// 拆离可晋升 ClientLevel 移交真实登录流程，并释放占位玩家与本地交互状态
 	public static @Nullable ClientLevel releaseForPromotion() {
 		if (!isPromotable()) return null;
 		ClientLevel detached = level;
@@ -432,6 +435,7 @@ public final class PlaceholderWorld {
 					client.particleEngine.setLevel(null);
 				}
 			} finally {
+				// 清空占位静态引用与卸载锁，保留 detached 供晋升复用
 				resetStateFields();
 				level = null;
 				player = null;
@@ -458,7 +462,7 @@ public final class PlaceholderWorld {
 		syntheticRadius = CHUNK_RADIUS;
 	}
 
-	// --- Lifecycle ---
+	// --- 生命周期与可重入绑定 ---
 
 	public static void restoreView(final boolean dismissScreen) {
 		if (!installed || !bind()) return;
@@ -484,6 +488,7 @@ public final class PlaceholderWorld {
 		}
 	}
 
+	// 完整卸载占位世界，清理交互、引擎绑定与全部静态状态
 	public static void uninstall() {
 		if (uninstalling
 			|| !installed
@@ -525,6 +530,7 @@ public final class PlaceholderWorld {
 					if (client.level == null) client.particleEngine.setLevel(null);
 				});
 			} finally {
+				// 归零占位静态引用与绑定深度
 				resetStateFields();
 				level = null;
 				player = null;
@@ -537,6 +543,7 @@ public final class PlaceholderWorld {
 				interaction.reset();
 			}
 		} finally {
+			// 释放重入卸载保护标志
 			uninstalling = false;
 		}
 	}
@@ -547,14 +554,14 @@ public final class PlaceholderWorld {
 			"Placeholder world failed during rendering or local update; dropping it and falling back to vanilla "
 				+ "(mode={}, bindDepth={}, phase={}, bound level/player/gameMode={}/{}/{}, placeholder level/player/gameMode={}/{}/{})",
 			synthetic ? "synthesised" : "adopted",
-			Integer.valueOf(bindDepth),
+			bindDepth,
 			NoLoadingScreen.phase(),
-			Boolean.valueOf(minecraft.level != null),
-			Boolean.valueOf(minecraft.player != null),
-			Boolean.valueOf(minecraft.gameMode != null),
-			Boolean.valueOf(level != null),
-			Boolean.valueOf(player != null),
-			Boolean.valueOf(gameMode != null),
+			minecraft.level != null,
+			minecraft.player != null,
+			minecraft.gameMode != null,
+			level != null,
+			player != null,
+			gameMode != null,
 			failure
 		);
 
@@ -563,13 +570,14 @@ public final class PlaceholderWorld {
 		if (++renderFailures >= MAX_RENDER_FAILURES) {
 			NoLoadingScreen.LOGGER.error(
 				"Placeholder world has failed {} times; leaving it off for the rest of this session.",
-				Integer.valueOf(renderFailures)
+				renderFailures
 			);
 		}
 
 		NoLoadingScreen.onPlaceholderFailed();
 	}
 
+	// 将占位世界可重入绑定到 Minecraft，调用方须配对在 finally 中调用 unbind
 	public static boolean bind() {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		if (!installed) return false;
@@ -702,6 +710,7 @@ public final class PlaceholderWorld {
 		localPlayer.setOldPosAndRot();
 	}
 
+	// 推进占位世界单次 tick：采样输入、碰撞限域、视觉与本地交互
 	public static void tick() {
 		LocalPlayer localPlayer = player;
 		ClientLevel placeholderLevel = level;
@@ -918,6 +927,7 @@ public final class PlaceholderWorld {
 		);
 	}
 
+	// 将提前移动限制在已挂载区块内，避免走入未载入边界
 	private static Vec3 clampToMountedChunks(final ClientLevel targetLevel, final LocalPlayer localPlayer, final Vec3 delta) {
 		var box = localPlayer.getBoundingBox();
 		if (areChunksMounted(targetLevel, box.move(delta.x, delta.y, delta.z))) {
@@ -972,7 +982,7 @@ public final class PlaceholderWorld {
 	public static void discardQueuedClicks() {
 		for (KeyMapping mapping : Minecraft.getInstance().options.keyMappings) {
 			while (mapping.consumeClick()) {
-				// drain
+				// 清空残余按键点击队列
 			}
 		}
 	}
@@ -983,6 +993,7 @@ public final class PlaceholderWorld {
 		return pressed;
 	}
 
+	// 占位期安全快捷键派发（视角切换、聊天、背包与本地方块交互）
 	public static void handleSafeKeybinds() {
 		ClientDiagnostics.count("inputPolls");
 		if (!installed) return;

@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** Detects Sodium or its Forge ports and softly warms first-join classes without touching internals. */
+/** 检测 Sodium 及其移植分支，并预热首次进服关键渲染类。 */
 public final class SodiumCompatibility {
 	public static final String MOD_ID = "sodium";
 	static final String[] RENDERER_MOD_IDS = {"sodium", "embeddium", "rubidium"};
@@ -44,7 +44,7 @@ public final class SodiumCompatibility {
 		boolean modernNamespace = SodiumWarmupTargets.hasClass(MODERN_WARMUP_CLASSES[0]);
 		String[] candidates = modernNamespace ? MODERN_WARMUP_CLASSES
 			: SodiumWarmupTargets.legacy(SodiumWarmupTargets::hasClass);
-		List<String> targets = new ArrayList<String>(candidates.length + 1);
+		List<String> targets = new ArrayList<>(candidates.length + 1);
 		for (String name : candidates) targets.add(name);
 		if (modernNamespace) {
 			String platformFluidRenderer = LoaderServices.sodiumFluidRenderer();

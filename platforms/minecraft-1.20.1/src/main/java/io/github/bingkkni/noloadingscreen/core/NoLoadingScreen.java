@@ -43,7 +43,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Coordinates singleplayer loading scenes, world preloading, and pre-1.20.2 multiplayer continuity. */
+/** 协调单人加载占位、世界预载与 1.20.2 之前多人联机转场连续性。 */
 public final class NoLoadingScreen {
 	public static final String MOD_ID = "noloadingscreen";
 	public static final Logger LOGGER = LoggerFactory.getLogger("NoLoadingScreen");
@@ -57,10 +57,10 @@ public final class NoLoadingScreen {
 	private static @Nullable LocalPlayer heldPlayer;
 	private static Vec3 holdPos = Vec3.ZERO;
 
-	/** True while the current remote connection is still completing its initial world entry. */
+	// 当前远程连接尚在完成首次进服流程
 	private static boolean initialRemoteJoin;
 
-	/** True after the current remote connection has completed its initial world entry. */
+	// 当前远程连接已完成首次进服，后续登录视为代理切服
 	private static boolean remoteWorldJoined;
 
 	private static @Nullable LocalPlayer incomingPlayer;
@@ -79,7 +79,7 @@ public final class NoLoadingScreen {
 	private static JoinPhase phase = JoinPhase.NONE;
 	private static long phaseStartMs = -1L;
 	private static long joinStartMs = -1L;
-	private static final Map<JoinPhase, Long> phaseTimes = new EnumMap<JoinPhase, Long>(JoinPhase.class);
+	private static final Map<JoinPhase, Long> phaseTimes = new EnumMap<>(JoinPhase.class);
 
 	private static @Nullable ConnectScreen suppressedConnectScreen;
 	private static @Nullable Connection mirroredLoginConnection;
@@ -95,7 +95,7 @@ public final class NoLoadingScreen {
 
 	public static void initialize() {
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.get();
-		LOGGER.info("NoLoadingScreen ready (enabled={})", Boolean.valueOf(config.enabled));
+		LOGGER.info("NoLoadingScreen ready (enabled={})", config.enabled);
 	}
 
 	public static LoadingScenario scenario() {
@@ -111,8 +111,7 @@ public final class NoLoadingScreen {
 
 		long now = ClientRuntime.millis();
 		if (phase != JoinPhase.NONE && phaseStartMs >= 0L) {
-			Long existing = phaseTimes.get(phase);
-			phaseTimes.put(phase, Long.valueOf((existing != null ? existing.longValue() : 0L) + (now - phaseStartMs)));
+			phaseTimes.merge(phase, now - phaseStartMs, Long::sum);
 		}
 		if (joinStartMs < 0L) {
 			joinStartMs = now;
@@ -132,8 +131,7 @@ public final class NoLoadingScreen {
 
 		long now = ClientRuntime.millis();
 		if (phase != JoinPhase.NONE && phaseStartMs >= 0L) {
-			Long existing = phaseTimes.get(phase);
-			phaseTimes.put(phase, Long.valueOf((existing != null ? existing.longValue() : 0L) + (now - phaseStartMs)));
+			phaseTimes.merge(phase, now - phaseStartMs, Long::sum);
 		}
 		long total = now - joinStartMs;
 		for (Map.Entry<JoinPhase, Long> entry : phaseTimes.entrySet()) {
@@ -143,7 +141,7 @@ public final class NoLoadingScreen {
 				entry.getValue()
 			);
 		}
-		LOGGER.info("Total loading time: {}ms.", Long.valueOf(total));
+		LOGGER.info("Total loading time: {}ms.", total);
 		clearPhases();
 	}
 
@@ -154,7 +152,7 @@ public final class NoLoadingScreen {
 		phaseTimes.clear();
 	}
 
-	// --- Singleplayer resource preparation & integrated server boot ---
+	// --- 单人资源准备与集成服务端启动 ---
 
 	public static void onPreparingResources() {
 		onPreparingResources(null, null);
@@ -168,6 +166,7 @@ public final class NoLoadingScreen {
 		onPreparingResources(access, levelDataTag, false);
 	}
 
+	// 单人读档/建图准备入口：锁定配置快照、启动旧档预载并尝试合成早期占位
 	public static void onPreparingResources(
 		final LevelStorageSource.@Nullable LevelStorageAccess access,
 		final @Nullable Dynamic<?> levelDataTag, final boolean newWorld
@@ -202,7 +201,7 @@ public final class NoLoadingScreen {
 		}
 	}
 
-	/** Includes vanilla preparation, whose policy must survive the empty-session boot handoff. */
+	// 包含原版加载路径，用于空会话交接时保留准备策略
 	public static boolean preparingWorld() {
 		return resourcePreparation;
 	}
@@ -264,6 +263,7 @@ public final class NoLoadingScreen {
 		onSingleplayerLoadStart(registries, stem, screen);
 	}
 
+	// 单人 LevelLoadingScreen 出现时切入服务端启动阶段并优先安装预载占位
 	private static void onSingleplayerLoadStart(
 		final RegistryAccess.@Nullable Frozen registries,
 		final @Nullable WorldStem stem,
@@ -310,7 +310,7 @@ public final class NoLoadingScreen {
 		}
 	}
 
-	// --- Initial multiplayer join & backend server / dimension switches ---
+	// --- 多人首次进服、跨服切换与跨维度交接 ---
 
 	private static void tryConnectPlaceholder() {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
@@ -375,6 +375,7 @@ public final class NoLoadingScreen {
 		onLoginStart(null);
 	}
 
+	// 登录包处理入口：区分单人/首次进服/跨服切换，尝试晋升或卸载占位
 	public static void onLoginStart(final @Nullable Object loginPacket) {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		NoLoadingScreenConfig.continueTransition();
@@ -530,6 +531,7 @@ public final class NoLoadingScreen {
 		onDisconnected(true);
 	}
 
+	// 断线与退回菜单总清理入口，重置预载、转场 HUD 与占位状态
 	private static void onDisconnected(final boolean cancelPreparation) {
 		NoLoadingScreenConfig.endTransition();
 		connectionScreen = null;
@@ -650,6 +652,7 @@ public final class NoLoadingScreen {
 		}
 	}
 
+	// 汇总检查区块与坐标就绪状态，适时释放加载闸门与关闭接收地形屏
 	private static void reconcileReadiness(final Minecraft client) {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		if (waitingForTerrain && canReleaseTerrain()) {
@@ -776,7 +779,7 @@ public final class NoLoadingScreen {
 			|| acceleratesLoading() && (phase != JoinPhase.NONE || holdActive || waitingForTerrain);
 	}
 
-	/** Evaluates the scenario captured at entry, including entries using vanilla loading. */
+	// 依据进图时锁定的场景判断当前是否启用加速（含原版加载路径）
 	public static boolean acceleratesLoading() {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
@@ -894,7 +897,7 @@ public final class NoLoadingScreen {
 			if (clientReadyAtMs >= 0L) {
 				LOGGER.info(
 					"World data became available {}ms after player entry.",
-					Long.valueOf(ClientRuntime.millis() - clientReadyAtMs)
+					ClientRuntime.millis() - clientReadyAtMs
 				);
 			}
 			if (timelineActive()) endTimeline("World ready");
@@ -1030,13 +1033,14 @@ public final class NoLoadingScreen {
 		player.resetFallDistance();
 	}
 
+	// 多人等待区块且未确认初始坐标前禁止外发移动包
 	public static boolean blocksPrematureMovementPacket(final net.minecraft.network.protocol.Packet<?> packet) {
 		if (!(packet instanceof net.minecraft.network.protocol.game.ServerboundMovePlayerPacket)) return false;
 		Minecraft client = Minecraft.getInstance();
 		return acceleratesLoading() && !isLocalGame(client) && waitingForTerrain && !positionAccepted;
 	}
 
-	// --- Diagnostics ---
+	// --- 诊断时间线 ---
 
 	public static boolean timelineActive() {
 		return timelineStart >= 0L;
@@ -1057,7 +1061,7 @@ public final class NoLoadingScreen {
 			return;
 		}
 		long now = ClientRuntime.millis();
-		LOGGER.info("{} after {}ms.", label, Long.valueOf(now - timelineLast));
+		LOGGER.info("{} after {}ms.", label, now - timelineLast);
 		timelineLast = now;
 	}
 

@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+/** 模组配置项、JSON 持久化与单次切换期只读策略快照。 */
 public final class NoLoadingScreenConfig {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Path PATH = LoaderServices.configDirectory().resolve("noloadingscreen.json");
@@ -22,28 +23,28 @@ public final class NoLoadingScreenConfig {
 	private static NoLoadingScreenConfig transition;
 	private static NoLoadingScreenConfig saving;
 
-	/** Master switch; when false the mod restores vanilla behavior. */
+	// 总开关，关闭后恢复原版加载屏行为
 	public boolean enabled = true;
 
-	/** Remove the loading screen when entering an existing singleplayer world. */
+	// 进入已有单人世界时跳过加载屏
 	@SerializedName(value = "loadWorld", alternate = {"enterWorld"})
 	public boolean loadWorld = true;
 	public boolean createWorld = true;
 
-	/** Preload nearby singleplayer chunks before the integrated server finishes booting. */
+	// 集成服务端就绪前后台预加载周边区块
 	@SerializedName(value = "preloadMode", alternate = {"immersiveMode"})
 	public boolean preloadMode = true;
 
-	/** Remove the loading screen when entering a new singleplayer dimension. */
+	// 单人切换新维度时跳过加载屏
 	public boolean loadNewDimension = true;
 
-	/** Keep the current singleplayer world visible until saving completes. */
+	// 单人保存退出时保留当前画面直至完成
 	public boolean saveWorld = true;
 
-	/** Remove the loading screen when initially joining a multiplayer server. */
+	// 首次加入多人服务器时跳过加载屏
 	public boolean joinServer = false;
 
-	/** Keep the current world visible across multiplayer dimension or backend server switches. */
+	// 多人跨维度或切子服时保留当前画面
 	public boolean loadNewWorld = true;
 
 	public boolean overlayEnterWorld = true;
@@ -96,7 +97,7 @@ public final class NoLoadingScreenConfig {
 		return instance;
 	}
 
-	/** Runtime policy is read-only; settings screens and persistence always use {@link #get()}. */
+	// 运行期读取锁存策略；设置界面与读写文件始终使用 get()
 	public static NoLoadingScreenConfig effective() {
 		return transition != null ? transition : saving != null ? saving : get();
 	}
@@ -105,7 +106,7 @@ public final class NoLoadingScreenConfig {
 		return transition != null;
 	}
 
-	/** Capture even disabled entries so enabling a setting cannot start work halfway through. */
+	// 切换起点锁存配置快照，避免中途改动破坏一致性
 	public static void beginTransition() {
 		transition = get().snapshot();
 	}
@@ -118,7 +119,7 @@ public final class NoLoadingScreenConfig {
 		transition = null;
 	}
 
-	/** Saving has its own boundary and must not replace an unfinished loading policy. */
+	// 保存流程独立锁存策略，不覆盖未完成的加载策略
 	public static NoLoadingScreenConfig beginSaving() {
 		saving = get().snapshot();
 		return saving;
@@ -168,27 +169,27 @@ public final class NoLoadingScreenConfig {
 
 	public boolean showsOverlay(final LoadingScenario scenario) {
 		if (!accelerates(scenario)) return false;
-		switch (scenario) {
-			case SINGLEPLAYER_LOAD_WORLD: return overlayEnterWorld;
-			case SINGLEPLAYER_CREATE_WORLD: return overlayCreateWorld;
-			case SINGLEPLAYER_NEW_DIMENSION: return overlayLoadNewDimension;
-			case SINGLEPLAYER_SAVE_WORLD: return overlaySaveWorld;
-			case MULTIPLAYER_JOIN_SERVER: return overlayJoinServer;
-			case MULTIPLAYER_LOAD_NEW_WORLD: return overlayLoadNewWorld;
-			default: return false;
-		}
+		return switch (scenario) {
+			case SINGLEPLAYER_LOAD_WORLD -> overlayEnterWorld;
+			case SINGLEPLAYER_CREATE_WORLD -> overlayCreateWorld;
+			case SINGLEPLAYER_NEW_DIMENSION -> overlayLoadNewDimension;
+			case SINGLEPLAYER_SAVE_WORLD -> overlaySaveWorld;
+			case MULTIPLAYER_JOIN_SERVER -> overlayJoinServer;
+			case MULTIPLAYER_LOAD_NEW_WORLD -> overlayLoadNewWorld;
+			default -> false;
+		};
 	}
 
 	public boolean accelerates(final LoadingScenario scenario) {
-		switch (scenario) {
-			case SINGLEPLAYER_LOAD_WORLD: return singleplayerLoadWorld();
-			case SINGLEPLAYER_CREATE_WORLD: return singleplayerCreateWorld();
-			case SINGLEPLAYER_NEW_DIMENSION: return singleplayerDimension();
-			case SINGLEPLAYER_SAVE_WORLD: return singleplayerSave();
-			case MULTIPLAYER_JOIN_SERVER: return multiplayerJoin();
-			case MULTIPLAYER_LOAD_NEW_WORLD: return multiplayerTransfer();
-			default: return false;
-		}
+		return switch (scenario) {
+			case SINGLEPLAYER_LOAD_WORLD -> singleplayerLoadWorld();
+			case SINGLEPLAYER_CREATE_WORLD -> singleplayerCreateWorld();
+			case SINGLEPLAYER_NEW_DIMENSION -> singleplayerDimension();
+			case SINGLEPLAYER_SAVE_WORLD -> singleplayerSave();
+			case MULTIPLAYER_JOIN_SERVER -> multiplayerJoin();
+			case MULTIPLAYER_LOAD_NEW_WORLD -> multiplayerTransfer();
+			default -> false;
+		};
 	}
 
 	private static NoLoadingScreenConfig load() {
@@ -198,7 +199,7 @@ public final class NoLoadingScreenConfig {
 	public static NoLoadingScreenConfig loadFrom(final Path path) {
 		if (Files.exists(path)) {
 			try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-				JsonElement document = new JsonParser().parse(reader);
+				JsonElement document = JsonParser.parseReader(reader);
 				if (document.isJsonObject()) {
 					JsonObject json = document.getAsJsonObject();
 					NoLoadingScreenConfig loaded = GSON.fromJson(json, NoLoadingScreenConfig.class);

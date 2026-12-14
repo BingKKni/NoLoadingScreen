@@ -9,7 +9,7 @@ import java.lang.reflect.Modifier;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
-/** Resolves optional public APIs without initializing the peer mod during discovery. */
+/** 延迟解析 ReplayMod 与 Flashback 公开 API，避免提前初始化模组类。 */
 final class ReplayProbe {
 	static final String FLASHBACK_ID = "flashback";
 	private static final String[] REPLAY_IDS = {"replaymod", "reforgedplay", "reforgedplaymod"};
@@ -27,6 +27,7 @@ final class ReplayProbe {
 	ReplayProbe(final String replayId, final boolean flashback, final ClassLoader loader) {
 		this.replayId = replayId;
 		this.flashback = flashback;
+		// 解析 ReplayMod 公开实例与 getReplayHandler
 		this.replayHandler = replayId == null ? null : resolve(() -> {
 			Class<?> owner = Class.forName(REPLAY_API, false, loader);
 			Field field = owner.getField("instance");
@@ -42,6 +43,7 @@ final class ReplayProbe {
 				return mod != null && handler.invoke(mod) != null;
 			};
 		});
+		// 解析 Flashback 的 isInReplay 与 getReplayServer
 		this.inReplay = flashback ? resolve(() -> {
 			MethodHandle handle = flashbackMethod(loader, "isInReplay", boolean.class);
 			return () -> (boolean) handle.invokeExact();
@@ -59,6 +61,7 @@ final class ReplayProbe {
 		return null;
 	}
 
+	// 检查对象或其父类包名前缀
 	static boolean hasTypePrefix(final Object value, final String prefix) {
 		if (value == null) return false;
 		for (Class<?> type = value.getClass(); type != null; type = type.getSuperclass()) {
@@ -67,6 +70,7 @@ final class ReplayProbe {
 		return false;
 	}
 
+	// 检查 Netty 管线是否挂有 ReplayMod 回放处理器
 	static boolean hasReplayPipeline(final Object connection) {
 		if (!(connection instanceof ReplayConnectionAccessor)) return false;
 		Channel channel = ((ReplayConnectionAccessor) connection).nls$replayChannel();
@@ -82,6 +86,7 @@ final class ReplayProbe {
 		return flashback;
 	}
 
+	// 优先走公开 API，探测失败时回退到客户端启发式检查
 	boolean active(final BooleanSupplier replayFallback, final BooleanSupplier flashbackFallback) {
 		if (replayId != null) {
 			int result = evaluate(replayHandler);
@@ -123,8 +128,7 @@ final class ReplayProbe {
 		try {
 			return check.active() ? 1 : 0;
 		} catch (Throwable failure) {
-			if (failure instanceof VirtualMachineError) throw (VirtualMachineError) failure;
-			if (failure instanceof ThreadDeath) throw (ThreadDeath) failure;
+			if (failure instanceof VirtualMachineError err) throw err;
 			return -1;
 		}
 	}

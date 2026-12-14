@@ -1,77 +1,28 @@
 package io.github.bingkkni.noloadingscreen.core;
 
-/** Client-only movement simulation. Collision queries read the frozen level without ticking entities. */
+/** 纯客户端位移模拟；碰撞查询仅读取冻结世界，不推进实体逻辑。 */
 public final class PlaceholderMovement {
 	private static final double MIN_SPEED = 0.003;
 
-	public static final class Motion {
-		private final double x;
-		private final double y;
-		private final double z;
-
-		public Motion(final double x, final double y, final double z) {
-			this.x = x;
-			this.y = y;
-			this.z = z;
-		}
-
-		public double x() { return this.x; }
-		public double y() { return this.y; }
-		public double z() { return this.z; }
-	}
+	public record Motion(double x, double y, double z) {}
 
 	@FunctionalInterface
 	public interface Collision {
 		Motion resolve(Motion requested);
 	}
 
-	/** Movement parameters sampled from the outgoing player's attributes, fluid state, and supporting block. */
-	public static final class Physics {
-		private final double walkingSpeed;
-		private final double flyingSpeed;
-		private final double jumpPower;
-		private final double gravity;
-		private final double friction;
-		private final double airDrag;
-		private final double verticalDrag;
-		private final boolean inWater;
-		private final double waterSlowdown;
-		private final double waterAcceleration;
-
-		public Physics(
-			final double walkingSpeed, final double flyingSpeed, final double jumpPower, final double gravity,
-			final double friction, final double airDrag, final double verticalDrag, final boolean inWater,
-			final double waterSlowdown, final double waterAcceleration
-		) {
-			this.walkingSpeed = walkingSpeed;
-			this.flyingSpeed = flyingSpeed;
-			this.jumpPower = jumpPower;
-			this.gravity = gravity;
-			this.friction = friction;
-			this.airDrag = airDrag;
-			this.verticalDrag = verticalDrag;
-			this.inWater = inWater;
-			this.waterSlowdown = waterSlowdown;
-			this.waterAcceleration = waterAcceleration;
-		}
-
+	/** 采自原玩家属性、流体状态与脚下方块的移动物理参数。 */
+	public record Physics(
+		double walkingSpeed, double flyingSpeed, double jumpPower, double gravity,
+		double friction, double airDrag, double verticalDrag, boolean inWater,
+		double waterSlowdown, double waterAcceleration
+	) {
 		public Physics(
 			final double walkingSpeed, final double flyingSpeed, final double jumpPower, final double gravity,
 			final double friction, final double airDrag, final double verticalDrag
 		) {
 			this(walkingSpeed, flyingSpeed, jumpPower, gravity, friction, airDrag, verticalDrag, false, 0.8, 0.02);
 		}
-
-		public double walkingSpeed() { return this.walkingSpeed; }
-		public double flyingSpeed() { return this.flyingSpeed; }
-		public double jumpPower() { return this.jumpPower; }
-		public double gravity() { return this.gravity; }
-		public double friction() { return this.friction; }
-		public double airDrag() { return this.airDrag; }
-		public double verticalDrag() { return this.verticalDrag; }
-		public boolean inWater() { return this.inWater; }
-		public double waterSlowdown() { return this.waterSlowdown; }
-		public double waterAcceleration() { return this.waterAcceleration; }
 	}
 
 	private double x, y, z;
@@ -88,7 +39,7 @@ public final class PlaceholderMovement {
 		reset(x, y, z, x, y, z, velocityX, velocityY, velocityZ, onGround);
 	}
 
-	/** Preserves unfinished interpolation from the outgoing scene across adoption. */
+	// 保留旧场景未完成的帧间插值坐标，避免领养瞬移
 	public void reset(
 		final double oldX, final double oldY, final double oldZ,
 		final double x, final double y, final double z,
@@ -116,6 +67,7 @@ public final class PlaceholderMovement {
 		tick(forward, strafe, vertical, yaw, physics, flying, sprinting, jumpDown, enabled, minY, maxY, false, collision);
 	}
 
+	// 推进单刻加速、跳跃、碰撞求解与阻力衰减
 	public void tick(
 		final double forward, final double strafe, final double vertical, final float yaw,
 		final Physics physics, final boolean flying, final boolean sprinting, final boolean jumpDown,

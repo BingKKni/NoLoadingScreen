@@ -50,7 +50,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Coordinates singleplayer loading scenes, world preloading, and multiplayer continuity (1.21.1). */
+/** 1.21.1 单人加载场景、世界预加载与多人跨服连续性核心协调器。 */
 public final class NoLoadingScreen {
 	public static final String MOD_ID = "noloadingscreen";
 	public static final Logger LOGGER = LoggerFactory.getLogger("NoLoadingScreen");
@@ -84,7 +84,7 @@ public final class NoLoadingScreen {
 	private static JoinPhase phase = JoinPhase.NONE;
 	private static long phaseStartMs = -1L;
 	private static long joinStartMs = -1L;
-	private static final Map<JoinPhase, Long> phaseTimes = new EnumMap<JoinPhase, Long>(JoinPhase.class);
+	private static final Map<JoinPhase, Long> phaseTimes = new EnumMap<>(JoinPhase.class);
 
 	private static @Nullable ServerReconfigScreen suppressedConfigScreen;
 	private static @Nullable ConnectScreen suppressedConnectScreen;
@@ -101,7 +101,7 @@ public final class NoLoadingScreen {
 
 	public static void initialize() {
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.get();
-		LOGGER.info("NoLoadingScreen ready (enabled={})", Boolean.valueOf(config.enabled));
+		LOGGER.info("NoLoadingScreen ready (enabled={})", config.enabled);
 	}
 
 	public static LoadingScenario scenario() {
@@ -117,8 +117,7 @@ public final class NoLoadingScreen {
 
 		long now = ClientRuntime.millis();
 		if (phase != JoinPhase.NONE && phaseStartMs >= 0L) {
-			Long existing = phaseTimes.get(phase);
-			phaseTimes.put(phase, Long.valueOf((existing != null ? existing.longValue() : 0L) + (now - phaseStartMs)));
+			phaseTimes.merge(phase, now - phaseStartMs, Long::sum);
 		}
 		if (joinStartMs < 0L) {
 			joinStartMs = now;
@@ -138,8 +137,7 @@ public final class NoLoadingScreen {
 
 		long now = ClientRuntime.millis();
 		if (phase != JoinPhase.NONE && phaseStartMs >= 0L) {
-			Long existing = phaseTimes.get(phase);
-			phaseTimes.put(phase, Long.valueOf((existing != null ? existing.longValue() : 0L) + (now - phaseStartMs)));
+			phaseTimes.merge(phase, now - phaseStartMs, Long::sum);
 		}
 		long total = now - joinStartMs;
 		for (Map.Entry<JoinPhase, Long> entry : phaseTimes.entrySet()) {
@@ -149,7 +147,7 @@ public final class NoLoadingScreen {
 				entry.getValue()
 			);
 		}
-		LOGGER.info("Total loading time: {}ms.", Long.valueOf(total));
+		LOGGER.info("Total loading time: {}ms.", total);
 		clearPhases();
 	}
 
@@ -172,6 +170,7 @@ public final class NoLoadingScreen {
 		onPreparingResources(access, levelDataTag, false);
 	}
 
+	// 单人资源准备阶段入口：记录场景并按配置启动只读存档预取
 	public static void onPreparingResources(
 		final LevelStorageSource.@Nullable LevelStorageAccess access,
 		final @Nullable Dynamic<?> levelDataTag, final boolean newWorld
@@ -195,7 +194,7 @@ public final class NoLoadingScreen {
 		tryResourcePlaceholder();
 	}
 
-	/** Includes vanilla preparation, whose policy must survive the empty-session boot handoff. */
+	/** 含原版资源准备阶段，用于空会话开服交接期间保留当前策略。 */
 	public static boolean preparingWorld() {
 		return resourcePreparation;
 	}
@@ -256,6 +255,7 @@ public final class NoLoadingScreen {
 		onSingleplayerLoadStart(stem.registries().compositeAccess(), stem, screen);
 	}
 
+	// 单人开服屏幕挂载入口：优先挂载预载世界，否则合成空占位场景
 	private static void onSingleplayerLoadStart(
 		final RegistryAccess.Frozen registries,
 		final @Nullable WorldStem stem,
@@ -356,6 +356,7 @@ public final class NoLoadingScreen {
 		return false;
 	}
 
+	// 服务端重配置前捕获当前旧世界与跨服 HUD
 	public static void onConfigurationStarting() {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		NoLoadingScreenConfig.continueTransition();
@@ -395,6 +396,7 @@ public final class NoLoadingScreen {
 		}
 	}
 
+	// 重配置进入后接管保留场景；失败则彻底释放引擎与相机
 	public static void onConfigurationStarted() {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		OutgoingWorld snapshot = outgoing;
@@ -441,6 +443,7 @@ public final class NoLoadingScreen {
 		onLoginStart(null);
 	}
 
+	// 登录包入口：按单人/首登/切服推进场景并尝试原地晋升预载世界
 	public static void onLoginStart(final @Nullable Object loginPacket) {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		NoLoadingScreenConfig.continueTransition();
@@ -532,6 +535,7 @@ public final class NoLoadingScreen {
 		onDisconnected(true);
 	}
 
+	// 断连或取消时全量重置状态机、预加载会话与被抑制的屏幕
 	private static void onDisconnected(final boolean cancelPreparation) {
 		NoLoadingScreenConfig.endTransition();
 		connectionScreen = null;
@@ -656,6 +660,7 @@ public final class NoLoadingScreen {
 		return manager == null ? null : new ReceivingLevelScreen(manager::levelReady, ReceivingLevelScreen.Reason.OTHER);
 	}
 
+	// 每 tick 推进占位场景、预加载泵送、状态管理器与被抑制连接屏
 	public static void tickPlaceholder() {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		Minecraft minecraft = Minecraft.getInstance();
@@ -799,7 +804,7 @@ public final class NoLoadingScreen {
 			|| acceleratesLoading() && (phase != JoinPhase.NONE || holdActive);
 	}
 
-	/** Evaluates the scenario captured at entry, including entries using vanilla loading. */
+	/** 按入口锁定的加载场景判断是否启用加速。 */
 	public static boolean acceleratesLoading() {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		NoLoadingScreenConfig config = NoLoadingScreenConfig.effective();
@@ -880,6 +885,7 @@ public final class NoLoadingScreen {
 		}
 	}
 
+	// 1.21.1 单人由 LevelLoadStatusManager 强制标记包到达并放行就绪门控
 	public static void onStatusManagerTick(final LevelLoadStatusManager manager) {
 		if (!acceleratesLoading()) return;
 		if (activeStatusManager == null) activeStatusManager = manager;
@@ -889,6 +895,7 @@ public final class NoLoadingScreen {
 			try {
 				manager.loadingPacketsReceived();
 			} finally {
+				// 恢复强制发包标记
 				forcingLoadingPackets = false;
 			}
 			LevelAccess.release(manager);
@@ -921,7 +928,7 @@ public final class NoLoadingScreen {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		levelReadySeen = true;
 		if (transferPresentationLevel != null && transferPresentationDeadline == Long.MAX_VALUE) {
-			// A valid destination can have no visible terrain, such as a void world.
+			// 虚空等无地形目标世界需设超时上限，防止遮罩永驻
 			transferPresentationDeadline = ClientRuntime.millis() + 1000L;
 		}
 		if (loadStartMs < 0L) {
@@ -936,6 +943,7 @@ public final class NoLoadingScreen {
 		completeJoinWhenReady();
 	}
 
+	// 玩家所在权威区块就绪后结束过渡态与耗时统计
 	private static void completeJoinWhenReady() {
 		if (!NoLoadingScreenConfig.transitionActive()) return;
 		if (PlaceholderWorld.active() || !levelReadySeen) return;
@@ -962,7 +970,7 @@ public final class NoLoadingScreen {
 			if (clientReadyAtMs >= 0L) {
 				LOGGER.info(
 					"World data became available {}ms after player entry.",
-					Long.valueOf(ClientRuntime.millis() - clientReadyAtMs)
+					ClientRuntime.millis() - clientReadyAtMs
 				);
 			}
 			if (timelineActive()) endTimeline("World ready");
@@ -1127,7 +1135,7 @@ public final class NoLoadingScreen {
 			return;
 		}
 		long now = ClientRuntime.millis();
-		LOGGER.info("{} after {}ms.", label, Long.valueOf(now - timelineLast));
+		LOGGER.info("{} after {}ms.", label, now - timelineLast);
 		timelineLast = now;
 	}
 

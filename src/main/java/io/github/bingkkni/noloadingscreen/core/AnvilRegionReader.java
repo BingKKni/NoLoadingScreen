@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.BooleanSupplier;
 
-/** Read-only Anvil (.mca/.mcc) chunk prefetching and spiral coordinate packing (Java 8 compatible). */
+/** 只读预取 Anvil（.mca/.mcc）区块与螺旋坐标编排。 */
 public final class AnvilRegionReader {
 	private static final int SECTOR_BYTES = 4096;
 	private static final int CHUNK_HEADER_BYTES = 5;
@@ -55,7 +55,7 @@ public final class AnvilRegionReader {
 		return (int) (packed >>> 32);
 	}
 
-	/** Generates chunk keys outward in a square spiral starting at the center chunk. */
+	// 以出生区块为中心按方形螺旋由近及远生成坐标键
 	public static long[] spiralChunks(final int centerX, final int centerZ, final int radius) {
 		int side = 2 * radius + 1;
 		long[] ordered = new long[side * side];
@@ -78,36 +78,28 @@ public final class AnvilRegionReader {
 		return ordered;
 	}
 
-	/** Groups spiral indices by region file while preserving first-seen region order (spawn region first). */
+	/** 按区域文件分组并保持出生点所在区域优先。 */
 	public static List<RegionBatch> groupByRegion(final long[] spiralKeys) {
-		Map<Long, List<Integer>> grouped = new LinkedHashMap<Long, List<Integer>>();
+		Map<Long, List<Integer>> grouped = new LinkedHashMap<>();
 		for (int i = 0; i < spiralKeys.length; i++) {
 			long key = spiralKeys[i];
 			long regionKey = packKey(unpackX(key) >> 5, unpackZ(key) >> 5);
-			List<Integer> list = grouped.get(Long.valueOf(regionKey));
-			if (list == null) {
-				list = new ArrayList<Integer>();
-				grouped.put(Long.valueOf(regionKey), list);
-			}
-			list.add(Integer.valueOf(i));
+			grouped.computeIfAbsent(regionKey, ignored -> new ArrayList<>()).add(i);
 		}
-		List<RegionBatch> batches = new ArrayList<RegionBatch>(grouped.size());
+		List<RegionBatch> batches = new ArrayList<>(grouped.size());
 		for (Map.Entry<Long, List<Integer>> entry : grouped.entrySet()) {
-			long regionKey = entry.getKey().longValue();
+			long regionKey = entry.getKey();
 			List<Integer> list = entry.getValue();
 			int[] indices = new int[list.size()];
 			for (int i = 0; i < list.size(); i++) {
-				indices[i] = list.get(i).intValue();
+				indices[i] = list.get(i);
 			}
 			batches.add(new RegionBatch(unpackX(regionKey), unpackZ(regionKey), indices));
 		}
 		return batches;
 	}
 
-	/**
-	 * Reads compressed chunk payloads strictly read-only, closing the FileChannel immediately
-	 * on exit, and publishes each chunk into {@code out} as soon as it is read.
-	 */
+	// 只读扫描单个区域文件，读出一个区块即发布并唤醒解码线程，退出自动关句柄
 	public static void readRegionBatch(
 		final Path regionDir,
 		final RegionBatch batch,
@@ -161,6 +153,7 @@ public final class AnvilRegionReader {
 
 				RawChunk parsed = null;
 				if (external) {
+					// 超大区块存放在独立 .mcc 外部文件
 					Path extFile = regionDir.resolve("c." + chunkX + "." + chunkZ + ".mcc");
 					if (Files.isRegularFile(extFile)) {
 						byte[] extBytes = Files.readAllBytes(extFile);
@@ -185,6 +178,7 @@ public final class AnvilRegionReader {
 				if (parsed != null && !cancelled.getAsBoolean()) {
 					out.set(spiralIdx, parsed);
 					if (signal != null) {
+						// 唤醒等待原始区块数据的解码工作线程
 						synchronized (signal) {
 							signal.notifyAll();
 						}

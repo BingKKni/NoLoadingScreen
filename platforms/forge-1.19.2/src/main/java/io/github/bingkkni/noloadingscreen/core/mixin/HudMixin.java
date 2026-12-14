@@ -28,7 +28,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Retains transfer HUD text animations and draws the optional loading overlay (1.18.2 - 1.19.2). */
+/** 保留 1.18.2–1.19.2 转场 HUD 文本动画并在原版 HUD 尾部绘制加载叠加层。 */
 @Mixin(Gui.class)
 public abstract class HudMixin implements TransferHud.TextEffects {
 	@Shadow @Final protected Minecraft minecraft;
@@ -42,6 +42,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 	@Unique private @Nullable TitleAnimation nls$retainedTitle;
 	@Unique private boolean nls$joinTitleResetPending;
 
+	// 转场结束时收束保留标题与动作栏剩余时长
 	@Override
 	public void nls$finishTextTransfer() {
 		TitleAnimation animation = this.nls$retainedTitle;
@@ -72,12 +73,14 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		return this.nls$retainedTitle != null && this.titleTime > 0;
 	}
 
+	// 新标题或清空调用到达时释放保留动画
 	@Inject(method = {"setTitle", "setTimes", "clear", "resetTitleTimes"}, at = @At("HEAD"))
 	private void nls$releaseTitleAnimation(final CallbackInfo ci) {
 		this.nls$retainedTitle = null;
 		this.nls$joinTitleResetPending = false;
 	}
 
+	// 标题倒计时归零后清理保留动画状态
 	@Inject(method = "tick()V", at = @At("TAIL"))
 	private void nls$expireTitleAnimation(final CallbackInfo ci) {
 		if (this.titleTime <= 0) {
@@ -86,11 +89,13 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		}
 	}
 
+	// 占位阶段替换 HUD 渲染所用 partialTick 为本地占位插值
 	@ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
 	private float nls$placeholderHudPartialTick(final float partialTick) {
 		return PlaceholderWorld.localPartialTick(partialTick);
 	}
 
+	// 替换标题透明度计算以平滑衔接转场保留动画
 	@ModifyExpressionValue(
 		method = "render",
 		slice = @Slice(
@@ -105,6 +110,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 			: this.nls$retainedTitle.alpha(this.titleTime, partialTick);
 	}
 
+	// 转场保留期间断线不清空实时聊天栏
 	@WrapOperation(
 		method = "onDisconnected",
 		at = @At(
@@ -115,9 +121,10 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 	private void nls$keepLiveChat(
 		final ChatComponent chat, final boolean clearHistory, final Operation<Void> original
 	) {
-		if (!TransferHud.retained()) original.call(chat, Boolean.valueOf(clearHistory));
+		if (!TransferHud.retained()) original.call(chat, clearHistory);
 	}
 
+	// 转场保留期间断线不清空 Boss 血条
 	@WrapOperation(
 		method = "onDisconnected",
 		at = @At(
@@ -129,6 +136,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		if (!TransferHud.retained()) original.call(overlay);
 	}
 
+	// 转场保留期间断线不清空玩家列表
 	@WrapOperation(
 		method = "onDisconnected",
 		at = @At(
@@ -140,6 +148,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		if (!TransferHud.retained()) original.call(overlay);
 	}
 
+	// 在 HUD 尾部按需绘制加载进度叠加层
 	@Inject(method = "render", at = @At("TAIL"))
 	private void nls$drawLoadingOverlay(
 		final PoseStack poseStack, final float partialTick, final CallbackInfo ci

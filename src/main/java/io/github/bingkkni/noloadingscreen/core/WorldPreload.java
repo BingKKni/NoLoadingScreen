@@ -5,12 +5,12 @@ import com.mojang.serialization.Dynamic;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientRuntime;
 import io.github.bingkkni.noloadingscreen.core.platform.SceneRenderer;
 import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.BitSet;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -30,14 +30,14 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import org.jspecify.annotations.Nullable;
 
-/** Pipelined singleplayer save preloading, in-place promotion, and seamless motion/pose handoff. */
+/** 单人世界流水线预加载、新建预览、原地晋升与运动交接核心。 */
 public final class WorldPreload {
 	public static final int MAX_PRELOAD_RADIUS = 4;
 	private static final int MAX_MOUNTS_PER_FRAME = 6;
 	private static final long FRAME_BUDGET_NS = 4_000_000L;
 	private static final double MAX_PRELOAD_TRAVEL_DIST = 64.0;
 	private static final double TELEPORT_MATCH_SQR = 0.05 * 0.05;
-	// The client can continue moving while the server finishes login after claiming its snapshot.
+	// 服务端取走快照后客户端仍可继续移动，允许保留合理距离内的实时位置
 	private static final double LIVE_POS_KEEP_SQR = MAX_PRELOAD_TRAVEL_DIST * MAX_PRELOAD_TRAVEL_DIST;
 
 	@FunctionalInterface
@@ -67,15 +67,13 @@ public final class WorldPreload {
 	private static final int PROMOTED_VIEW_GUARD_TICKS = 40;
 	private static volatile int promotedViewGuardTicks;
 
-	private static final ConcurrentLinkedQueue<WorldPreloadPlatform.DecodedChunk> readyQueue =
-		new ConcurrentLinkedQueue<WorldPreloadPlatform.DecodedChunk>();
-	private static final Map<Long, WorldPreloadPlatform.DecodedChunk> handoffCache =
-		new HashMap<Long, WorldPreloadPlatform.DecodedChunk>();
-	private static final Set<Long> preloadedChunks = new HashSet<Long>();
-	private static final Set<Long> seededRealChunks = new HashSet<Long>();
+	private static final ConcurrentLinkedQueue<WorldPreloadPlatform.DecodedChunk> readyQueue = new ConcurrentLinkedQueue<>();
+	private static final Long2ObjectMap<WorldPreloadPlatform.DecodedChunk> handoffCache = new Long2ObjectOpenHashMap<>();
+	private static final LongSet preloadedChunks = new LongOpenHashSet();
+	private static final LongSet seededRealChunks = new LongOpenHashSet();
 	private static @Nullable ClientLevel retainedLightLevel;
-	private static final Set<Long> retainedLightColumns = new HashSet<>();
-	private static final Set<SectionPos> pendingPromotionLight = new HashSet<>();
+	private static final LongSet retainedLightColumns = new LongOpenHashSet();
+	private static final LongSet pendingPromotionLight = new LongOpenHashSet();
 
 	private static long startMs = -1L;
 	private static long firstChunkMs = -1L;
@@ -83,6 +81,7 @@ public final class WorldPreload {
 	private static boolean playerChunkMounted;
 	private static boolean injectingPacket;
 
+	// 保护跨线程预览会话、客户端运动快照与服务端同步认领状态
 	private static final Object STATE_LOCK = new Object();
 	private static @Nullable PreloadMotionState latestClientState;
 	private static boolean serverSyncClaimed;
@@ -111,7 +110,7 @@ public final class WorldPreload {
 		injectingPacket = false;
 	}
 
-	/** Phase 1: locate spawn target and prefetch raw .mca bytes in spawn-first spiral order. */
+	// 阶段 1：只读解析旧档出生点，并在后台按出生点优先螺旋预取 .mca 原始字节
 	public static void begin(
 		final LevelStorageSource.@Nullable LevelStorageAccess access,
 		final @Nullable Dynamic<?> levelDataTag
@@ -133,7 +132,7 @@ public final class WorldPreload {
 
 		int preloadRad = preloadRadius(WorldPreloadPlatform.renderDistance(client));
 		long[] spiral = AnvilRegionReader.spiralChunks(resolved.chunkX(), resolved.chunkZ(), preloadRad);
-		AtomicReferenceArray<AnvilRegionReader.RawChunk> rawArray = new AtomicReferenceArray<AnvilRegionReader.RawChunk>(spiral.length);
+		AtomicReferenceArray<AnvilRegionReader.RawChunk> rawArray = new AtomicReferenceArray<>(spiral.length);
 		prefetchKeys = spiral;
 		prefetchRawArray = rawArray;
 		prefetchDone = false;
@@ -168,6 +167,7 @@ public final class WorldPreload {
 		return preview != null && preview.isObserving();
 	}
 
+	// 在集成服务端线程观察新建世界出生区并采集就绪区块快照
 	public static void observeNewWorld(final MinecraftServer server) {
 		NewWorldPreview preview = newWorldPreview;
 		if (preview == null || !preview.isObserving() || !WorldPreloadPlatform.isIntegratedServer(server)
@@ -199,6 +199,7 @@ public final class WorldPreload {
 		}
 	}
 
+	// 入队前在锁内校验会话号，丢弃过期会话产生的区块快照
 	public static void enqueueGeneratedChunk(final int sessionId, final WorldPreloadPlatform.DecodedChunk decoded) {
 		synchronized (STATE_LOCK) {
 			if (sessionId == activeSessionId && isAwaitingNewWorld()) readyQueue.add(decoded);
@@ -249,6 +250,7 @@ public final class WorldPreload {
 				);
 			}
 		} finally {
+			// 标记预取结束并唤醒阻塞等待的解码线程
 			if (activeSessionId == sessionId) {
 				prefetchDone = true;
 			}
@@ -258,7 +260,7 @@ public final class WorldPreload {
 		}
 	}
 
-	/** Phase 2: build the single promotable ClientLevel once WorldStem registries and seed are ready. */
+	// 阶段 2：WorldStem 就绪后安装可晋升占位世界并启动后台解码线程
 	public static boolean tryInstallFromWorldStem(final @Nullable WorldStem stem) {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		WorldPreloadPlatform.SpawnTarget currentTarget = target;
@@ -289,10 +291,10 @@ public final class WorldPreload {
 			NoLoadingScreen.LOGGER.info(
 				"[preload] started promotable target={} chunk={},{} renderDistance={} preloadRadius={}",
 				currentTarget.dimensionId(),
-				Integer.valueOf(currentTarget.chunkX()),
-				Integer.valueOf(currentTarget.chunkZ()),
-				Integer.valueOf(renderDistance),
-				Integer.valueOf(preloadRad)
+				currentTarget.chunkX(),
+				currentTarget.chunkZ(),
+				renderDistance,
+				preloadRad
 			);
 			int sessionId = activeSessionId;
 			CompletableFuture.runAsync(
@@ -313,7 +315,7 @@ public final class WorldPreload {
 		AtomicReferenceArray<AnvilRegionReader.RawChunk> rawArray = prefetchRawArray;
 		if (spiral == null || rawArray == null) {
 			spiral = AnvilRegionReader.spiralChunks(currentTarget.chunkX(), currentTarget.chunkZ(), radius);
-			rawArray = new AtomicReferenceArray<AnvilRegionReader.RawChunk>(spiral.length);
+			rawArray = new AtomicReferenceArray<>(spiral.length);
 			for (AnvilRegionReader.RegionBatch batch : AnvilRegionReader.groupByRegion(spiral)) {
 				if (activeSessionId != sessionId) return;
 				AnvilRegionReader.readRegionBatch(
@@ -427,6 +429,7 @@ public final class WorldPreload {
 		NoLoadingScreen.installSingleplayerPlaceholder(preview.settings.registries());
 	}
 
+	// 客户端每帧泵入预解码区块，按时间预算与数量上限挂载避免卡帧
 	public static void pump(final Minecraft client) {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return;
 		if (readyQueue.isEmpty()) return;
@@ -458,8 +461,8 @@ public final class WorldPreload {
 				if (chunk == null) break;
 				if (WorldPreloadPlatform.mountChunk(listener, level, chunk, true)) {
 					long key = AnvilRegionReader.packKey(chunk.chunkX(), chunk.chunkZ());
-					preloadedChunks.add(Long.valueOf(key));
-					if (!creationPreview) handoffCache.put(Long.valueOf(key), chunk);
+					preloadedChunks.add(key);
+					if (!creationPreview) handoffCache.put(key, chunk);
 					mountedCount++;
 					mountedThisFrame++;
 					if (firstChunkMs < 0L && startMs >= 0L) {
@@ -486,7 +489,7 @@ public final class WorldPreload {
 		}
 	}
 
-	/** Validates server spawn parity and detaches the preloaded ClientLevel for in-place promotion. */
+	// 校验登录包元数据一致后剥离预加载 ClientLevel 供原地晋升
 	public static boolean tryBeginPromotion(final @Nullable Object loginPacket) {
 		if (ReplayCompatibility.isReplayPlaybackActive() || ReplayCompatibility.requiresAuthoritativeChunks()) return false;
 		WorldPreloadPlatform.WorldStemSettings settings = stemSettings;
@@ -538,10 +541,7 @@ public final class WorldPreload {
 		long totalMs = startMs >= 0L ? ClientRuntime.millis() - startMs : -1L;
 		NoLoadingScreen.LOGGER.info(
 			"[preload] promoting in-place level mountedChunks={} firstChunk={}ms total={}ms playerChunk={}",
-			Integer.valueOf(mountedCount),
-			Long.valueOf(firstChunkMs),
-			Long.valueOf(totalMs),
-			Boolean.valueOf(playerChunkMounted)
+			mountedCount, firstChunkMs, totalMs, playerChunkMounted
 		);
 		return true;
 	}
@@ -622,6 +622,7 @@ public final class WorldPreload {
 		}
 	}
 
+	// 服务端线程在登录包发送前认领并同步占位期位移或新建预览出生锚点
 	public static void applyServerSync(final MinecraftServer server, final ServerPlayer player) {
 		if (!WorldPreloadPlatform.isSingleplayerOwner(server, player)) {
 			return;
@@ -677,6 +678,7 @@ public final class WorldPreload {
 		}
 	}
 
+	// 拦截首次服务端传送包，保持视角连贯并在合理距离内保留实时位移
 	public static void preserveAcrossInitialTeleport(
 		final @Nullable LocalPlayer player,
 		final double packetX,
@@ -715,7 +717,7 @@ public final class WorldPreload {
 		double dzPacket = packetZ - serverSyncedZ;
 		if (dxPacket * dxPacket + dyPacket * dyPacket + dzPacket * dzPacket > TELEPORT_MATCH_SQR) {
 			ClientDiagnostics.event("initial-teleport", "serverAdjusted=true preserve=false");
-			// A mod teleported the player to another location on join; defer to authoritative packet.
+			// 服务端或其他模组已改写出生位置，服从权威传送包
 			vanillaHandleMovePlayer.run();
 			return;
 		}
@@ -790,7 +792,7 @@ public final class WorldPreload {
 		if (stopPreviewSession()) return;
 		WorldPreloadPlatform.DecodedChunk chunk;
 		while ((chunk = readyQueue.poll()) != null) {
-			handoffCache.put(Long.valueOf(AnvilRegionReader.packKey(chunk.chunkX(), chunk.chunkZ())), chunk);
+			handoffCache.put(AnvilRegionReader.packKey(chunk.chunkX(), chunk.chunkZ()), chunk);
 		}
 		prefetchKeys = null;
 		prefetchRawArray = null;
@@ -799,15 +801,12 @@ public final class WorldPreload {
 			long totalMs = startMs >= 0L ? ClientRuntime.millis() - startMs : -1L;
 			NoLoadingScreen.LOGGER.info(
 				"[preload] mountedChunks={} cachedForHandoff={} firstChunk={}ms total={}ms playerChunk={}",
-				Integer.valueOf(mountedCount),
-				Integer.valueOf(handoffCache.size()),
-				Long.valueOf(firstChunkMs),
-				Long.valueOf(totalMs),
-				Boolean.valueOf(playerChunkMounted)
+				mountedCount, handoffCache.size(), firstChunkMs, totalMs, playerChunkMounted
 			);
 		}
 	}
 
+	// 未走原地晋升时，将缓存区块播种到真实世界并在 finally 清空缓存
 	public static void seedRealLevel(
 		final Minecraft client,
 		final ClientPacketListener listener,
@@ -841,13 +840,13 @@ public final class WorldPreload {
 			for (WorldPreloadPlatform.DecodedChunk chunk : handoffCache.values()) {
 				int dist = Math.max(Math.abs(chunk.chunkX() - centerX), Math.abs(chunk.chunkZ() - centerZ));
 				if (dist <= serverChunkRadius && WorldPreloadPlatform.mountChunk(listener, realLevel, chunk, false)) {
-					seededRealChunks.add(Long.valueOf(AnvilRegionReader.packKey(chunk.chunkX(), chunk.chunkZ())));
+					seededRealChunks.add(AnvilRegionReader.packKey(chunk.chunkX(), chunk.chunkZ()));
 				}
 			}
 			if (!seededRealChunks.isEmpty()) {
 				WorldPreloadPlatform.flushLightUpdates(realLevel);
 				SceneRenderer.resetEnvironmentProbe(client, realLevel);
-				NoLoadingScreen.LOGGER.info("[preload] seededRealChunks={}", Integer.valueOf(seededRealChunks.size()));
+				NoLoadingScreen.LOGGER.info("[preload] seededRealChunks={}", seededRealChunks.size());
 			}
 		} finally {
 			handoffCache.clear();
@@ -856,11 +855,11 @@ public final class WorldPreload {
 	}
 
 	public static void onAuthoritativeChunk(final int chunkX, final int chunkZ) {
-		seededRealChunks.remove(Long.valueOf(AnvilRegionReader.packKey(chunkX, chunkZ)));
+		seededRealChunks.remove(AnvilRegionReader.packKey(chunkX, chunkZ));
 	}
 
 	public static boolean isUnverifiedSeed(final int chunkX, final int chunkZ) {
-		return !seededRealChunks.isEmpty() && seededRealChunks.contains(Long.valueOf(AnvilRegionReader.packKey(chunkX, chunkZ)));
+		return !seededRealChunks.isEmpty() && seededRealChunks.contains(AnvilRegionReader.packKey(chunkX, chunkZ));
 	}
 
 	public static boolean isUnverifiedSeed(final ChunkPos pos) {
@@ -879,10 +878,10 @@ public final class WorldPreload {
 
 	public static void recordPromotionLight(final int x, final int z, final int minY, final BitSet data, final BitSet empty) {
 		for (int index = data.nextSetBit(0); index >= 0; index = data.nextSetBit(index + 1)) {
-			pendingPromotionLight.add(SectionPos.of(x, minY + index, z));
+			pendingPromotionLight.add(SectionPos.asLong(x, minY + index, z));
 		}
 		for (int index = empty.nextSetBit(0); index >= 0; index = empty.nextSetBit(index + 1)) {
-			pendingPromotionLight.add(SectionPos.of(x, minY + index, z));
+			pendingPromotionLight.add(SectionPos.asLong(x, minY + index, z));
 		}
 	}
 
@@ -892,8 +891,10 @@ public final class WorldPreload {
 
 	public static void dirtyCommittedPromotionLight(final ClientLevel level) {
 		if (!hasPendingPromotionLight(level)) return;
-		for (SectionPos section : pendingPromotionLight) {
-			level.setSectionDirtyWithNeighbors(section.x(), section.y(), section.z());
+		var it = pendingPromotionLight.iterator();
+		while (it.hasNext()) {
+			long packed = it.nextLong();
+			level.setSectionDirtyWithNeighbors(SectionPos.x(packed), SectionPos.y(packed), SectionPos.z(packed));
 		}
 		pendingPromotionLight.clear();
 	}
@@ -901,7 +902,7 @@ public final class WorldPreload {
 	public static void forgetPromotionLight(final ClientLevel level, final int x, final int z) {
 		if (level != retainedLightLevel) return;
 		retainedLightColumns.remove(AnvilRegionReader.packKey(x, z));
-		pendingPromotionLight.removeIf(section -> section.x() == x && section.z() == z);
+		pendingPromotionLight.removeIf((long packed) -> SectionPos.x(packed) == x && SectionPos.z(packed) == z);
 		if (retainedLightColumns.isEmpty()) clearPromotionLight();
 	}
 
@@ -915,6 +916,7 @@ public final class WorldPreload {
 		pendingPromotionLight.clear();
 	}
 
+	// 递增会话号并清空全部后台队列、晋升状态与同步锁内快照
 	public static void reset() {
 		clearPromotionLight();
 		stopPreviewSession();

@@ -6,12 +6,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-/** Opt-in client-thread diagnostics. Enable with -Dnls.debug=true. */
+/** 可选客户端线程诊断；通过 -Dnls.debug=true 开启。 */
 public final class ClientDiagnostics {
 	public static final boolean ENABLED = Boolean.getBoolean("nls.debug");
-	private static final Map<String, Integer> counts = new LinkedHashMap<String, Integer>();
-	private static final Map<String, String> states = new HashMap<String, String>();
-	private static final Set<String> seen = new HashSet<String>();
+	private static final Map<String, Integer> counts = ENABLED ? new LinkedHashMap<>() : null;
+	private static final Map<String, String> states = ENABLED ? new HashMap<>() : null;
+	private static final Set<String> seen = ENABLED ? new HashSet<>() : null;
 	private static String scope;
 
 	private ClientDiagnostics() {}
@@ -38,8 +38,7 @@ public final class ClientDiagnostics {
 
 	public static void count(final String name) {
 		if (!ENABLED || scope == null) return;
-		Integer previous = counts.get(name);
-		counts.put(name, previous == null ? 1 : previous + 1);
+		counts.merge(name, 1, Integer::sum);
 	}
 
 	public static void changed(final String name, final String value) {

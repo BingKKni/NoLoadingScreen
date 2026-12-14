@@ -18,9 +18,10 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Handles local /nls commands and blocks outgoing messages during world loading (1.18.2). */
+/** 拦截 1.18.2 聊天界面，本地处理 /nls 指令并屏蔽加载期外发消息。 */
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenMixin {
+	// 仅在仍位于当前聊天页时允许关闭界面
 	@WrapWithCondition(method = "keyPressed", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"))
 	private boolean nls$closeChat(final Minecraft client, final Screen next) {
@@ -30,6 +31,7 @@ public abstract class ChatScreenMixin {
 	@Shadow protected EditBox input;
 	@Unique private boolean nls$keepChatOpen;
 
+	// 拦截聊天提交，优先执行 /nls 并阻止加载期发送
 	@WrapOperation(
 		method = "keyPressed",
 		at = @At(
@@ -59,6 +61,7 @@ public abstract class ChatScreenMixin {
 		original.call(self, message);
 	}
 
+	// 已打开设置页或消息被拦时，跳过关闭聊天框的 setScreen(null)
 	@WrapOperation(
 		method = "keyPressed",
 		at = @At(
@@ -77,24 +80,28 @@ public abstract class ChatScreenMixin {
 		original.call(minecraft, screen);
 	}
 
+	// 聊天页初始化时临时绑定占位世界
 	@WrapMethod(method = "init")
 	private void nls$initLoadingChat(final Operation<Void> original) {
 		boolean bound = PlaceholderWorld.bind();
 		try {
 			original.call();
 		} finally {
+			// 恢复绑定前的世界上下文
 			if (bound) PlaceholderWorld.unbind();
 		}
 	}
 
+	// 聊天页点击事件期间临时绑定占位世界
 	@WrapMethod(method = "mouseClicked")
 	private boolean nls$loadingChatClick(
 		final double mouseX, final double mouseY, final int button, final Operation<Boolean> original
 	) {
 		boolean bound = PlaceholderWorld.bind();
 		try {
-			return original.call(Double.valueOf(mouseX), Double.valueOf(mouseY), Integer.valueOf(button)).booleanValue();
+			return original.call(mouseX, mouseY, button);
 		} finally {
+			// 恢复绑定前的世界上下文
 			if (bound) PlaceholderWorld.unbind();
 		}
 	}

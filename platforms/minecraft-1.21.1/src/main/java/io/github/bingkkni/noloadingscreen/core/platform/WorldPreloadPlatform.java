@@ -84,7 +84,7 @@ import net.minecraft.world.level.storage.WorldData;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Read-only save inspection, Anvil region decoding, chunk mounting, and motion handoff (1.21.1). */
+/** 1.21.1 只读存档探测、Anvil 区块解码、预载挂载与玩家位姿交接。 */
 public final class WorldPreloadPlatform {
 	private static final long NOON_TICKS = 6000L;
 
@@ -214,6 +214,7 @@ public final class WorldPreloadPlatform {
 		return new WorldEnvironment(level.getDayTime(), true, level.getRainLevel(1.0F), level.getThunderLevel(1.0F));
 	}
 
+	// 在集成服务端线程采集新世界已生成区块的只读网络快照
 	public static @Nullable DecodedChunk snapshotGeneratedChunk(final ServerLevel level, final int x, final int z) {
 		LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
 		if (chunk == null) return null;
@@ -237,6 +238,7 @@ public final class WorldPreloadPlatform {
 		player.resetFallDistance();
 	}
 
+	// 只读解析旧档玩家 NBT、出生坐标、维度与飞行移动权限
 	public static @Nullable SpawnTarget readSpawnTarget(
 		final LevelStorageSource.@Nullable LevelStorageAccess access,
 		final @Nullable Dynamic<?> levelDataTag,
@@ -280,7 +282,7 @@ public final class WorldPreloadPlatform {
 		CompoundTag abilities = playerTag.contains("abilities", Tag.TAG_COMPOUND)
 			? playerTag.getCompound("abilities")
 			: new CompoundTag();
-		// Respect world NBT flight permissions rather than inferring flight from Creative mode.
+		// 严格遵循存档 NBT 飞行权限，不按创造模式擅自推断
 		boolean mayFly = abilities.contains("mayfly")
 			? abilities.getBoolean("mayfly")
 			: gameType == GameType.SPECTATOR;
@@ -321,7 +323,7 @@ public final class WorldPreloadPlatform {
 			.result()
 			.orElse(null);
 
-		List<Path> candidates = new ArrayList<Path>(4);
+		List<Path> candidates = new ArrayList<>(4);
 		Path playerDir = access.getLevelPath(LevelResource.PLAYER_DATA_DIR);
 		Path oldPlayerDir = access.getLevelPath(LevelResource.PLAYER_OLD_DATA_DIR);
 		if (profileUuid != null) candidates.add(playerDir.resolve(profileUuid + ".dat"));
@@ -416,9 +418,10 @@ public final class WorldPreloadPlatform {
 		final @Nullable WorldEnvironment env,
 		final long gameTime
 	) {
-		// 1.21.1 updates day time via ClientLevelData rather than connection clocks.
+		// 1.21.1 通过 ClientLevelData 写入游戏时间，无独立连接时钟
 	}
 
+	// 只读提取 level.dat 中的时间与天气状态
 	public static WorldEnvironment readEnvironment(
 		final LevelStorageSource.LevelStorageAccess access,
 		final RegistryAccess registries
@@ -444,7 +447,7 @@ public final class WorldPreloadPlatform {
 			rainLevel = data.getBoolean("raining") ? 1.0F : 0.0F;
 			thunderLevel = data.getBoolean("thundering") ? 1.0F : 0.0F;
 		} catch (IOException | RuntimeException ignored) {
-			// Default noon clear sky remains safe when level.dat is unreadable.
+			// level.dat 不可读时安全回退正午晴天
 		}
 		return new WorldEnvironment(overworldTicks, hasClock, rainLevel, thunderLevel);
 	}
@@ -453,6 +456,7 @@ public final class WorldPreloadPlatform {
 		return new DecoderContext(settings.registries());
 	}
 
+	// 后台解压并解码单个 Anvil 区块区段、光照、高度图与方块实体
 	public static @Nullable DecodedChunk decodeChunk(
 		final int chunkX,
 		final int chunkZ,
@@ -553,6 +557,7 @@ public final class WorldPreloadPlatform {
 			sectionBytes = new byte[rawBuf.readableBytes()];
 			rawBuf.readBytes(sectionBytes);
 		} finally {
+			// 释放区段编码临时缓冲区
 			rawBuf.release();
 		}
 
@@ -604,7 +609,7 @@ public final class WorldPreloadPlatform {
 		final ListTag tags
 	) {
 		if (tags.isEmpty()) return List.of();
-		List<BlockEntitySeed> seeds = new ArrayList<BlockEntitySeed>();
+		List<BlockEntitySeed> seeds = new ArrayList<>();
 		for (int i = 0; i < tags.size(); i++) {
 			CompoundTag tag = tags.getCompound(i);
 			String idStr = tag.getString("id");
@@ -622,6 +627,7 @@ public final class WorldPreloadPlatform {
 		return seeds;
 	}
 
+	// 将解码区块序列化为 1.21.1 ClientboundLevelChunkWithLightPacket
 	public static ClientboundLevelChunkWithLightPacket buildChunkPacket(
 		final RegistryAccess registries,
 		final boolean hasSkyLight,
@@ -654,8 +660,8 @@ public final class WorldPreloadPlatform {
 			BitSet blockYMask = new BitSet(lightCount);
 			BitSet emptySkyYMask = new BitSet(lightCount);
 			BitSet emptyBlockYMask = new BitSet(lightCount);
-			List<byte[]> skyUpdates = new ArrayList<byte[]>(hasSkyLight ? lightCount : 0);
-			List<byte[]> blockUpdates = new ArrayList<byte[]>(lightCount);
+			List<byte[]> skyUpdates = new ArrayList<>(hasSkyLight ? lightCount : 0);
+			List<byte[]> blockUpdates = new ArrayList<>(lightCount);
 
 			int highestSkyIndex = -1;
 			if (hasSkyLight && sky != null) {
@@ -695,10 +701,12 @@ public final class WorldPreloadPlatform {
 
 			return ClientboundLevelChunkWithLightPacket.STREAM_CODEC.decode(buf);
 		} finally {
+			// 释放数据包编码临时缓冲区
 			raw.release();
 		}
 	}
 
+	// 在客户端主线程将预载区块注入目标 ClientLevel
 	public static boolean mountChunk(
 		final @Nullable ClientPacketListener listener,
 		final ClientLevel level,
@@ -713,6 +721,7 @@ public final class WorldPreloadPlatform {
 		try {
 			PreloadChunkTarget.install(listener, packet);
 		} finally {
+			// 结束本地注包标记
 			WorldPreload.endPacketInjection();
 		}
 		return level.getChunkSource().hasChunk(chunk.chunkX(), chunk.chunkZ());
@@ -727,6 +736,7 @@ public final class WorldPreloadPlatform {
 		return checker.contains(pos.x, pos.z);
 	}
 
+	// 校验登录包维度、高度、种子等元数据是否与预载世界一致，一致才允许原地晋升
 	public static boolean matchesLoginMetadata(
 		final ClientLevel candidate,
 		final WorldStemSettings settings,
@@ -745,19 +755,20 @@ public final class WorldPreloadPlatform {
 		if (!matches) {
 			NoLoadingScreen.LOGGER.info(
 				"[preload] login metadata diverged (dim={} minY={} height={} sky={} debug={} flat={} hardcore={} seed={}); rebuilding",
-				Boolean.valueOf(candidate.dimension().equals(spawn.dimension())),
-				Boolean.valueOf(candidate.dimensionType().minY() == spawn.dimensionType().value().minY()),
-				Boolean.valueOf(candidate.dimensionType().height() == spawn.dimensionType().value().height()),
-				Boolean.valueOf(candidate.dimensionType().hasSkyLight() == spawn.dimensionType().value().hasSkyLight()),
-				Boolean.valueOf(candidate.isDebug() == spawn.isDebug()),
-				Boolean.valueOf(settings.isFlat() == spawn.isFlat()),
-				Boolean.valueOf(settings.hardcore() == packet.hardcore()),
-				Boolean.valueOf(settings.biomeZoomSeed() == spawn.seed())
+				candidate.dimension().equals(spawn.dimension()),
+				candidate.dimensionType().minY() == spawn.dimensionType().value().minY(),
+				candidate.dimensionType().height() == spawn.dimensionType().value().height(),
+				candidate.dimensionType().hasSkyLight() == spawn.dimensionType().value().hasSkyLight(),
+				candidate.isDebug() == spawn.isDebug(),
+				settings.isFlat() == spawn.isFlat(),
+				settings.hardcore() == packet.hardcore(),
+				settings.biomeZoomSeed() == spawn.seed()
 			);
 		}
 		return matches;
 	}
 
+	// 将预载期间提前移动与视角同步至单人 ServerPlayer（超界或禁移时仅回传视角）
 	public static boolean applyServerMotionSync(
 		final ServerPlayer player,
 		final PreloadMotionState snap,
