@@ -7,9 +7,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Tracks vanilla ReceivingLevelScreen closure when joinServer acceleration is disabled (1.18.2 - 1.19.2). */
+/** 跟踪 1.18.2–1.19.2 原版 ReceivingLevelScreen 关闭事件（进服加速关闭时）。 */
 @Mixin(ReceivingLevelScreen.class)
 public abstract class ReceivingLevelScreenMixin {
+	// 原版接收地形屏关闭后通知进图就绪
 	@Inject(
 		method = "tick",
 		at = @At(

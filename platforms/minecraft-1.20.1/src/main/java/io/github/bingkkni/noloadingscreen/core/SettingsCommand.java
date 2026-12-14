@@ -8,7 +8,7 @@ import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.SharedSuggestionProvider;
 
-/** Opens client settings without modifying the server command tree. */
+/** 客户端本地 /nls 配置指令入口，不修改服务端命令树。 */
 public final class SettingsCommand {
 	private static final LocalSettingsCommands<SharedSuggestionProvider> LOCAL = new LocalSettingsCommands<>();
 

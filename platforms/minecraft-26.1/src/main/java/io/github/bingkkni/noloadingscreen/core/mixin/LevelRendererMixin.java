@@ -17,10 +17,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** 26.1 区块渲染控制：保留晋升世界、编译前刷光照、禁淡入并异步化编译。 */
 @Mixin(value = LevelRenderer.class, priority = 500)
 public abstract class LevelRendererMixin {
 	@Shadow private @Nullable ClientLevel level;
 
+	// 晋升为同一 ClientLevel 实例时跳过重复 setLevel 重建
 	@Inject(method = "setLevel", at = @At("HEAD"), cancellable = true)
 	private void nls$preservePromotedLevel(final @Nullable ClientLevel incoming, final CallbackInfo ci) {
 		if (incoming != null && this.level == incoming && WorldPreload.isPromotingLevel(incoming)) {
@@ -28,11 +30,13 @@ public abstract class LevelRendererMixin {
 		}
 	}
 
+	// 构建区块渲染区域前先冲刷待处理光照队列
 	@Inject(method = "compileSections", at = @At("HEAD"))
 	private void nls$commitLightBeforeRegions(final CallbackInfo ci) {
 		WorldPreloadPlatform.flushLightBeforeRegions(this.level);
 	}
 
+	// 预加载、加载期与晋升会话下关闭区块淡入时长
 	@WrapOperation(
 		method = "compileSections",
 		at = @At(
@@ -50,6 +54,8 @@ public abstract class LevelRendererMixin {
 				: fadeDuration
 		);
 	}
+
+	// 加载期将同步区块重建改为异步，避免主线程卡顿
 	@WrapOperation(
 		method = "compileSections",
 		at = @At(

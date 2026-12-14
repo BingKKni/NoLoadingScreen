@@ -4,6 +4,7 @@ import io.github.bingkkni.noloadingscreen.core.LoadingScenario;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.screens.Screen;
 
+/** 各加载场景覆层显示开关子配置界面。 */
 public final class LoadingOverlayOptionsScreen extends ScenarioOptionsScreen {
 	public LoadingOverlayOptionsScreen(final Screen lastScreen) {
 		super(lastScreen, "options.overlay.title", true);

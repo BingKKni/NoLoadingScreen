@@ -20,7 +20,7 @@ import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.entity.EntitySectionStorage;
 import net.minecraft.world.level.entity.TransientEntitySectionManager;
 
-/** Common first-join definitions with remappable class references, without initialization. */
+/** 首次进服需要提前加载的通用原版类清单。 */
 public final class JoinClassTypes {
 	private JoinClassTypes() {}
 

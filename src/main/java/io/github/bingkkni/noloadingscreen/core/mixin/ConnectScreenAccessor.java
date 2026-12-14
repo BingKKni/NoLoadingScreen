@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
+/** 访问 ConnectScreen 连接、通道 Future、中止标志与上级界面。 */
 @Mixin(ConnectScreen.class)
 public interface ConnectScreenAccessor {
 	@Accessor("connection")

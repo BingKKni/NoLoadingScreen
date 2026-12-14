@@ -4,7 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.BlockHitResult;
 
-/** Native reach and hit-particle entry points. */
+/** 1.21.1 玩家交互距离与方块裂纹粒子入口。 */
 public final class MiningAccess {
     private MiningAccess() {}
 

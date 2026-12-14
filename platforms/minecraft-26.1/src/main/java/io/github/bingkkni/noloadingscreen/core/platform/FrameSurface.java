@@ -2,11 +2,7 @@ package io.github.bingkkni.noloadingscreen.core.platform;
 
 import net.minecraft.client.Minecraft;
 
-/**
- * 26.1 has no swapchain surface to hand back: its frame is drawn and presented inside
- * {@code runTick}, and a failed placeholder frame is cleaned up through {@link FrameAbort} by
- * {@code RenderFrameMixin} instead.
- */
+/** 26.1 无独立交换链归还步骤，帧异常由 RenderFrameMixin 经 FrameAbort 回滚。 */
 public final class FrameSurface {
 	private FrameSurface() {}
 	public static boolean handBack(final Minecraft minecraft) { return true; }

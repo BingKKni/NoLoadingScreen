@@ -9,7 +9,7 @@ import net.minecraft.server.packs.resources.CloseableResourceManager;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.ResourceManager;
 
-/** 1.21.1 synchronous dynamic registry decoding on the background executor. */
+/** 1.21.1 原版数据包与同步动态注册表加载适配。 */
 public final class RegistryLoader {
 	private RegistryLoader() {}
 

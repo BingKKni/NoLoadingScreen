@@ -6,7 +6,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.level.GameType;
 import org.jspecify.annotations.Nullable;
 
-/** Preserves the player's server-assigned game mode and abilities across world adoption. */
+/** 在领养世界前后保留服务端赋予玩家的游戏模式与能力权限。 */
 record PlaceholderPermissions(
 	GameType mode,
 	boolean mayfly,

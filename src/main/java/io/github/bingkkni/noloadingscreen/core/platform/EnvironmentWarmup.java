@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core.platform;
 
-/** API-family first-join classes resolved without initializing them. */
+/** 26.1+ 首次进服需要预加载而不初始化的环境类列表。 */
 public final class EnvironmentWarmup {
 	private EnvironmentWarmup() {}
 	public static String[] types() {

@@ -8,7 +8,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.Vec3;
 
-/** Vanilla 1.21.1 fluid sampling without current pushing or gameplay ticks. */
+/** 1.21.1 占位玩家流体采样与移动系数适配（不施加水流推动）。 */
 public final class PlayerEnvironment {
 	private PlayerEnvironment() {}
 

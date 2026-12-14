@@ -15,8 +15,10 @@ import net.minecraft.world.entity.player.PlayerSkin;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
+/** 包装皮肤查询供应器以追踪异步皮肤加载是否仍在等待。 */
 @Mixin(SkinManager.class)
 public abstract class SkinManagerMixin {
+	// 捕获 SkinManager#get 返回的异步皮肤 Future
 	@WrapOperation(
 		method = "createLookup",
 		at = @At(
@@ -35,6 +37,7 @@ public abstract class SkinManagerMixin {
 		return future;
 	}
 
+	// 将原始皮肤供应器包装为可查询挂起状态的 SkinLookup
 	@ModifyReturnValue(method = "createLookup", at = @At("RETURN"))
 	private Supplier<PlayerSkin> nls$trackLookup(
 		final Supplier<PlayerSkin> original,

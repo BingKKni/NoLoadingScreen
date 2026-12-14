@@ -40,13 +40,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** 1.21.1 Minecraft lifecycle hooks. */
+/** 1.21.1 客户端生命周期、任务预算与单人开服等待循环挂钩。 */
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {
 	@Shadow @Final private CompletableFuture<?> profileFuture;
 	@Shadow private @Nullable Connection pendingConnection;
 	@Unique private boolean nls$drainingTasks;
 
+	// 跳过保存态、加载界面或占位阶段触发的强制同步渲染帧
 	@Redirect(
 		method = {"updateScreenAndTick", "forceSetScreen"},
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runTick(Z)V")
@@ -65,6 +66,7 @@ public abstract class MinecraftMixin {
 		WaitFrame.draw(minecraft, advanceGameTime);
 	}
 
+	// 启动完成后预热类、本地皮肤与占位注册表
 	@Inject(method = "onGameLoadFinished", at = @At("HEAD"))
 	private void nls$preloadStartup(final CallbackInfo ci) {
 		Minecraft minecraft = (Minecraft) (Object) this;
@@ -83,6 +85,7 @@ public abstract class MinecraftMixin {
 		throw new AssertionError();
 	}
 
+	// 交接复用引擎期间仅停音频，不清空渲染与粒子引擎
 	@Redirect(
 		method = "clearClientLevel",
 		at = @At(
@@ -98,12 +101,14 @@ public abstract class MinecraftMixin {
 		this.updateLevelInEngines(level);
 	}
 
+	// 每 tick 释放待清理占位资源并推进占位逻辑
 	@Inject(method = "tick", at = @At("HEAD"))
 	private void nls$tick(final CallbackInfo ci) {
 		PlaceholderWorld.releaseAll();
 		NoLoadingScreen.tickPlaceholder();
 	}
 
+	// 加载或占位期间暂停主菜单背景音乐更新
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/sounds/MusicManager;tick()V"))
 	private void nls$pauseMenuMusicWhileLoading(final MusicManager musicManager, final Operation<Void> original) {
 		if (!NoLoadingScreen.isLoading() && !PlaceholderWorld.active()) {
@@ -111,6 +116,7 @@ public abstract class MinecraftMixin {
 		}
 	}
 
+	// 计量客户端任务队列执行预算并在 finally 归位
 	@WrapOperation(
 		method = "runTick",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runAllTasks()V")
@@ -125,16 +131,19 @@ public abstract class MinecraftMixin {
 		try {
 			original.call(minecraft);
 		} finally {
+			// 重置任务排空标记并结算时间预算
 			this.nls$drainingTasks = false;
 			LoadingWork.CLIENT_TASKS.end();
 		}
 	}
 
+	// 加载任务帧预算耗尽时让出队列，避免阻塞渲染
 	@ModifyReturnValue(method = "shouldRun", at = @At("RETURN"))
 	private boolean nls$yieldLoadingTasks(final boolean original) {
 		return original && !(this.nls$drainingTasks && LoadingWork.CLIENT_TASKS.exhausted());
 	}
 
+	// 统计客户端 tick 耗时
 	@WrapOperation(
 		method = "runTick",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;tick()V")
@@ -148,6 +157,7 @@ public abstract class MinecraftMixin {
 		}
 	}
 
+	// 占位阶段按游戏内帧率上限读取帧率限制
 	@WrapOperation(
 		method = "runTick",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;getFramerateLimit()I")
@@ -159,15 +169,18 @@ public abstract class MinecraftMixin {
 			LoadingWork.frameLimit(limit);
 			return limit;
 		} finally {
+			// 恢复真实世界字段
 			if (bound) PlaceholderWorld.unbind();
 		}
 	}
 
+	// 占位加载期间按 Esc 打开自定义加载暂停界面
 	@Inject(method = "pauseGame", at = @At("HEAD"), cancellable = true)
 	private void nls$pauseLoading(final boolean suppressPauseMenu, final CallbackInfo ci) {
 		if (NoLoadingScreen.openLoadingPauseScreen()) ci.cancel();
 	}
 
+	// 占位阶段路由至安全按键处理，避免未就绪玩家触发原版操作
 	@WrapOperation(
 		method = "tick",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;handleKeybinds()V")
@@ -181,6 +194,7 @@ public abstract class MinecraftMixin {
 		original.call(minecraft);
 	}
 
+	// 占位期间绑定虚拟玩家响应鼠标环顾
 	@Redirect(
 		method = "runTick",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MouseHandler;handleAccumulatedMovement()V")
@@ -190,6 +204,7 @@ public abstract class MinecraftMixin {
 			try {
 				mouseHandler.handleAccumulatedMovement();
 			} finally {
+				// 恢复真实世界字段
 				PlaceholderWorld.unbind();
 			}
 			return;
@@ -197,6 +212,7 @@ public abstract class MinecraftMixin {
 		mouseHandler.handleAccumulatedMovement();
 	}
 
+	// 单人启动服务端期间提前放行主循环，避免界面卡死
 	@Redirect(
 		method = "doWorldLoad",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/server/IntegratedServer;isReady()Z")
@@ -205,6 +221,7 @@ public abstract class MinecraftMixin {
 		return NoLoadingScreen.acceleratesSingleplayerWorld() || server.isReady();
 	}
 
+	// 包裹单人开服等待循环并管理等待时钟生命周期
 	@WrapMethod(method = "doWorldLoad")
 	private void nls$bootWaitClock(
 		final LevelStorageAccess access,
@@ -222,12 +239,13 @@ public abstract class MinecraftMixin {
 		try {
 			original.call(access, packs, stem, newWorld);
 		} finally {
+			// 确保异常与退出时结束屏幕 tick 与等待循环
 			LoadingWaitLoop.endScreenTick((Minecraft) (Object) this);
 			LoadingWaitLoop.end();
 		}
 	}
 
-	// Expose the local before screen tick callbacks, even when an overlay keeps the wait alive.
+	// 在 LevelLoadingScreen.tick 前暴露当前屏幕给等待循环
 	@Inject(
 		method = "doWorldLoad",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/LevelLoadingScreen;tick()V", shift = At.Shift.BEFORE)
@@ -236,6 +254,7 @@ public abstract class MinecraftMixin {
 		if (NoLoadingScreen.acceleratesSingleplayerWorld()) LoadingWaitLoop.beginScreenTick((Minecraft) (Object) this, screen);
 	}
 
+	// 接管单人开服等待循环中的单帧渲染调度
 	@Redirect(
 		method = "doWorldLoad",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runTick(Z)V")
@@ -246,6 +265,7 @@ public abstract class MinecraftMixin {
 		else WaitFrame.draw(minecraft, advanceGameTime);
 	}
 
+	// 空世界准备阶段跳过多余断连，保留已预备的占位场景
 	@WrapOperation(
 		method = "doWorldLoad",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;disconnect()V")
@@ -262,6 +282,7 @@ public abstract class MinecraftMixin {
 		}
 	}
 
+	// 启动集成服务端前初始化新建世界预览
 	@Inject(
 		method = "doWorldLoad",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/server/MinecraftServer;spin(Ljava/util/function/Function;)Lnet/minecraft/server/MinecraftServer;")
@@ -274,6 +295,7 @@ public abstract class MinecraftMixin {
 		NoLoadingScreen.beginNewWorldPreview(stem);
 	}
 
+	// 单人加载屏幕挂载时同步 WorldStem 启动占位加载
 	@WrapOperation(
 		method = "doWorldLoad",
 		at = @At(
@@ -295,17 +317,20 @@ public abstract class MinecraftMixin {
 		original.call(gui, screen);
 	}
 
+	// 记录客户端世界清理开始
 	@Inject(method = "clearClientLevel", at = @At("HEAD"))
 	private void nls$clearLevelStart(final Screen screen, final CallbackInfo ci) {
 		NoLoadingScreen.onClientLevelClearing(screen);
 		NoLoadingScreen.markTimeline("Client world teardown started");
 	}
 
+	// 记录客户端世界清理完成
 	@Inject(method = "clearClientLevel", at = @At("RETURN"))
 	private void nls$clearLevelEnd(final Screen screen, final CallbackInfo ci) {
 		NoLoadingScreen.markTimeline("Client world teardown completed");
 	}
 
+	// 记录新客户端世界装配开始
 	@Inject(method = "setLevel", at = @At("HEAD"))
 	private void nls$setLevelStart(
 		final ClientLevel level, final ReceivingLevelScreen.Reason reason, final CallbackInfo ci
@@ -314,6 +339,7 @@ public abstract class MinecraftMixin {
 		NoLoadingScreen.markTimeline("Client world assembly started");
 	}
 
+	// 记录新客户端世界装配完成
 	@Inject(method = "setLevel", at = @At("RETURN"))
 	private void nls$setLevelEnd(
 		final ClientLevel level, final ReceivingLevelScreen.Reason reason, final CallbackInfo ci

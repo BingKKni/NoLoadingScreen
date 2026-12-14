@@ -3,16 +3,11 @@ package io.github.bingkkni.noloadingscreen.core.platform;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
 import net.minecraft.client.Minecraft;
 
-/** The 1.21 disconnect hosts keep live pointers longer than the scene-installation boundary. */
+/** 1.21 断连保存阶段提前释放实时世界引用以衔接保存视图。 */
 public final class DisconnectHandoff {
 	private DisconnectHandoff() {}
 
-	/**
-	 * Called only for a saving scene, after vanilla captured its registry-reversion
-	 * decision and fired logout/unload events. gameMode is already null. Relinquish the other
-	 * live fields without detaching meshes; shared adoption still requires a genuinely empty
-	 * client binding. Vanilla retains its own final assignments, engine cleanup and registry call.
-	 */
+	// 仅在保存视图启用时置空 level/player，保留已编译网格供后续接管
 	public static void releaseLiveFields(Minecraft client) {
 		if (!NoLoadingScreenConfig.effective().singleplayerSave()) return;
 		client.level = null;

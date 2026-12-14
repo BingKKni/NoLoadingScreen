@@ -8,7 +8,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-/** Visual-only player animation updates during placeholder ticks and pre-load frames (1.18.2 - 1.20.1). */
+/** 1.18.2–1.20.1 占位阶段与加载前帧的玩家纯视觉动画（步态、晃动、披风、转身）。 */
 public final class PlaceholderVisuals {
 	private PlaceholderVisuals() {}
 

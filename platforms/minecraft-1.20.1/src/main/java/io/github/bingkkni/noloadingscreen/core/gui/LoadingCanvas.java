@@ -4,7 +4,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
-/** Drawing adapter for the loading overlay on Minecraft 1.20.1. */
+/** 1.20.1 加载叠加层画布（基于 GuiGraphics）。 */
 public record LoadingCanvas(GuiGraphics graphics) {
 	public int guiWidth() {
 		return graphics.guiWidth();

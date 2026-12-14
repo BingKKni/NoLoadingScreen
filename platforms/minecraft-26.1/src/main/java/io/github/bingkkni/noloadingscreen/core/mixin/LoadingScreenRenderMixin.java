@@ -13,9 +13,10 @@ import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Mounted-screen fallback moved to GameRenderer's GUI extraction in 26.1. */
+/** 26.1 已挂载加载界面兜底替换，移至 GameRenderer.extractGui 执行。 */
 @Mixin(GameRenderer.class)
 public abstract class LoadingScreenRenderMixin {
+	// 无世界且挂载 LevelLoadingScreen 时替换为仅背景加精简加载 HUD
 	@WrapOperation(method = "extractGui", at = @At(value = "INVOKE", target =
 		"Lnet/minecraft/client/gui/screens/Screen;extractRenderStateWithTooltipAndSubtitles(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"), require = 0)
 	private void nls$stripMountedScreen(final Screen screen, final GuiGraphicsExtractor graphics,

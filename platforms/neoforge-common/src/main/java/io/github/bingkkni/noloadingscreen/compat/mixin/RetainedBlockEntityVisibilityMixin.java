@@ -10,9 +10,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Targets NeoForge 1.21.11's Frustum overload once per block entity (the 3-arg overload delegates here). */
+/** NeoForge 为交接保留方块实体申请 EntityCulling 可见性宽限（含 Frustum 四参重载）。 */
 @Mixin(value = BlockEntityRenderDispatcher.class, priority = 900)
 public abstract class RetainedBlockEntityVisibilityMixin {
+	// 在 EntityCulling 剔除前标记方块实体可见性宽限
 	@Inject(
 		method = "tryExtractRenderState(Lnet/minecraft/world/level/block/entity/BlockEntity;FLnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;Lnet/minecraft/client/renderer/culling/Frustum;)Lnet/minecraft/client/renderer/blockentity/state/BlockEntityRenderState;",
 		at = @At("HEAD")

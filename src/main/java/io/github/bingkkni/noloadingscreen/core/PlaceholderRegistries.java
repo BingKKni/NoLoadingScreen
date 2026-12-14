@@ -13,13 +13,13 @@ import io.github.bingkkni.noloadingscreen.core.platform.RegistryLoader;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientRuntime;
 import org.jspecify.annotations.Nullable;
 
-/** Private vanilla client registries, available before a WorldStem or server registry sync exists. */
+/** 在 WorldStem 或服务端注册表就绪前提供私有的原版客户端注册表。 */
 public final class PlaceholderRegistries {
 	private static @Nullable CompletableFuture<RegistryAccess.Frozen> loading;
 
 	private PlaceholderRegistries() {}
 
-	/** No world files, selected datapacks, server connection or client registry/tag mutation. */
+	// 后台预加载私有原版注册表，不触碰存档、数据包或全局标签
 	public static void preload() {
 		if (loading != null || !NoLoadingScreenConfig.get().enabled) return;
 		loading = CompletableFuture.supplyAsync(PlaceholderRegistries::load, ClientRuntime.backgroundExecutor())
@@ -29,7 +29,7 @@ public final class PlaceholderRegistries {
 			});
 	}
 
-	/** Never block the render or network thread on the warm-up. */
+	// 非阻塞获取已就绪注册表，避免阻塞渲染或网络线程
 	public static RegistryAccess.@Nullable Frozen ready() {
 		preload();
 		return loading == null ? null : loading.getNow(null);
@@ -46,11 +46,9 @@ public final class PlaceholderRegistries {
 		RegistryAccess.Frozen builtins = new RegistryAccess.ImmutableRegistryAccess(BuiltInRegistries.REGISTRY.stream()
 			.map(PlaceholderRegistries::copyRegistry).toList()).freeze();
 		try (var resources = RegistryLoader.vanillaData()) {
-			// Dynamic codecs reference static block/item tags even on the title screen. Apply
-			// vanilla tags ONLY to private holders, never to the real client's global registries.
+			// 仅向私有副本装载原版标签，不污染全局 BuiltInRegistries
 			TagLoader.loadTagsForExistingRegistries(resources, builtins).forEach(Registry.PendingTags::apply);
-			// Use vanilla's client codecs and loader, not a cast/copy of VanillaRegistries' lookup:
-			// the loader binds references and tags to their actual owning registries.
+			// 通过原版客户端解码器加载动态注册表，正确绑定引用与标签
 			RegistryAccess.Frozen dynamic = RegistryLoader.load(resources, builtins);
 			return new RegistryAccess.ImmutableRegistryAccess(Stream.concat(builtins.registries(), dynamic.registries())).freeze();
 		}

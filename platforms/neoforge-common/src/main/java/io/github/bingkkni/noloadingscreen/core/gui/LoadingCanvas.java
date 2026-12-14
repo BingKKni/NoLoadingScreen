@@ -4,7 +4,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
-/** Mapped 1.21 GUI drawing adapter. */
+/** 1.21 加载 HUD 的 GuiGraphics 绘制封装。 */
 public record LoadingCanvas(GuiGraphics graphics) {
 	public int guiWidth() { return graphics.guiWidth(); }
 	public int guiHeight() { return graphics.guiHeight(); }

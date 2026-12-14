@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** 26.3 keeps swing progress in a private SwingState instead of the attackAnim fields. */
+/** 26.3 LivingEntity 内部访问器，挥手进度改由私有 SwingState 持有。 */
 @Mixin(LivingEntity.class)
 public interface LivingEntityAccessor {
 	@Accessor("attackStrengthTicker") int nls$attackStrengthTicker();

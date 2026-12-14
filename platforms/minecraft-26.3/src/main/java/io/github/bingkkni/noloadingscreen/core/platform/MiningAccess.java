@@ -4,7 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.BlockHitResult;
 
-/** Native reach and combined block-breaking feedback entry points. */
+/** 26.3 挖掘距离与合并式破坏粒子/音效反馈适配。 */
 public final class MiningAccess {
     private MiningAccess() {}
 

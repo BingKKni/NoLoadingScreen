@@ -29,7 +29,7 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
 import org.jspecify.annotations.Nullable;
 
-/** API-family construction; placeholder ownership and player initialization stay shared. */
+/** 26.1 占位世界、协议监听器与临时玩家构造工厂。 */
 public final class SceneFactory {
 	private static final long NOON = 6000L;
 	private SceneFactory() {}
@@ -52,13 +52,13 @@ public final class SceneFactory {
 		);
 	}
 
+	// 组装隔离的占位 ClientPacketListener 与 ClientLevel
 	public static Scene createLevel(final Minecraft minecraft, final Connection connection,
 		final RegistryAccess.Frozen registries, final FeatureFlagSet enabledFeatures, final Holder<DimensionType> type,
 		final @Nullable ResourceKey<Level> dimension, final int chunkRadius, final int simDistance,
 		final boolean hardcore, final boolean isFlat, final boolean isDebug, final long biomeZoomSeed, final int seaLevel,
 		final WorldPreloadPlatform.@Nullable WorldEnvironment environment) {
-		// Built from the local session rather than Minecraft#getGameProfile(), which joins on the
-		// profile future — a blocking network call is the last thing a join needs.
+		// 直接用本地会话构建 GameProfile，避免阻塞等待远端资料请求
 		GameProfile profile = new GameProfile(minecraft.getUser().getProfileId(), minecraft.getUser().getName());
 		CommonListenerCookie cookie = new CommonListenerCookie(
 			new LevelLoadTracker(),
@@ -79,8 +79,7 @@ public final class SceneFactory {
 		ClientPacketListener listener = new ClientPacketListener(minecraft, connection, cookie);
 
 		long initialTicks = environment != null && environment.hasClock() ? environment.overworldTicks() : NOON;
-		// ClientLevel's constructor samples environment attributes for sky brightness. Seed the
-		// clock before that first cached sample, not after it.
+		// 须在构造 ClientLevel 前写入时钟，保证首次天空亮度采样正确
 		setOverworldTicks(listener, registries, initialTicks);
 		ClientLevel.ClientLevelData levelData = new ClientLevel.ClientLevelData(Difficulty.NORMAL, hardcore, isFlat);
 		levelData.setGameTime(initialTicks);
@@ -104,11 +103,12 @@ public final class SceneFactory {
 		return new Scene(level, listener);
 	}
 
-	/** Fresh stats and recipe book: nothing of the real session is shared with the disposable player. */
+	// 创建全新统计与配方簿的临时玩家，不与真实会话共享状态
 	public static LocalPlayer createPlayer(final MultiPlayerGameMode gameMode, final ClientLevel level) {
 		return gameMode.createPlayer(level, new StatsCounter(), new ClientRecipeBook());
 	}
 
+	// 写入主世界时钟初始刻，失败时保持默认时间
 	private static void setOverworldTicks(
 		final ClientPacketListener listener, final RegistryAccess.Frozen registries, final long ticks
 	) {

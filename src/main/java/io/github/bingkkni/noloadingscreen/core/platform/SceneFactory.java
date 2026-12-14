@@ -31,7 +31,7 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
 import org.jspecify.annotations.Nullable;
 
-/** API-family construction; placeholder ownership and player initialization stay shared. */
+/** 26.2+ 占位 ClientLevel、本地玩家与区块安装工厂。 */
 public final class SceneFactory {
 	private static final long NOON = 6000L;
 	private SceneFactory() {}
@@ -59,8 +59,7 @@ public final class SceneFactory {
 		final @Nullable ResourceKey<Level> dimension, final int chunkRadius, final int simDistance,
 		final boolean hardcore, final boolean isFlat, final boolean isDebug, final long biomeZoomSeed, final int seaLevel,
 		final WorldPreloadPlatform.@Nullable WorldEnvironment environment) {
-		// Built from the local session rather than Minecraft#getGameProfile(), which joins on the
-		// profile future — a blocking network call is the last thing a join needs.
+		// 直接用本地会话构造档案，避免 Minecraft#getGameProfile 阻塞等待网络请求
 		GameProfile profile = new GameProfile(minecraft.getUser().getProfileId(), minecraft.getUser().getName());
 		CommonListenerCookie cookie = new CommonListenerCookie(
 			new LevelLoadTracker(),
@@ -81,8 +80,7 @@ public final class SceneFactory {
 		ClientPacketListener listener = new ClientPacketListener(minecraft, connection, cookie);
 
 		long initialTicks = environment != null && environment.hasClock() ? environment.overworldTicks() : NOON;
-		// ClientLevel's constructor samples environment attributes for sky brightness. Seed the
-		// clock before that first cached sample, not after it.
+		// 必须在构造 ClientLevel 前写入主世界时钟，确保首次天空亮度采样正确
 		setOverworldTicks(listener, registries, initialTicks);
 		ClientLevel.ClientLevelData levelData = new ClientLevel.ClientLevelData(Difficulty.NORMAL, hardcore, isFlat);
 		levelData.setGameTime(initialTicks);
@@ -106,7 +104,7 @@ public final class SceneFactory {
 		return new Scene(level, listener);
 	}
 
-	/** Fresh stats and recipe book: nothing of the real session is shared with the disposable player. */
+	// 使用独立统计与配方书创建占位玩家，与真实会话隔离
 	public static LocalPlayer createPlayer(final MultiPlayerGameMode gameMode, final ClientLevel level) {
 		return gameMode.createPlayer(level, new StatsCounter(), new ClientRecipeBook());
 	}

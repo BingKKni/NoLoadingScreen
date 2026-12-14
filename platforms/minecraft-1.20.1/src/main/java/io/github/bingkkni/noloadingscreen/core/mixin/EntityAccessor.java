@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+/** Entity 碰撞、姿势、涉水与脚下方块私有成员访问器。 */
 @Mixin(Entity.class)
 public interface EntityAccessor {
 	@Invoker("collide")

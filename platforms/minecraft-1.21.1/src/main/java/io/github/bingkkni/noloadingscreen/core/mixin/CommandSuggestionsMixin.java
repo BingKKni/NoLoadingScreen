@@ -24,6 +24,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** 1.21.1 在聊天框中注入本地 /nls 命令高亮与补全建议。 */
 @Mixin(CommandSuggestions.class)
 public abstract class CommandSuggestionsMixin {
 	@Shadow @Final private EditBox input;
@@ -37,6 +38,7 @@ public abstract class CommandSuggestionsMixin {
 	@Shadow public abstract void showSuggestions(boolean narrate);
 	@Unique private boolean nls$localHighlight;
 
+	// 加载期仅提供本地 /nls 补全，正常游戏时叠加本地高亮解析
 	@WrapMethod(method = "updateCommandInfo")
 	private void nls$updateSuggestions(final Operation<Void> original) {
 		boolean chat = this.screen instanceof ChatScreen;
@@ -66,6 +68,7 @@ public abstract class CommandSuggestionsMixin {
 		if (allowed) this.showSuggestions(false);
 	}
 
+	// 将本地 /nls 补全项合并进服务端返回的补全候选
 	@WrapOperation(method = "updateCommandInfo", at = @At(value = "INVOKE",
 		target = "Lcom/mojang/brigadier/CommandDispatcher;getCompletionSuggestions(Lcom/mojang/brigadier/ParseResults;I)Ljava/util/concurrent/CompletableFuture;"))
 	private CompletableFuture<Suggestions> nls$mergeLocalSuggestions(
@@ -76,6 +79,7 @@ public abstract class CommandSuggestionsMixin {
 		return this.screen instanceof ChatScreen ? SettingsCommand.merge(this.input.getValue(), cursor, remote) : remote;
 	}
 
+	// 加载期或无解析结果时跳过原版命令用法提示更新
 	@Inject(method = "updateUsageInfo", at = @At("HEAD"), cancellable = true)
 	private void nls$ignoreRetiredSuggestions(final CallbackInfo ci) {
 		if (this.currentParse == null || NoLoadingScreen.isLoading()) ci.cancel();

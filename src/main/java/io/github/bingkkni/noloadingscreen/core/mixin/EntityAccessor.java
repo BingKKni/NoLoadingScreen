@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+/** 暴露 Entity 碰撞、流体交互与水花音效方法供占位移动复用。 */
 @Mixin(Entity.class)
 public interface EntityAccessor {
 	@Invoker("collide") Vec3 nls$collide(Vec3 movement);

@@ -5,7 +5,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
 
-/** runTick(false) is vanilla's frame-only path: no tasks, packets, or gameplay ticks. */
+/** 1.21.1 等待循环单帧绘制桥接（runTick(false) 仅渲染不执行任务或游戏 tick）。 */
 public final class WaitFrame {
 	private WaitFrame() {}
 

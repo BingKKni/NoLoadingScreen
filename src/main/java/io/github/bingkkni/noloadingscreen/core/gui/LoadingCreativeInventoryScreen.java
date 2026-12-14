@@ -9,13 +9,14 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.player.LocalPlayer;
 
-/** Vanilla creative catalog/search/tabs with a disposable inventory and guarded packet exits. */
+/** 占位阶段本地创造模式背包界面，隔离服务端发包。 */
 public final class LoadingCreativeInventoryScreen extends CreativeModeInventoryScreen {
 	private final LocalPlayer player;
 	public LoadingCreativeInventoryScreen(LocalPlayer player) {
 		super(player, player.level().enabledFeatures(), false);
 		this.player = player;
 	}
+	// 临时绑定占位世界并保证 finally 恢复
 	private boolean bound(BooleanSupplier action) {
 		if (!PlaceholderWorld.bind()) return false;
 		try { return PlaceholderWorld.owns(player) && action.getAsBoolean(); }

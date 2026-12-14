@@ -19,19 +19,22 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/** UI ownership resides on Minecraft in 1.21.1. */
+/** 1.21.1 客户端界面切换、HUD 步进与跨服输入保持挂钩。 */
 @Mixin(Minecraft.class)
 public abstract class GuiMixin {
+	// 占位阶段临时绑定占位世界驱动 HUD tick
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;tick(Z)V"))
 	private void nls$tickPlaceholderHud(final Gui hud, final boolean paused, final Operation<Void> original) {
 		boolean bound = PlaceholderWorld.bind();
 		try {
 			original.call(hud, paused);
 		} finally {
+			// 恢复真实世界字段
 			if (bound) PlaceholderWorld.unbind();
 		}
 	}
 
+	// 仅对本地占位背包界面临时绑定占位世界执行 tick
 	@WrapOperation(method = "*", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/Screen;tick()V"))
 	private void nls$tickLocalInventory(final Screen screen, final Operation<Void> original) {
 		if (!(screen instanceof LoadingInventoryScreen || screen instanceof LoadingCreativeInventoryScreen)) {
@@ -42,15 +45,18 @@ public abstract class GuiMixin {
 		try {
 			original.call(screen);
 		} finally {
+			// 恢复真实世界字段
 			PlaceholderWorld.unbind();
 		}
 	}
 
+	// 统一接管 setScreen 以按策略返回占位世界
 	@WrapMethod(method = "setScreen")
 	private void nls$returnToPlaceholder(final Screen screen, final Operation<Void> original) {
 		ScreenTransitions.setScreen(screen, original);
 	}
 
+	// 保存态保留占位玩家时放行本地界面打开
 	@ModifyExpressionValue(
 		method = "setScreen",
 		at = @At(value = "FIELD", target = "Lnet/minecraft/client/Minecraft;clientLevelTeardownInProgress:Z")
@@ -61,6 +67,7 @@ public abstract class GuiMixin {
 			&& PlaceholderWorld.owns(Minecraft.getInstance().player));
 	}
 
+	// 跨服保留输入期间禁止释放鼠标捕获
 	@WrapOperation(
 		method = "setScreen",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MouseHandler;releaseMouse()V")
@@ -69,6 +76,7 @@ public abstract class GuiMixin {
 		if (!ScreenTransitions.keepsTransferInput()) original.call(mouse);
 	}
 
+	// 跨服保留输入期间禁止清空按住的按键
 	@Redirect(
 		method = "setScreen",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/KeyMapping;releaseAll()V")
@@ -77,6 +85,7 @@ public abstract class GuiMixin {
 		if (!ScreenTransitions.keepsTransferInput()) KeyMapping.releaseAll();
 	}
 
+	// 入口拦截并改写目标加载屏幕
 	@ModifyVariable(method = "setScreen", at = @At("HEAD"), argsOnly = true)
 	private Screen nls$interceptScreen(final Screen screen) {
 		return ScreenTransitions.intercept(screen);

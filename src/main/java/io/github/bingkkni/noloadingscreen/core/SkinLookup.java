@@ -5,7 +5,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import net.minecraft.world.entity.player.PlayerSkin;
 
-/** Readiness of the exact future captured by vanilla's supplier, not a second cache lookup. */
+/** 包装原版皮肤供应器并直接追踪同一 Future 的完成状态。 */
 public record SkinLookup(Supplier<PlayerSkin> vanilla, CompletableFuture<Optional<PlayerSkin>> future) implements Supplier<PlayerSkin> {
 	@Override
 	public PlayerSkin get() {

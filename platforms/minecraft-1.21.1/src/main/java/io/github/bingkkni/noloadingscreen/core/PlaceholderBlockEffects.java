@@ -34,7 +34,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import org.jspecify.annotations.Nullable;
 
-/** Manages local particles and sounds spawned during placeholder interaction without unfreezing the old world (1.21.1). */
+/** 1.21.1 管理占位交互产生的本地粒子与音效，不解冻旧世界引擎。 */
 public final class PlaceholderBlockEffects {
 	private static final int MAX_SOUNDS = 64;
 	private static final Deque<SoundInstance> sounds = new ArrayDeque<>();
@@ -83,7 +83,7 @@ public final class PlaceholderBlockEffects {
 		));
 	}
 
-	/** Captures only effects produced by the local action; the retained world's engine stays frozen. */
+	/** 仅捕获本次本地交互产生的粒子与音效，保持保留世界引擎冻结。 */
 	public static void runLocal(final ClientLevel world, final Runnable action) {
 		if (!prepare(world)) return;
 		ClientDiagnostics.count("localActions");
@@ -92,6 +92,7 @@ public final class PlaceholderBlockEffects {
 		try {
 			action.run();
 		} finally {
+			// 恢复外层粒子捕获标记
 			collecting = previous;
 		}
 	}

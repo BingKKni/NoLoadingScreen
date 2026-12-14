@@ -22,7 +22,7 @@ import net.minecraft.world.level.dimension.BuiltinDimensionTypes;
 import net.minecraft.world.level.dimension.DimensionType;
 import org.jspecify.annotations.Nullable;
 
-/** Era-specific placeholder level and player construction for Minecraft 1.19.2. */
+/** 1.19.2 占位世界 ClientLevel 与本地玩家工厂。 */
 public final class SceneFactory {
 	private static final long NOON = 6000L;
 

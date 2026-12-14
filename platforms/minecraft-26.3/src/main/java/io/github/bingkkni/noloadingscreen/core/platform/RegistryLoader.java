@@ -9,10 +9,10 @@ import net.minecraft.server.packs.resources.CloseableResourceManager;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.ResourceManager;
 
-/** Client registry codec loader; caller supplies private built-in holders. */
+/** 26.3 客户端注册表数据加载适配。 */
 public final class RegistryLoader {
 	private RegistryLoader() {}
-	/** 26.3's VanillaPackResources is a bundle of layers; the full-resources layer is the data pack itself. */
+	// 26.3 通过 fullResources() 取原版数据包完整资源层
 	public static CloseableResourceManager vanillaData() {
 		return new MultiPackResourceManager(PackType.SERVER_DATA, List.of(ServerPacksSource.createVanillaPackSource().fullResources()));
 	}

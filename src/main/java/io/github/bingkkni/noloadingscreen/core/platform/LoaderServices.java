@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 import net.fabricmc.loader.api.FabricLoader;
 
-/** Loader-owned paths and metadata. Replaced at compile time by other loader builds. */
+/** Fabric 加载器路径与模组元数据适配，其他加载器编译时替换。 */
 public final class LoaderServices {
 	private LoaderServices() {}
 
@@ -12,7 +12,7 @@ public final class LoaderServices {
 		return "net.caffeinemc.mods.sodium.fabric.render.FluidRendererImpl";
 	}
 
-	/** Vanilla queues early local handshakes; loaders with a startup login gate must opt out. */
+	// Fabric 允许提前排队本地握手，带登录门控的加载器需返回 false
 	public static boolean allowsEarlyLocalConnection() {
 		return true;
 	}

@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** Exposes mutable Level fields for in-place placeholder promotion (1.19.2). */
+/** 暴露 1.19.2 Level#levelData 写访问器供预载世界原地晋升。 */
 @Mixin(Level.class)
 public interface LevelAccessor {
 	@Mutable

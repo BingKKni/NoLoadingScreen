@@ -16,8 +16,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** 26.1 断线与保存世界流程钩子，驱动保存期保留画面与资源回收。 */
 @Mixin(Minecraft.class)
 public abstract class DisconnectMixin {
+	// 包裹完整断线流程，捕获保存画面并在 finally 结束状态
 	@WrapMethod(method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V")
 	private void nls$disconnect(
 		final Screen screen, final boolean keepResourcePacks, final boolean stopSound, final Operation<Void> original
@@ -27,10 +29,12 @@ public abstract class DisconnectMixin {
 		try {
 			original.call(screen, keepResourcePacks, stopSound);
 		} finally {
+			// 无论正常结束或异常退出均释放保存视图
 			SavingWorldView.finish();
 		}
 	}
 
+	// 切换保存界面时挂载保存期保留场景
 	@Inject(
 		method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V")
@@ -41,6 +45,7 @@ public abstract class DisconnectMixin {
 		SavingWorldView.install();
 	}
 
+	// 通知 HUD 断线后若处于保存挂起态，先解绑原 level 引用
 	@WrapOperation(
 		method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;onDisconnected()V")
@@ -50,6 +55,7 @@ public abstract class DisconnectMixin {
 		if (SavingWorldView.pending()) ((Minecraft) (Object) this).level = null;
 	}
 
+	// 保存等待循环中按是否保留场景选择交互帧或普通等待帧
 	@Redirect(
 		method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;renderFrame(Z)V")
@@ -59,6 +65,7 @@ public abstract class DisconnectMixin {
 		else WaitFrame.draw(minecraft, advanceGameTime);
 	}
 
+	// 保存完成即将切回目标界面前收尾保存视图
 	@Inject(
 		method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setScreenAndShow(Lnet/minecraft/client/gui/screens/Screen;)V")

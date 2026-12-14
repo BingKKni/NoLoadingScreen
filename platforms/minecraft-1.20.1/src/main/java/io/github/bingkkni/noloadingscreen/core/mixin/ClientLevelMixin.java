@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Supports retiring placeholder light work and promoting preloaded ClientLevels in place (1.20.1). */
+/** 为 1.20.1 ClientLevel 提供光照队列退让与预载世界原地晋升能力。 */
 @Mixin(ClientLevel.class)
 public abstract class ClientLevelMixin implements RetainedLightQueue, PromotableClientLevel {
 	@Shadow
@@ -62,6 +62,7 @@ public abstract class ClientLevelMixin implements RetainedLightQueue, Promotable
 		this.lightUpdateQueue.clear();
 	}
 
+	// 将预载 ClientLevel 的连接、数据、注册表与伤害源原地替换为真实会话
 	@Override
 	public void nls$promote(
 		final ClientPacketListener realListener,
@@ -83,11 +84,13 @@ public abstract class ClientLevelMixin implements RetainedLightQueue, Promotable
 		}
 	}
 
+	// 诊断计数本地音效播放次数
 	@Inject(method = "playLocalSound(DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FFZ)V", at = @At("HEAD"))
 	private void nls$recordSaveSound(final CallbackInfo ci) {
 		io.github.bingkkni.noloadingscreen.core.ClientDiagnostics.count("sounds");
 	}
 
+	// 光照队列已退让时丢弃新入队的光照任务
 	@Inject(method = "queueLightUpdate", at = @At("HEAD"), cancellable = true)
 	private void nls$ignoreRetiredLightUpdate(final Runnable update, final CallbackInfo ci) {
 		if (this.nls$retiredLightQueue) {

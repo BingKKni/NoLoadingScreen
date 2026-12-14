@@ -15,9 +15,10 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
-/** Handles local /nls commands and blocks outgoing messages during world loading (1.21.1). */
+/** 1.21.1 处理本地 /nls 配置命令并在加载期拦截外发聊天消息。 */
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenMixin {
+	// 避免关闭聊天框时误清已打开的新界面（如设置页）
 	@WrapWithCondition(method = "keyPressed", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"))
 	private boolean nls$closeChat(final Minecraft client, final Screen next) {
@@ -26,6 +27,7 @@ public abstract class ChatScreenMixin {
 
 	@Shadow protected EditBox input;
 
+	// 优先执行本地 /nls 命令，加载期拦截其他外发聊天与指令
 	@WrapMethod(method = "handleChatInput")
 	private void nls$blockLoadingChat(
 		final String message, final boolean addToRecent, final Operation<Void> original
@@ -44,6 +46,7 @@ public abstract class ChatScreenMixin {
 		if (!NoLoadingScreen.isLoading()) original.call(message, addToRecent);
 	}
 
+	// 初始化聊天界面时临时绑定占位世界并在 finally 解绑
 	@WrapMethod(method = "init")
 	private void nls$initLoadingChat(final Operation<Void> original) {
 		boolean bound = PlaceholderWorld.bind();
@@ -54,6 +57,7 @@ public abstract class ChatScreenMixin {
 		}
 	}
 
+	// 聊天界面点击时临时绑定占位世界并在 finally 解绑
 	@WrapMethod(method = "mouseClicked")
 	private boolean nls$loadingChatClick(
 		final double mouseX, final double mouseY, final int button, final Operation<Boolean> original

@@ -23,21 +23,25 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** 26.2+ 渲染提取阶段处理光照冲刷、晋升复用、占位玩家可见性与本地粒子。 */
 @Mixin(value = LevelExtractor.class, priority = 500)
 public abstract class LevelExtractorMixin {
 	@Shadow private @Nullable ClientLevel level;
 
+	// 提取世界网格前冲刷积压的光照更新
 	@Inject(method = "extract", at = @At("HEAD"))
 	private void nls$commitLightBeforeRegions(final CallbackInfo ci) {
 		WorldPreloadPlatform.flushLightBeforeRegions(this.level);
 	}
 
+	// 同实例原地晋升时跳过重复 setLevel 重建
 	@Inject(method = "setLevel", at = @At("HEAD"), cancellable = true)
 	private void nls$preservePromotedLevel(final @Nullable ClientLevel incoming, final CallbackInfo ci) {
 		if (incoming != null && this.level == incoming && WorldPreload.isPromotingLevel(incoming)) {
 			ci.cancel();
 		}
 	}
+	// 无地形占位场景中保持占位玩家始终可见
 	@WrapOperation(
 		method = "isEntityVisible",
 		at = @At(
@@ -54,6 +58,7 @@ public abstract class LevelExtractorMixin {
 			|| original.call(renderer, pos);
 	}
 
+	// 额外提取占位破坏/互动产生的本地粒子
 	@WrapOperation(
 		method = "extract",
 		at = @At(

@@ -9,7 +9,7 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
-/** Lightweight pause screen shown when pressing Escape during a placeholder scene. */
+/** 占位场景按 Esc 时显示的轻量暂停界面。 */
 public final class LoadingPauseScreen extends Screen {
 	private final @Nullable Runnable disconnect;
 

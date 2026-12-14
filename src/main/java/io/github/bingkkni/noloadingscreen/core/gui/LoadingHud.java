@@ -11,7 +11,7 @@ import net.minecraft.client.multiplayer.LevelLoadTracker;
 import net.minecraft.server.level.progress.ChunkLoadStatusView;
 import org.jspecify.annotations.Nullable;
 
-/** Vanilla status/bar layout without the chunk rectangle, custom phase text or stopwatch. */
+/** 按原版布局绘制加载提示与平滑进度条。 */
 public final class LoadingHud {
 	private static float smoothedProgress;
 	private LoadingHud() {}
@@ -23,7 +23,7 @@ public final class LoadingHud {
 		Font font = Minecraft.getInstance().font;
 		int center = graphics.guiWidth() / 2;
 		if (SavingWorldView.visible()) {
-			// Vanilla actionbar origin is height-68, with the glyph baseline offset at -4.
+			// 对齐原版动作栏基线高度
 			graphics.centeredText(font, ClientUi.savingLevel(), center, graphics.guiHeight() - 72, 0xFFFFFFFF);
 			return;
 		}

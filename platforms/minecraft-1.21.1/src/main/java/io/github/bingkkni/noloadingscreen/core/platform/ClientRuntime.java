@@ -3,7 +3,7 @@ package io.github.bingkkni.noloadingscreen.core.platform;
 import java.util.concurrent.Executor;
 import net.minecraft.Util;
 
-/** Minecraft 1.21.1 monotonic clock and shared background executor. */
+/** 1.21.1 单调时钟与共享后台线程池适配。 */
 public final class ClientRuntime {
 	private ClientRuntime() {}
 

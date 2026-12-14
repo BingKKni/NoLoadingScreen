@@ -18,10 +18,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** 1.21.1 单人读档资源准备阶段的可交互等待与取消中止挂钩。 */
 @Mixin(WorldOpenFlows.class)
 public abstract class WorldOpenFlowsMixin {
 	@Shadow @Final private Minecraft minecraft;
 
+	// 开始加载存档数据时启动只读后台预取与占位场景准备
 	@Inject(
 		method = "openWorldLoadLevelStem",
 		at = @At(
@@ -40,6 +42,7 @@ public abstract class WorldOpenFlowsMixin {
 		NoLoadingScreen.onPreparingResources(access, levelDataTag);
 	}
 
+	// 阻塞等待数据包加载期间定时驱动等待帧以保持交互响应
 	@WrapOperation(
 		method = "loadWorldDataBlocking",
 		at = @At(
@@ -64,10 +67,12 @@ public abstract class WorldOpenFlowsMixin {
 				return done.getAsBoolean();
 			});
 		} finally {
+			// 资源等待结束关闭等待循环
 			LoadingWaitLoop.end();
 		}
 	}
 
+	// 若用户在准备阶段取消，关闭 stem 与存档锁并跳过兼容性检查
 	@WrapOperation(
 		method = "openWorldLoadLevelStem",
 		at = @At(
@@ -91,6 +96,7 @@ public abstract class WorldOpenFlowsMixin {
 		original.call(flows, access, stem, packs, onCancel);
 	}
 
+	// 若在进入实际载入前已取消，回收资源包、stem 与存档锁
 	@Inject(method = "openWorldDoLoad", at = @At("HEAD"), cancellable = true)
 	private void nls$abortCancelledDoLoad(
 		final LevelStorageSource.LevelStorageAccess access,

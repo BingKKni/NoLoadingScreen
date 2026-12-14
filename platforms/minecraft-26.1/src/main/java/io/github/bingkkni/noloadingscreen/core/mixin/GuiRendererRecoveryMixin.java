@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 
-/** Reset only this renderer's unfinished CPU meshes; never close shared render backends. */
+/** 帧中断时仅清理 GuiRenderer 未完成的 CPU 网格，不关闭共享后端。 */
 @Mixin(GuiRenderer.class)
 public abstract class GuiRendererRecoveryMixin implements FrameAbort {
 	@Shadow @Final private List<?> draws;
@@ -25,9 +25,10 @@ public abstract class GuiRendererRecoveryMixin implements FrameAbort {
 	@Shadow private int firstDrawIndexAfterBlur;
 	@Shadow protected abstract void invalidateItemAtlas();
 
+	// 释放未提交网格并重建缓冲池，清空残余绘制状态
 	@Override public void nls$abortFrame() {
 		try {
-			// ByteBufferBuilder.Result.close is idempotent, including meshes recordDraws closed.
+			// Result.close 幂等，已由 recordDraws 关闭的网格也可安全重调
 			for (AutoCloseable mesh : meshesToDraw) mesh.close();
 		} catch (Exception failure) { throw new IllegalStateException("Could not release GUI meshes", failure); }
 		meshesToDraw.clear();
@@ -36,7 +37,7 @@ public abstract class GuiRendererRecoveryMixin implements FrameAbort {
 		previousScissorArea = null;
 		previousPipeline = null;
 		previousTextureSetup = null;
-		// discard() keeps incomplete write bytes: replace the owned arena to reset those too.
+		// discard 会残留未完成写入字节，直接替换独占缓冲池彻底复位
 		byteBufferBuilder.close();
 		byteBufferBuilder = new ByteBufferBuilder(786432);
 		renderState.reset();

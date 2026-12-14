@@ -43,7 +43,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Coordinates play-protocol transitions, transfer HUD continuity, and preload promotion (1.21.11). */
+/** 1.21.11 协调 Play 协议切换、跨服 HUD 连续性与预加载世界晋升。 */
 @Mixin(ClientPacketListener.class)
 public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, PreloadChunkTarget {
 	@Shadow private ClientLevel level;
@@ -59,6 +59,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 	@Shadow protected abstract void applyLightData(int x, int z, ClientboundLightUpdatePacketData data, boolean dirty);
 	@Shadow protected abstract void enableChunkLight(LevelChunk chunk, int x, int z);
 
+	// 直接向占位或目标 ClientLevel 挂载预加载区块与光照数据
 	@Override
 	public void nls$installPreloadChunk(final ClientboundLevelChunkWithLightPacket packet) {
 		int x = packet.getX();
@@ -74,6 +75,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		});
 	}
 
+	// 跨服保留 HUD 时跳过聊天记录状态覆盖
 	@WrapOperation(
 		method = "<init>(Lnet/minecraft/client/Minecraft;Lnet/minecraft/network/Connection;Lnet/minecraft/client/multiplayer/CommonListenerCookie;)V",
 		at = @At(
@@ -87,6 +89,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		if (!TransferHud.retained()) original.call(chat, state);
 	}
 
+	// 登录建图时优先复用已预加载并待晋升的 ClientLevel
 	@WrapOperation(
 		method = "handleLogin",
 		at = @At(
@@ -116,6 +119,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		);
 	}
 
+	// 挂载真实世界前同步服务端视距，并通知占位渲染器完成交接绑定
 	@WrapOperation(
 		method = "handleLogin",
 		at = @At(
@@ -136,6 +140,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		PlaceholderWorld.rendererAttached();
 	}
 
+	// 晋升期间保留不低于本地渲染距离的视距，防止预载区块被提前裁剪
 	@WrapOperation(
 		method = {"handleLogin", "handleSetChunkCacheRadius"},
 		at = @At(
@@ -152,6 +157,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		original.call(options, effective);
 	}
 
+	// 清理旧世界前冲刷/退役其光照更新队列
 	@Inject(
 		method = "clearLevel",
 		at = @At(
@@ -164,17 +170,20 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		NoLoadingScreen.retireOutgoingLightQueue(this.level);
 	}
 
+	// 占位阶段拦截外发聊天包
 	@WrapMethod(method = "sendChat")
 	private void nls$blockChatPacket(final String message, final Operation<Void> original) {
 		if (!NoLoadingScreen.blockOutgoingMessage(false)) original.call(message);
 	}
 
+	// 优先处理本地设置命令，并在占位阶段拦截外发指令包
 	@WrapMethod(method = "sendCommand")
 	private void nls$blockCommandPacket(final String command, final Operation<Void> original) {
 		if (SettingsCommand.execute("/" + command) || NoLoadingScreen.blockOutgoingMessage(true)) return;
 		original.call(command);
 	}
 
+	// 占位阶段拦截聊天点击触发的指令包
 	@WrapMethod(method = "sendUnattendedCommand")
 	private void nls$blockClickedCommand(
 		final String command, final Screen returnScreen, final Operation<Void> original
@@ -182,6 +191,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		if (!NoLoadingScreen.blockOutgoingMessage(true)) original.call(command, returnScreen);
 	}
 
+	// 真实监听器构造完成时标记配置阶段结束
 	@Inject(
 		method = "<init>(Lnet/minecraft/client/Minecraft;Lnet/minecraft/network/Connection;Lnet/minecraft/client/multiplayer/CommonListenerCookie;)V",
 		at = @At("RETURN")
@@ -192,6 +202,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		}
 	}
 
+	// 进入重配置前通知清理旧场景状态
 	@Inject(
 		method = "handleConfigurationStart",
 		at = @At(
@@ -205,6 +216,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		NoLoadingScreen.onConfigurationStarting();
 	}
 
+	// 重配置启动后补全占位过渡状态
 	@WrapMethod(method = "handleConfigurationStart")
 	private void nls$configurationStarted(
 		final ClientboundStartConfigurationPacket packet, final Operation<Void> original
@@ -213,6 +225,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		NoLoadingScreen.onConfigurationStarted();
 	}
 
+	// 计时登录处理、同步晋升状态并向真实世界播种预载区块
 	@WrapMethod(method = "handleLogin")
 	private void nls$measureLogin(final ClientboundLoginPacket packet, final Operation<Void> original) {
 		Minecraft minecraft = Minecraft.getInstance();
@@ -225,6 +238,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 				WorldPreload.seedRealLevel(minecraft, (ClientPacketListener) (Object) this, this.level, this.serverChunkRadius);
 			}
 		} finally {
+			// 登录结束释放渲染器交接与晋升会话状态
 			LoadingWork.endTiming(LoadingWork.Stage.LOGIN, timing);
 			if (onClientThread) {
 				PlaceholderWorld.finishRendererHandoff();
@@ -233,6 +247,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		}
 	}
 
+	// 主线程开始处理登录包时推进加入阶段
 	@Inject(
 		method = "handleLogin",
 		at = @At(
@@ -245,6 +260,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		NoLoadingScreen.onLoginStart(packet, true);
 	}
 
+	// 重生或切维包到达主线程时判断维度变化并触发过渡
 	@Inject(
 		method = "handleRespawn",
 		at = @At(
@@ -260,6 +276,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		NoLoadingScreen.onRespawnStarting(dimensionChanged);
 	}
 
+	// 初始位置同步包前后保留预载提前移动姿态
 	@WrapMethod(method = "handleMovePlayer")
 	private void nls$preservePreloadAcrossTeleport(
 		final ClientboundPlayerPositionPacket packet, final Operation<Void> original
@@ -279,6 +296,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		);
 	}
 
+	// 服务端下发玩家位置后更新状态机
 	@Inject(method = "handleMovePlayer", at = @At("RETURN"))
 	private void nls$followServerPosition(
 		final ClientboundPlayerPositionPacket packet, final CallbackInfo ci
@@ -286,6 +304,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		NoLoadingScreen.onPlayerPositionReceived();
 	}
 
+	// 属性同步包后维持预载阶段的疾跑状态
 	@Inject(method = "handleUpdateAttributes", at = @At("RETURN"))
 	private void nls$preserveSprintAcrossAttributes(
 		final ClientboundUpdateAttributesPacket packet, final CallbackInfo ci
@@ -293,6 +312,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		WorldPreload.onUpdateAttributes(Minecraft.getInstance().player);
 	}
 
+	// 进入新世界等待前补齐晋升后的客户端状态
 	@Inject(method = "startWaitingForNewLevel", at = @At("HEAD"))
 	private void nls$applyPromotedStateBeforeWaiting(
 		final LocalPlayer player, final ClientLevel level, final LevelLoadingScreen.Reason reason, final CallbackInfo ci
@@ -300,6 +320,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		WorldPreload.applyPromotedClientState(player);
 	}
 
+	// 标记已进入等待新世界区块阶段
 	@Inject(method = "startWaitingForNewLevel", at = @At("RETURN"))
 	private void nls$onWaitingForNewLevel(
 		final LocalPlayer player, final ClientLevel level, final LevelLoadingScreen.Reason reason, final CallbackInfo ci
@@ -307,6 +328,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		NoLoadingScreen.onWaitingForNewLevel();
 	}
 
+	// 服务端权威区块到达后解除对应预载区块标记
 	@Inject(method = "handleLevelChunkWithLight", at = @At("RETURN"))
 	private void nls$markAuthoritativeChunk(
 		final ClientboundLevelChunkWithLightPacket packet, final CallbackInfo ci
@@ -316,6 +338,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		}
 	}
 
+	// 服务端卸载区块时同步清理对应预载种子标记
 	@Inject(method = "handleForgetLevelChunk", at = @At("RETURN"))
 	private void nls$clearUnloadedSeed(
 		final ClientboundForgetLevelChunkPacket packet, final CallbackInfo ci
@@ -323,6 +346,7 @@ public abstract class ClientPacketListenerMixin implements PreloadLevelTarget, P
 		WorldPreload.onAuthoritativeChunk(packet.pos().x, packet.pos().z);
 	}
 
+	// 跨服保留标题期间忽略初始清空标题时间包
 	@Inject(
 		method = "handleTitlesClear",
 		at = @At(

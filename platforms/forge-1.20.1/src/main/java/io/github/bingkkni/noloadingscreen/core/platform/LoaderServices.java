@@ -5,7 +5,7 @@ import java.util.Optional;
 import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraftforge.fml.loading.LoadingModList;
 
-/** Uses Forge discovery metadata, available before runtime ModList and mod constructors. */
+/** Forge 加载器服务，基于早期发现期元数据查询模组与配置路径。 */
 public final class LoaderServices {
 	private LoaderServices() {}
 
@@ -13,7 +13,7 @@ public final class LoaderServices {
 		return "net.caffeinemc.mods.sodium.forge.render.FluidRendererImpl";
 	}
 
-	/** Forge rejects handshakes until ServerLifecycleHooks opens logins; keep real readiness wait. */
+	// Forge 在 ServerLifecycleHooks 放行前会拒绝登录，保留真实就绪等待
 	public static boolean allowsEarlyLocalConnection() {
 		return false;
 	}

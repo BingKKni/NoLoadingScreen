@@ -16,7 +16,7 @@ import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 
-/** Shared screen transition policy for Minecraft 1.18.2 - 1.20.1. */
+/** 1.18.2–1.20.1 共享界面切换与加载屏压制策略。 */
 public final class ScreenTransitions {
 	private ScreenTransitions() {}
 
@@ -34,6 +34,7 @@ public final class ScreenTransitions {
 		return screen instanceof LevelLoadingScreen || screen instanceof ReceivingLevelScreen;
 	}
 
+	// 压制保存/地形/连接加载屏并安全绑定占位上下文
 	public static void setScreen(final Screen screen, final Operation<Void> original) {
 		if (screen instanceof PauseScreen && NoLoadingScreen.openLoadingPauseScreen()) return;
 		if (screen instanceof ConnectScreen && !NoLoadingScreen.hidesConnectScreen(screen)) {
@@ -56,10 +57,12 @@ public final class ScreenTransitions {
 			}
 			original.call(next);
 		} finally {
+			// 恢复切屏前的占位世界绑定状态
 			if (bound) PlaceholderWorld.unbind();
 		}
 	}
 
+	// setScreen 入口拦截：同步切屏状态机并在已有真实世界时直接隐藏地形加载屏
 	public static Screen intercept(final Screen screen) {
 		if (!(screen instanceof ConnectScreen && NoLoadingScreen.hidesConnectScreen(screen))) {
 			NoLoadingScreen.onScreenChanging(screen);

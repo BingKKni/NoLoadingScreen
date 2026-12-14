@@ -4,7 +4,7 @@ import io.github.bingkkni.noloadingscreen.core.mixin.ClientPacketListenerStatusA
 import net.minecraft.client.multiplayer.LevelLoadStatusManager;
 import net.minecraft.client.player.LocalPlayer;
 
-/** 1.21.1 tracks terrain readiness through ClientPacketListener's LevelLoadStatusManager. */
+/** 1.21.1 通过 ClientPacketListener 的 LevelLoadStatusManager 查询地形就绪态。 */
 public final class ClientReadiness {
 	private ClientReadiness() {}
 

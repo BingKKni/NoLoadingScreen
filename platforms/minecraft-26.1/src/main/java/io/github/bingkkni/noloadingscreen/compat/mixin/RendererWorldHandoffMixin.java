@@ -9,11 +9,12 @@ import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
-/** Detaches the old world before binding a new one so Sodium skips a redundant old-world rebuild. */
+/** 切换世界前先解绑旧世界，避免 Sodium 重复重建旧世界。 */
 @Mixin(LevelRenderer.class)
 public abstract class RendererWorldHandoffMixin {
 	@Shadow private @Nullable ClientLevel level;
 
+	// 替换非空世界前先置空旧引用，跳过冗余旧世界重建
 	@WrapMethod(method = "setLevel")
 	private void nls$detachBeforeWorldReplacement(
 		final @Nullable ClientLevel incoming, final Operation<Void> original

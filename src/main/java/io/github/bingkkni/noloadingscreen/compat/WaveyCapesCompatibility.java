@@ -6,7 +6,7 @@ import java.lang.reflect.Method;
 import java.util.Optional;
 import net.minecraft.client.player.LocalPlayer;
 
-/** Hands over WaveyCapes simulation state across player replacement via its public CapeHolder API. */
+/** 通过公开 CapeHolder API 在玩家替换时交接 WaveyCapes 模拟状态。 */
 public final class WaveyCapesCompatibility {
 	public static final String MOD_ID = "waveycapes";
 

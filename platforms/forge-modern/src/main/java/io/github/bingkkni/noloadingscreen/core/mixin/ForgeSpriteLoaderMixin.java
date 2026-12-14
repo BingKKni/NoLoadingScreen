@@ -11,9 +11,10 @@ import net.minecraftforge.common.ForgeConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Forge 26.x can retain more atlas mip levels than an animation frame can hold. */
+/** 防止 Forge 26.x 图集 mip 等级超出动画帧尺寸上限。 */
 @Mixin(SpriteLoader.class)
 public abstract class ForgeSpriteLoaderMixin {
+    // 动画帧存在尺寸不足时提前放开图集降级，避免纹理与上传视图失配
     @WrapOperation(method = "stitch", at = @At(value = "INVOKE",
         target = "Lnet/minecraftforge/common/ForgeConfig$Client;allowMipmapLowering()Z"))
     private boolean nls$allowSafeAnimationMipmaps(final ForgeConfig.Client config, final Operation<Boolean> original,
@@ -22,18 +23,17 @@ public abstract class ForgeSpriteLoaderMixin {
 
         for (SpriteContents sprite : sprites) {
             if (!sprite.isAnimated()) continue;
-            // Every mip must leave both frame dimensions nonzero, including rectangular frames.
+            // 按较短边计算安全 mip 上限，确保每级宽高均非零
             int maxSafeLevel = 31 - Integer.numberOfLeadingZeros(Math.min(sprite.width(), sprite.height()));
             if (maxMipmapLevels > maxSafeLevel) {
                 NoLoadingScreen.LOGGER.warn(
                     "Allowing atlas mipmap lowering for animated sprite {} ({}x{}, requested level {}, safe maximum {})",
                     sprite.name(), sprite.width(), sprite.height(), maxMipmapLevels, maxSafeLevel);
-                // Restore vanilla's atlas-wide limit BEFORE stitching/generation/upload. Merely
-                // clamping createTexture would leave the upload loop and atlas mip views mismatched.
-                // This safety fix also applies with loading-screen replacement disabled.
+                // 必须在拼接前放行原版降级，否则纹理创建与上传循环的 mip 视图不一致
                 return true;
             }
         }
-        return false; // Preserve Forge's setting for atlases without undersized animated frames.
+        // 无超限动画帧时保留 Forge 原配置
+        return false;
     }
 }

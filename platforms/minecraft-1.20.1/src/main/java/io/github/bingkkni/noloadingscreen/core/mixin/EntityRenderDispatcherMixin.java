@@ -9,8 +9,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
+/** 为实体渲染分离占位与真实世界的 partialTick 插值时钟。 */
 @Mixin(EntityRenderDispatcher.class)
 public abstract class EntityRenderDispatcherMixin {
+	// 按实体所属世界返回对应的渲染插值因子
 	@ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 1)
 	private <E extends Entity> float nls$splitEntityClock(
 		final float partialTick,

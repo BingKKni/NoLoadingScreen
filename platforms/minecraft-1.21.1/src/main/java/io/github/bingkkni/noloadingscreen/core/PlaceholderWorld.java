@@ -48,7 +48,7 @@ import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Manages a temporary retained or synthetic scene while vanilla has no active world (1.21.1). */
+/** 1.21.1 原版无活跃世界期间的占位场景管理器（支持接管旧世界与合成可晋升世界）。 */
 public final class PlaceholderWorld {
 	private static final int CHUNK_RADIUS = 2;
 	private static final int SEA_LEVEL = 63;
@@ -93,7 +93,7 @@ public final class PlaceholderWorld {
 
 	private static void applyFlightPolicy(final LocalPlayer localPlayer) {
 		var abilities = localPlayer.getAbilities();
-		// Strictly inherit server-granted flight abilities; only vanilla spectator allows noclip.
+		// 严格继承服务端飞行权限，仅非晋升旁观模式启用穿墙
 		controls.restrictFlight(abilities.mayfly);
 		if (abilities.mayfly && gameMode != null && gameMode.getPlayerMode() == GameType.SPECTATOR) controls.setFlying(true);
 		abilities.flying = controls.flying();
@@ -172,6 +172,7 @@ public final class PlaceholderWorld {
 		return adopt(oldLevel, oldPlayer, oldGameMode, dismissScreen, null);
 	}
 
+	// 接管即将离开的旧世界与玩家，替换为离线连接并恢复权限
 	static boolean adopt(
 		final ClientLevel oldLevel,
 		final LocalPlayer oldPlayer,
@@ -244,6 +245,7 @@ public final class PlaceholderWorld {
 		);
 	}
 
+	// 合成可原地晋升的预加载占位世界（1.21.1 先清零服务端视距再建图）
 	public static boolean synthesisePromotable(
 		final WorldPreloadPlatform.WorldStemSettings settings,
 		final ResourceKey<Level> dimension,
@@ -335,6 +337,7 @@ public final class PlaceholderWorld {
 			gameMode = null;
 			return false;
 		} finally {
+			// 无论构建成功与否都复位构建标记
 			building = false;
 		}
 
@@ -408,6 +411,7 @@ public final class PlaceholderWorld {
 		localPlayer.setOnGround(!flying);
 	}
 
+	// 剥离占位玩家与输入状态，交出底层 ClientLevel 供登录包原地晋升
 	public static @Nullable ClientLevel releaseForPromotion() {
 		if (!isPromotable()) return null;
 		ClientLevel detached = level;
@@ -438,6 +442,7 @@ public final class PlaceholderWorld {
 					client.particleEngine.setLevel(null);
 				}
 			} finally {
+				// 彻底清空占位字段引用，避免后续误访问已晋升世界
 				resetStateFields();
 				level = null;
 				player = null;
@@ -511,6 +516,7 @@ public final class PlaceholderWorld {
 		cleanup.run(client.gameRenderer::resetData);
 	}
 
+	// 卸载占位世界并按 detach 决定是否解绑渲染与粒子引擎
 	private static void uninstall(final boolean detach) {
 		if (uninstalling
 			|| !installed
@@ -547,6 +553,7 @@ public final class PlaceholderWorld {
 				});
 				if (detach && client.level == null) detachEngines(client, cleanup);
 			} finally {
+				// 归零所有占位状态字段与绑定计数
 				resetStateFields();
 				level = null;
 				player = null;
@@ -559,6 +566,7 @@ public final class PlaceholderWorld {
 				interaction.reset();
 			}
 		} finally {
+			// 释放重入保护标记
 			uninstalling = false;
 		}
 	}
@@ -592,6 +600,7 @@ public final class PlaceholderWorld {
 		NoLoadingScreen.onPlaceholderFailed();
 	}
 
+	// 可重入地将占位世界临时绑定到 Minecraft 实例（调用方须在 finally 中 unbind）
 	public static boolean bind() {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		if (!installed) return false;
@@ -620,6 +629,7 @@ public final class PlaceholderWorld {
 		return true;
 	}
 
+	// 配对解绑占位世界，最外层归零时恢复保存的原始字段
 	public static void unbind() {
 		if (bindDepth == 0) return;
 		Minecraft minecraft = Minecraft.getInstance();
@@ -750,6 +760,7 @@ public final class PlaceholderWorld {
 		input.shiftKeyDown = false;
 	}
 
+	// 占位世界单 tick 物理模拟、已挂载区块边界约束与视觉步进
 	private static void tickBound(final LocalPlayer localPlayer, final ClientLevel placeholderLevel) {
 		Minecraft minecraft = Minecraft.getInstance();
 		syncAppearance(localPlayer);
@@ -1023,7 +1034,7 @@ public final class PlaceholderWorld {
 	public static void discardQueuedClicks() {
 		for (KeyMapping mapping : Minecraft.getInstance().options.keyMappings) {
 			while (mapping.consumeClick()) {
-				// drain
+				// 排空残留点击队列
 			}
 		}
 	}
@@ -1034,6 +1045,7 @@ public final class PlaceholderWorld {
 		return pressed;
 	}
 
+	// 占位阶段安全按键轮询（新世界预览仅允许环顾，非晋升态支持本地背包与交互）
 	public static void handleSafeKeybinds() {
 		ClientDiagnostics.count("inputPolls");
 		if (!installed) return;

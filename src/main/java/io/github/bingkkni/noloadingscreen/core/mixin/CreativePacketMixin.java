@@ -8,9 +8,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Keep vanilla's creative UI, but never enter its packet/prediction wrapper in our scene. */
+/** 占位场景阻止创造模式物品同步发包，仅保留本地界面操作。 */
 @Mixin(MultiPlayerGameMode.class)
 public abstract class CreativePacketMixin {
+	// 占位玩家取消创造模式添加与丢弃物品发包
 	@Inject(method = {"handleCreativeModeItemAdd", "handleCreativeModeItemDrop"}, at = @At("HEAD"), cancellable = true)
 	private void nls$localCreative(final CallbackInfo ci) {
 		if (PlaceholderWorld.owns(Minecraft.getInstance().player)) ci.cancel();

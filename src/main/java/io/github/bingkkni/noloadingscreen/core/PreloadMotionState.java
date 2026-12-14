@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
-/** Immutable client/server motion, pose, and look snapshot across preload promotion (Java 8 compatible). */
+/** 预加载晋升交接期间不可变的玩家位移、姿态与视角快照。 */
 public final class PreloadMotionState {
 	public final String dimensionId;
 	public final double x;

@@ -2,7 +2,7 @@ package io.github.bingkkni.noloadingscreen.compat;
 
 import java.util.function.Predicate;
 
-/** Renderer forks move the manager, build context and cache independently. */
+/** 兼容旧版 Sodium 及其分支不同的区块渲染类路径。 */
 final class SodiumWarmupTargets {
 	private static final String CLIENT = "me.jellysquid.mods.sodium.client.";
 	private static final String CHUNK = CLIENT + "render.chunk.";
@@ -31,7 +31,7 @@ final class SodiumWarmupTargets {
 		for (String name : names) {
 			if (available.test(name)) return name;
 		}
-		// Keep unresolved roles visible to the signature resolver and its diagnostics.
+		// 全部缺失时保留默认类名以便预热日志统计
 		return names[0];
 	}
 }

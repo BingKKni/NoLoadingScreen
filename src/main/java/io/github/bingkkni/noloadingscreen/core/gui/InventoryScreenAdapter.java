@@ -12,7 +12,7 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 
-/** API-owned inventory drawing and vanilla click conversion; local behavior stays shared. */
+/** 26.1+ 占位背包绘制与点击事件转换适配。 */
 abstract class InventoryScreenAdapter extends AbstractContainerScreen<InventoryMenu> {
 	protected final LocalPlayer player;
 	protected InventoryScreenAdapter(LocalPlayer player) {
@@ -29,7 +29,7 @@ abstract class InventoryScreenAdapter extends AbstractContainerScreen<InventoryM
 
 	@Override
 	protected void extractLabels(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-		// Same crafting label as vanilla; no extra title, snapshot text, or read-only warning.
+		// 保持与原版一致的合成区标题
 		graphics.text(this.font, Component.translatable("container.crafting"), 97, 6, 0xFF404040, false);
 	}
 

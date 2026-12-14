@@ -8,15 +8,10 @@ import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/**
- * 26.3 replaced GLFW callbacks with an SDL event pump. Every input event it polls is handed to
- * {@code Minecraft.execute} from here rather than from MouseHandler/KeyboardHandler, so this is
- * where a local wait frame has to run its input inline (see {@link LoadingWaitLoop#dispatchInput}).
- * Eight call sites: keymap change, key, text input, text editing, mouse motion, button, wheel and
- * file drop. Wrapped, not redirected, so other input mods keep their normal-game scheduling.
- */
+/** 26.3 SDL 事件泵调度适配，使等待帧内联执行全部 8 类输入回调。 */
 @Mixin(SDLEventHandler.class)
 public abstract class SDLEventHandlerMixin {
+	// 包装全部 8 处输入投递点，等待帧内直接调度并保留常态可串联性
 	@WrapOperation(method = "*", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;execute(Ljava/lang/Runnable;)V"), require = 8)
 	private void nls$dispatchWaitingInput(final Minecraft minecraft, final Runnable input, final Operation<Void> original) {
 		LoadingWaitLoop.dispatchInput(minecraft, input, original);

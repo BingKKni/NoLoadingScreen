@@ -5,7 +5,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
-/** Reconciles changed local equipment attributes without invoking server callbacks (1.18.2 - 1.20.1). */
+/** 1.18.2–1.20.1 占位阶段本地装备变更属性同步器，不触发服务端回调。 */
 public final class PlaceholderEquipment {
 	private static final EquipmentSlot[] SLOTS = EquipmentSlot.values();
 	private static final EnumMap<EquipmentSlot, ItemStack> previous = new EnumMap<>(EquipmentSlot.class);

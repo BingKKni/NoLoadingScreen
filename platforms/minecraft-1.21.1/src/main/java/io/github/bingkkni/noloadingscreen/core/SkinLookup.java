@@ -4,7 +4,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import net.minecraft.client.resources.PlayerSkin;
 
-/** Readiness of the exact future captured by vanilla's skin supplier (1.21.1). */
+/** 1.21.1 包装原版皮肤提供器及其加载 Future 的就绪状态。 */
 public record SkinLookup(Supplier<PlayerSkin> vanilla, CompletableFuture<PlayerSkin> future)
 	implements Supplier<PlayerSkin> {
 	@Override

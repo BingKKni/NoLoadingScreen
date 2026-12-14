@@ -23,11 +23,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** 1.21.1 disconnect saving-world retention across IntegratedServer shutdown. */
+/** 1.21.1 单人集成服务端关闭保存期间的世界画面保持挂钩。 */
 @Mixin(Minecraft.class)
 public abstract class DisconnectMixin {
 	@Unique private @Nullable ClientLevel nls$savingLevel;
 
+	// 断连前捕获保存态视图并记录旧世界，finally 统一收尾
 	@WrapMethod(method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V")
 	private void nls$disconnect(
 		final Screen screen, final boolean keepResourcePacks, final Operation<Void> original
@@ -39,11 +40,13 @@ public abstract class DisconnectMixin {
 		try {
 			original.call(screen, keepResourcePacks);
 		} finally {
+			// 确保异常与正常退出均清理保存态视图
 			this.nls$savingLevel = null;
 			SavingWorldView.finish();
 		}
 	}
 
+	// 保存视图待挂载期间跳过相机重置，防止画面闪烁
 	@WrapOperation(
 		method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;resetData()V")
@@ -52,6 +55,7 @@ public abstract class DisconnectMixin {
 		if (!SavingWorldView.pending()) original.call(renderer);
 	}
 
+	// 切换保存屏幕后释放实时字段并挂载可交互保存视图
 	@Inject(
 		method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V",
 		at = @At(
@@ -71,6 +75,7 @@ public abstract class DisconnectMixin {
 		}
 	}
 
+	// 保存视图清空 client.level 后仍让原版进入服务端关闭等待分支
 	@ModifyExpressionValue(
 		method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V",
 		at = @At(
@@ -83,6 +88,7 @@ public abstract class DisconnectMixin {
 		return current != null ? current : (SavingWorldView.retainingScene() ? this.nls$savingLevel : null);
 	}
 
+	// 保存等待循环中按场景状态驱动等待帧渲染
 	@Redirect(
 		method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runTick(Z)V")
@@ -92,6 +98,7 @@ public abstract class DisconnectMixin {
 		else WaitFrame.draw(minecraft, advanceGameTime);
 	}
 
+	// 服务端关闭结束触发 Gui.onDisconnected 前退出保存视图并切回目标屏
 	@Inject(
 		method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;onDisconnected()V")

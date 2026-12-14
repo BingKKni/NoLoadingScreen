@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
-/** Edge-triggered local controls, independent of gameplay ticks and packet sending. */
+/** 占位阶段边沿触发的本地疾跑与双击飞行控制状态机。 */
 public final class PlaceholderControls {
 	private boolean forwardHeld;
 	private boolean jumpHeld;
@@ -28,7 +28,7 @@ public final class PlaceholderControls {
 		this.forwardHeld = forward;
 		this.jumpHeld = jump;
 		if (!enabled) {
-			// Typing in chat, losing focus, or disabling movement must never arm a double tap.
+			// 聊天输入、失焦或禁移时清零双击计时，防误触发
 			this.sprintTicks = this.flightTicks = 0;
 			this.sprinting = false;
 			return;

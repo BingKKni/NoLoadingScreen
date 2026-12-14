@@ -4,7 +4,7 @@ import io.github.bingkkni.noloadingscreen.core.InventoryClick;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.inventory.ClickType;
 
-/** Vanilla ClickType bridge for 1.18.2 - 1.20.1. */
+/** 1.18.2–1.20.1 原版背包 ClickType 槽位点击桥接。 */
 public final class InventoryAccess {
 	private InventoryAccess() {}
 

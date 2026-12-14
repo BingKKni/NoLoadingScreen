@@ -1,17 +1,17 @@
 package io.github.bingkkni.noloadingscreen.core;
 
-/** Client loading phases tracked during singleplayer entry and multiplayer transfers. */
+/** 单人进入与多人切换期间追踪的客户端加载阶段。 */
 public enum JoinPhase {
 	NONE("none"),
-	/** Preparing singleplayer world resources before the integrated server boots. */
+	// 集成服务端启动前加载单人世界数据包与资源
 	PREPARING_RESOURCES("preparingResources"),
-	/** Waiting for the integrated server to start. */
+	// 等待集成服务端就绪
 	SERVER_BOOT("serverBoot"),
-	/** Synchronising registries, tags and resource packs during server configuration. */
+	// 服务端配置期：同步注册表、标签与资源包
 	CONFIGURING("configuring"),
-	/** Configuration complete; waiting for the login world payload. */
+	// 配置完成，等待登录世界载荷
 	WAITING_WORLD("waitingWorld"),
-	/** Receiving level and chunk data. */
+	// 接收世界与初始区块数据
 	RECEIVING_CHUNKS("receivingChunks");
 
 	private final String name;

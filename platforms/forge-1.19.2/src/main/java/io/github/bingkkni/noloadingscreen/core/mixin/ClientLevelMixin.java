@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Supports retiring placeholder light work and promoting preloaded ClientLevels in place (1.19.2). */
+/** 为 1.19.2 ClientLevel 提供光照队列退让与预载世界原地晋升能力。 */
 @Mixin(ClientLevel.class)
 public abstract class ClientLevelMixin implements RetainedLightQueue, PromotableClientLevel {
 	@Shadow
@@ -60,6 +60,7 @@ public abstract class ClientLevelMixin implements RetainedLightQueue, Promotable
 		this.lightUpdateQueue.clear();
 	}
 
+	// 将预载 ClientLevel 的连接、世界数据与视距原地替换为真实会话
 	@Override
 	public void nls$promote(
 		final ClientPacketListener realListener,
@@ -78,6 +79,7 @@ public abstract class ClientLevelMixin implements RetainedLightQueue, Promotable
 		}
 	}
 
+	// 光照队列已退让时丢弃新入队的光照任务
 	@Inject(method = "queueLightUpdate", at = @At("HEAD"), cancellable = true)
 	private void nls$ignoreRetiredLightUpdate(final Runnable update, final CallbackInfo ci) {
 		if (this.nls$retiredLightQueue) {

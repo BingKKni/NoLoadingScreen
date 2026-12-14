@@ -4,7 +4,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
-/** The small drawing vocabulary used by the shared loading overlay. */
+/** 供共享加载覆层调用的最小绘制封装。 */
 public record LoadingCanvas(GuiGraphicsExtractor graphics) {
 	public int guiWidth() { return graphics.guiWidth(); }
 	public int guiHeight() { return graphics.guiHeight(); }

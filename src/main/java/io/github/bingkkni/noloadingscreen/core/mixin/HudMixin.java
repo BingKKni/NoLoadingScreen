@@ -27,7 +27,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Retains transfer HUD text animations and draws the optional loading overlay (26.2+). */
+/** 26.2+ 跨服保留 HUD 与标题动画，并绘制可选加载覆层。 */
 @Mixin(Hud.class)
 public abstract class HudMixin implements TransferHud.TextEffects {
 	@Shadow @Final private Minecraft minecraft;
@@ -41,6 +41,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 	@Unique private @Nullable TitleAnimation nls$retainedTitle;
 	@Unique private boolean nls$joinTitleResetPending;
 
+	// 跨服结束时收束保留标题与动作栏剩余时长
 	@Override
 	public void nls$finishTextTransfer() {
 		TitleAnimation animation = this.nls$retainedTitle;
@@ -70,12 +71,14 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		return this.nls$retainedTitle != null && this.titleTime > 0;
 	}
 
+	// 收到新标题或清空指令时释放跨服标题快照
 	@Inject(method = {"setTitle", "setTimes", "clearTitles", "resetTitleTimes"}, at = @At("HEAD"))
 	private void nls$releaseTitleAnimation(final CallbackInfo ci) {
 		this.nls$retainedTitle = null;
 		this.nls$joinTitleResetPending = false;
 	}
 
+	// 标题倒计时归零后清理跨服标题快照
 	@Inject(method = "tick()V", at = @At("TAIL"))
 	private void nls$expireTitleAnimation(final CallbackInfo ci) {
 		if (this.titleTime <= 0) {
@@ -84,6 +87,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		}
 	}
 
+	// 占位期忽略冻结状态以维持标题与动作栏插值平滑
 	@WrapOperation(
 		method = {"extractTitle", "extractOverlayMessage"},
 		at = @At(
@@ -97,6 +101,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		return original.call(tracker, ignoreFrozenGame || PlaceholderWorld.active());
 	}
 
+	// 使用收束后的跨服标题透明度曲线
 	@ModifyExpressionValue(
 		method = "extractTitle",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;clamp(III)I")
@@ -111,6 +116,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 			);
 	}
 
+	// 跨服保留期间跳过聊天清空
 	@WrapOperation(
 		method = "onDisconnected",
 		at = @At(
@@ -124,6 +130,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		if (!TransferHud.retained()) original.call(chat, clearHistory);
 	}
 
+	// 跨服保留期间跳过 Boss 血条重置
 	@WrapOperation(
 		method = "onDisconnected",
 		at = @At(
@@ -135,6 +142,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		if (!TransferHud.retained()) original.call(overlay);
 	}
 
+	// 跨服保留期间跳过 Tab 列表重置
 	@WrapOperation(
 		method = "onDisconnected",
 		at = @At(
@@ -146,6 +154,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		if (!TransferHud.retained()) original.call(overlay);
 	}
 
+	// 跨服保留期间跳过标题清空与计时重置
 	@WrapOperation(
 		method = "onDisconnected",
 		at = {
@@ -157,7 +166,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		if (!TransferHud.retained()) original.call(hud);
 	}
 
-	/** Uses RETURN rather than TAIL so Forge's early-return HUD path still draws the overlay. */
+	// 挂在 RETURN 而非 TAIL，确保早退路径也能绘制加载覆层
 	@Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
 	private void nls$drawLoadingOverlay(
 		final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker, final CallbackInfo ci

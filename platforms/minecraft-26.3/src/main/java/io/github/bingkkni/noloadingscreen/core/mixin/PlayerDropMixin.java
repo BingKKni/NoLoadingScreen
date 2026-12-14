@@ -12,9 +12,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** 26.3 adds an explicit prediction argument to the player drop API. */
+/** 26.3 占位玩家丢弃物品拦截（26.3 新增 Prediction 参数）。 */
 @Mixin(LivingEntity.class)
 public abstract class PlayerDropMixin {
+	// 占位玩家丢弃物品仅在本地模拟，不进入原版逻辑
 	@Inject(method = "drop", at = @At("HEAD"), cancellable = true)
 	private void nls$localDrop(ItemStack stack, boolean scatter, Prediction prediction, CallbackInfoReturnable<ItemEntity> cir) {
 		if ((Object) this instanceof LocalPlayer player && PlaceholderWorld.owns(player)) {

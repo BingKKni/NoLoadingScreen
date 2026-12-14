@@ -11,7 +11,7 @@ import net.minecraft.server.level.progress.StoringChunkProgressListener;
 import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
-/** Vanilla status and progress bar layout without the chunk map rectangle (1.18.2 - 1.20.1). */
+/** 1.18.2–1.20.1 加载状态文字与平滑进度条绘制器（不含区块图）。 */
 public final class LoadingHud {
 	private static float smoothedProgress;
 

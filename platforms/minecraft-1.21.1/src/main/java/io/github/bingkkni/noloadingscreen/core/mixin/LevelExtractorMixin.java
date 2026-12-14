@@ -12,9 +12,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-/** Keeps the local player renderable without terrain meshes and splits partialTick for adopted entities (1.21.1). */
+/** 1.21.1 放行占位本地玩家跳过缺失区块网格，并拆分保留实体的渲染时钟。 */
 @Mixin(LevelRenderer.class)
 public abstract class LevelExtractorMixin {
+	// 无地形网格时仍允许渲染占位本地玩家
 	@WrapOperation(
 		method = "renderLevel",
 		at = @At(
@@ -32,6 +33,7 @@ public abstract class LevelExtractorMixin {
 			|| original.call(renderer, pos);
 	}
 
+	// 为保留实体与本地占位实体分别应用插值时间步
 	@ModifyVariable(method = "renderEntity", at = @At("HEAD"), argsOnly = true)
 	private float nls$splitRenderedEntityClock(final float partialTick, final Entity entity) {
 		return PlaceholderWorld.entityPartialTick(entity, partialTick);

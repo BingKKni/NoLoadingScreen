@@ -10,8 +10,10 @@ import net.minecraft.network.protocol.PacketFlow;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
+/** 统计主线程单个客户端入站数据包的耗时供帧预算决策。 */
 @Mixin(targets = "net.minecraft.network.PacketProcessor$ListenerAndPacket")
 public abstract class PacketDispatchMixin {
+	// 记录单个入站数据包在主线程的处理时长
 	@WrapOperation(
 		method = "handle",
 		at = @At(

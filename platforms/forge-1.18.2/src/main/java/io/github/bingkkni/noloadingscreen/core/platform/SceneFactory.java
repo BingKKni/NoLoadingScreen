@@ -21,7 +21,7 @@ import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
 import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform;
 import org.jspecify.annotations.Nullable;
 
-/** Era-specific placeholder level and player construction for Minecraft 1.18.2. */
+/** 1.18.2 占位世界 ClientLevel 与本地玩家工厂。 */
 public final class SceneFactory {
 	private static final long NOON = 6000L;
 

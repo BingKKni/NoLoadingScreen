@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
+/** 重写 Level 元数据、注册表、伤害源与调色板工厂以支持原地晋升。 */
 @Mixin(Level.class)
 public interface LevelAccessor {
 	@Mutable

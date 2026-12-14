@@ -6,6 +6,7 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
+/** 实现 ClientAvatarState 披风与晃动状态的快照捕获与恢复。 */
 @Mixin(ClientAvatarState.class)
 public abstract class ClientAvatarStateMixin implements CapeState {
 	@Shadow private double xCloak, yCloak, zCloak, xCloakO, yCloakO, zCloakO;

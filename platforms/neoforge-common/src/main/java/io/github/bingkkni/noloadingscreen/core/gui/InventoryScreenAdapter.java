@@ -12,7 +12,7 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 
-/** API-owned inventory drawing and vanilla click conversion; local behavior stays shared. */
+/** 占位背包界面渲染与点击类型转换适配器。 */
 abstract class InventoryScreenAdapter extends AbstractContainerScreen<InventoryMenu> {
 	protected final LocalPlayer player;
 	protected InventoryScreenAdapter(LocalPlayer player) {
@@ -22,7 +22,7 @@ abstract class InventoryScreenAdapter extends AbstractContainerScreen<InventoryM
 	@Override
 	public void render(final GuiGraphics graphics, final int mouseX, final int mouseY, final float partialTick) {
 		super.render(graphics, mouseX, mouseY, partialTick);
-		// Older container screens leave tooltip submission to their concrete screen.
+		// 旧版容器界面需由具体子类自行渲染物品提示框
 		this.renderTooltip(graphics, mouseX, mouseY);
 	}
 
@@ -35,7 +35,7 @@ abstract class InventoryScreenAdapter extends AbstractContainerScreen<InventoryM
 
 	@Override
 	protected void renderLabels(final GuiGraphics graphics, final int mouseX, final int mouseY) {
-		// Same crafting label as vanilla; no extra title, snapshot text, or read-only warning.
+		// 保持原版合成标签，不显示额外提示文案
 		graphics.drawString(this.font, Component.translatable("container.crafting"), 97, 6, 0xFF404040, false);
 	}
 

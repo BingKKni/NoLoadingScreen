@@ -14,8 +14,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** 1.21.1 通过 LevelLoadStatusManager 追踪加载周期并放行区块就绪门控。 */
 @Mixin(LevelLoadStatusManager.class)
 public abstract class LevelLoadStatusManagerMixin {
+	// 状态管理器构造完成时记录客户端加载开始
 	@Inject(method = "<init>", at = @At("RETURN"))
 	private void nls$onLoadStart(
 		final LocalPlayer player,
@@ -26,16 +28,19 @@ public abstract class LevelLoadStatusManagerMixin {
 		NoLoadingScreen.onLoadStart((LevelLoadStatusManager) (Object) this);
 	}
 
+	// 记录服务端已下发初始加载数据包
 	@Inject(method = "loadingPacketsReceived", at = @At("HEAD"))
 	private void nls$onLoadingPacketsReceived(final CallbackInfo ci) {
 		NoLoadingScreen.onLoadingPacketsReceived();
 	}
 
+	// 同步加载状态管理器每 tick 推进
 	@Inject(method = "tick", at = @At("HEAD"))
 	private void nls$onTick(final CallbackInfo ci) {
 		NoLoadingScreen.onStatusManagerTick((LevelLoadStatusManager) (Object) this);
 	}
 
+	// 满足放行条件时绕过区块网格编译检查，提前就绪
 	@WrapOperation(
 		method = "tick",
 		at = @At(
@@ -53,6 +58,7 @@ public abstract class LevelLoadStatusManagerMixin {
 		return original.call(renderer, pos);
 	}
 
+	// tick 后世界就绪且退出占位时触发就绪回调
 	@Inject(method = "tick", at = @At("RETURN"))
 	private void nls$notifyReadyAfterTick(final CallbackInfo ci) {
 		if (!PlaceholderWorld.active() && ((LevelLoadStatusManager) (Object) this).levelReady()) {

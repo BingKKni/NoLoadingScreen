@@ -6,7 +6,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.network.chat.Component;
 
-/** Drawing adapter for the loading overlay on Minecraft 1.18.2 - 1.19.2. */
+/** 1.18.2–1.19.2 加载叠加层画布（基于 PoseStack 与 GuiComponent）。 */
 public record LoadingCanvas(PoseStack poseStack) {
 	public int guiWidth() {
 		return Minecraft.getInstance().getWindow().getGuiScaledWidth();

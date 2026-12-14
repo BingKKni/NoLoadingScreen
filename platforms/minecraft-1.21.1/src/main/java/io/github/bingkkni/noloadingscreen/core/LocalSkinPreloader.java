@@ -9,7 +9,7 @@ import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.client.resources.SkinManager;
 import org.jspecify.annotations.Nullable;
 
-/** Preloads and retains the local player skin across joins and menus (1.21.1). */
+/** 1.21.1 启动阶段预加载并缓存本地玩家皮肤。 */
 public final class LocalSkinPreloader {
 	private static @Nullable UUID profileId;
 	private static CompletableFuture<@Nullable PlayerSkin> skin = CompletableFuture.completedFuture(null);

@@ -7,6 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
+/** PlayerInfo 皮肤/披风纹理表与待加载标记访问器。 */
 @Mixin(PlayerInfo.class)
 public interface PlayerInfoAccessor {
 	@Accessor("textureLocations")

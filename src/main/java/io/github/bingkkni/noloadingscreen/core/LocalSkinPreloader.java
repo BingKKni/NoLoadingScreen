@@ -10,10 +10,10 @@ import net.minecraft.client.resources.SkinManager;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.jspecify.annotations.Nullable;
 
-/** Client-thread entry points; vanilla owns all texture IO, processing and registration. */
+/** 游戏启动后提前请求并缓存本地玩家皮肤，由原版负责纹理加载。 */
 public final class LocalSkinPreloader {
 	private static @Nullable UUID profileId;
-	// Retain the future across joins and menus: SkinManager's profile cache expires after 15s.
+	// 跨进服与菜单长期持有 Future，避免 SkinManager 15 秒缓存失效
 	private static CompletableFuture<Optional<PlayerSkin>> skin = CompletableFuture.completedFuture(Optional.empty());
 
 	private LocalSkinPreloader() {

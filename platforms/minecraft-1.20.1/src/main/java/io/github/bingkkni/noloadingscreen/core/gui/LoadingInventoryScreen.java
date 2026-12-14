@@ -6,7 +6,7 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
-/** Vanilla inventory presentation and local manipulation without a server container lifecycle (1.18.2 - 1.20.1). */
+/** 1.18.2–1.20.1 占位生存背包界面，仅在本地操作物品不走服务端容器流程。 */
 public final class LoadingInventoryScreen extends InventoryScreenAdapter {
 	public LoadingInventoryScreen(final LocalPlayer player) {
 		super(player);
@@ -40,6 +40,7 @@ public final class LoadingInventoryScreen extends InventoryScreenAdapter {
 		return this.withPlayer(() -> super.keyPressed(keyCode, scanCode, modifiers));
 	}
 
+	// 临时绑定占位世界执行背包交互，结束后在 finally 解绑
 	private boolean withPlayer(final BooleanSupplier action) {
 		if (!PlaceholderWorld.bind()) return false;
 		try {

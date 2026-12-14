@@ -13,9 +13,10 @@ import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Strips mounted LevelLoadingScreen content in vanilla GameRenderer when no placeholder is active. */
+/** 1.21.11 Fabric 在无占位世界时替换原版地形加载界面内容。 */
 @Mixin(GameRenderer.class)
 public abstract class LoadingScreenRenderMixin {
+	// 无活跃世界时将 LevelLoadingScreen 替换为自定义加载 HUD
 	@WrapOperation(
 		method = "render",
 		at = @At(

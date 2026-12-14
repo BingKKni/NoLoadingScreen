@@ -22,7 +22,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.tags.TagLoader;
 import org.jspecify.annotations.Nullable;
 
-/** Private vanilla client registries decoded without mutating global client registries (1.21.1). */
+/** 1.21.1 后台解码独立原版客户端注册表副本，不污染全局注册表。 */
 public final class PlaceholderRegistries {
 	private static @Nullable CompletableFuture<RegistryAccess.Frozen> loading;
 

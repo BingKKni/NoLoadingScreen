@@ -6,7 +6,7 @@ import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import org.jspecify.annotations.Nullable;
 
-/** Snapshot of the outgoing world taken right before vanilla clears client fields. */
+/** 在原版清空客户端字段前捕获待保留的旧世界、玩家与权限快照。 */
 record OutgoingWorld(
 	ClientLevel level,
 	LocalPlayer player,

@@ -9,7 +9,7 @@ import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.resources.RegistryDataLoader;
 import net.minecraft.resources.ResourceKey;
 
-/** Builds an isolated client RegistryAccess.Frozen with vanilla DimensionType, Biome, and DamageType registries (1.20.1). */
+/** 1.20.1 隔离客户端注册表构造器，复制内置与原版世界生成注册表供占位使用。 */
 public final class RegistryLoader {
 	private RegistryLoader() {}
 

@@ -4,7 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.BlockHitResult;
 
-/** Uses Forge's public hit-context API so block particle extensions retain their full input. */
+/** Forge 挖掘交互适配，通过公开命中上下文 API 触发破坏粒子。 */
 public final class MiningAccess {
     private MiningAccess() {}
 

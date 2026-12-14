@@ -26,7 +26,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import org.jspecify.annotations.Nullable;
 
-/** Manages local particles and sounds spawned during placeholder interaction without unfreezing the old world. */
+/** 管理占位交互产生的本地粒子与音效，不解冻原保留世界。 */
 public final class PlaceholderBlockEffects {
 	private static final int MAX_SOUNDS = 64;
 	private static final Deque<SoundInstance> sounds = new ArrayDeque<>();
@@ -39,6 +39,7 @@ public final class PlaceholderBlockEffects {
 
 	private PlaceholderBlockEffects() {}
 
+	// 检测入水与出水状态切换并播放本地水下环境音效
 	public static void updateUnderwater(final LocalPlayer player) {
 		boolean previous = player.isUnderWater();
 		boolean underwater = player.isEyeInFluid(FluidTags.WATER);
@@ -55,6 +56,7 @@ public final class PlaceholderBlockEffects {
 		}
 	}
 
+	// 生成本地拾取飞入粒子与拾取音效
 	public static void pickup(final Entity item, final LocalPlayer player) {
 		if (!(item.level() instanceof ClientLevel world) || !prepare(world)) return;
 		if (pickups == null) pickups = new ItemPickupParticleGroup(engine);
@@ -70,7 +72,7 @@ public final class PlaceholderBlockEffects {
 		));
 	}
 
-	/** Captures only effects produced by the local action; the retained world's engine stays frozen. */
+	// 仅在回调期间开启本地粒子采集，finally 恢复原标记
 	public static void runLocal(final ClientLevel world, final Runnable action) {
 		if (!prepare(world)) return;
 		ClientDiagnostics.count("localActions");
@@ -118,6 +120,7 @@ public final class PlaceholderBlockEffects {
 		if (target == engine) clear();
 	}
 
+	// 清空本地粒子组并停止所有占位期播放的音效
 	public static void clear() {
 		collecting = false;
 		debris = null;

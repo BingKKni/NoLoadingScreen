@@ -16,9 +16,10 @@ import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Only renderer work is bound/caught. Tasks, packets, ticks and NeoForge frame events stay vanilla. */
+/** 仅包裹 GameRenderer.render 绑定占位世界并捕获渲染异常，其余主循环流程保持原版。 */
 @Mixin(Minecraft.class)
 public abstract class RenderFrameMixin {
+	// 占位渲染前后保存/恢复渲染状态，异常时安全回滚并触发降级
 	@WrapOperation(
 		method = "runTick",
 		at = @At(
@@ -38,6 +39,7 @@ public abstract class RenderFrameMixin {
 				original.call(renderer, time, drawWorld);
 				return;
 			}
+			// 保存矩阵、投影、雾效与输出纹理状态供异常回滚
 			matrices = MatrixStackSnapshot.acquire(RenderSystem.getModelViewStack());
 			var projection = RenderSystem.getProjectionMatrixBuffer();
 			var projectionType = RenderSystem.getProjectionType();
@@ -53,6 +55,7 @@ public abstract class RenderFrameMixin {
 				}
 			} catch (Throwable failure) {
 				try {
+					// 中止半成品渲染帧并恢复全局渲染状态
 					((FrameAbort) renderer).nls$abortFrame();
 					client.renderBuffers().bufferSource().endBatch();
 					client.renderBuffers().crumblingBufferSource().endBatch();
@@ -70,6 +73,7 @@ public abstract class RenderFrameMixin {
 				}
 			}
 		} finally {
+			// 释放矩阵快照、解绑占位世界并结束帧计时
 			if (matrices != null) matrices.release();
 			if (bound) PlaceholderWorld.unbind();
 			LoadingWork.endTiming(LoadingWork.Stage.RENDER_FRAME, timing);

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
+/** 纯本地 /nls 设置命令的 Brigadier 解析、高亮与补全合并。 */
 final class LocalSettingsCommands<S> {
 	private static final List<String> ALIASES = Arrays.asList("nls", "noloadingscreen", "noloadscreens");
 	private final CommandDispatcher<S> dispatcher = new CommandDispatcher<>();
@@ -37,7 +38,7 @@ final class LocalSettingsCommands<S> {
 		if (!input.startsWith("/")) return remote;
 		ParseResults<S> local = dispatcher.parse(reader(input), null);
 		if (matches(input)) {
-			// Keep trailing spaces out of the unparsed (red) span.
+			// 将尾随空格纳入有效区段，避免标红
 			return highlightToEnd(input, local);
 		}
 		if (remote != null && remote.getReader().getCursor() > 1) return remote;

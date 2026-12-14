@@ -4,7 +4,7 @@ import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** The current swing progress, which {@code LivingEntity.tick} reads directly rather than through a getter. */
+/** 读取 26.3 SwingState 当前挥手进度字段。 */
 @Mixin(LivingEntity.SwingState.class)
 public interface SwingStateAccessor {
 	@Accessor("animation") float nls$animation();

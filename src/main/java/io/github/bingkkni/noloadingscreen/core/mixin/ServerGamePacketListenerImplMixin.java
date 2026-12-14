@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Advances the server player to the live preloaded position once the initial spawn teleport is accepted. */
+/** 客户端确认初始传送后，将集成服务端玩家推进至实时预加载坐标。 */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerImplMixin {
 	@Shadow public ServerPlayer player;
@@ -20,6 +20,7 @@ public abstract class ServerGamePacketListenerImplMixin {
 	@Shadow
 	public abstract void resetPosition();
 
+	// 初始传送确认完成后应用待推进的预加载坐标
 	@Inject(method = "handleAcceptTeleportPacket", at = @At("RETURN"))
 	private void nls$applyLiveAdvanceAfterAcceptTeleport(
 		final ServerboundAcceptTeleportationPacket packet, final CallbackInfo ci

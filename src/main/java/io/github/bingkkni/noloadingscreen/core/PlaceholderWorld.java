@@ -49,14 +49,14 @@ import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Manages a temporary retained or synthetic scene while vanilla has no active world. */
+/** 管理无真实世界期间的领养旧世界与合成占位场景。 */
 public final class PlaceholderWorld {
 	private static final int CHUNK_RADIUS = 2;
 	private static final int SEA_LEVEL = 63;
 	private static final int PLACEHOLDER_ENTITY_ID = 1;
 	private static final int MAX_RENDER_FAILURES = 3;
 
-	/** Camera movement beyond 1 cm invalidates viewpoint-cached occlusion results. */
+	// 视角位移超过 1cm 即视为已移动，需使旧视角遮挡缓存失效
 	private static final double VIEW_MOVED_DISTANCE_SQR = 1.0E-4;
 
 	private static volatile @Nullable ClientLevel level;
@@ -97,7 +97,7 @@ public final class PlaceholderWorld {
 
 	private static void applyFlightPolicy(final LocalPlayer localPlayer) {
 		var abilities = localPlayer.getAbilities();
-		// Strictly inherit server-granted flight abilities; only vanilla spectator allows noclip.
+		// 严格继承服务端飞行权限，仅非晋升旁观模式允许穿墙
 		controls.restrictFlight(abilities.mayfly);
 		if (abilities.mayfly && gameMode.isSpectator()) controls.setFlying(true);
 		abilities.flying = controls.flying();
@@ -146,7 +146,7 @@ public final class PlaceholderWorld {
 			&& minecraft.player == candidate;
 	}
 
-	/** Synthetic players lack a PlayerInfo entry; adopted and live players use vanilla lookup. */
+	// 合成玩家无 PlayerInfo，直接取预加载皮肤；领养与真实玩家走原版
 	public static @Nullable PlayerSkin skinFor(final AbstractClientPlayer candidate) {
 		return installed && synthetic && candidate == player ? LocalSkinPreloader.get(candidate.getUUID()) : null;
 	}
@@ -160,7 +160,7 @@ public final class PlaceholderWorld {
 		return building;
 	}
 
-	// --- Adopting ---
+	// --- 领养旧世界 ---
 
 	public static boolean adopt(
 		final ClientLevel oldLevel,
@@ -179,6 +179,7 @@ public final class PlaceholderWorld {
 		return adopt(oldLevel, oldPlayer, oldGameMode, dismissScreen, null);
 	}
 
+	// 将旧世界剥离至离线连接并保留为冻结可交互场景
 	static boolean adopt(
 		final ClientLevel oldLevel,
 		final LocalPlayer oldPlayer,
@@ -222,7 +223,7 @@ public final class PlaceholderWorld {
 		return true;
 	}
 
-	// --- Synthesising ---
+	// --- 合成占位世界 ---
 
 	public static boolean synthesise(
 		final RegistryAccess.Frozen registries,
@@ -416,7 +417,7 @@ public final class PlaceholderWorld {
 		syntheticFloor = pos.y;
 	}
 
-	/** Detaches the promotable ClientLevel without tearing down render engines or compiled chunk meshes. */
+	// 剥离可晋升 ClientLevel 并清理假玩家，保留渲染引擎与已编译网格
 	public static @Nullable ClientLevel releaseForPromotion() {
 		if (!isPromotable()) return null;
 		ClientLevel detached = level;
@@ -443,6 +444,7 @@ public final class PlaceholderWorld {
 				cleanup.run(() -> detached.removeEntity(fakePlayer.getId(), Entity.RemovalReason.DISCARDED));
 				cleanup.run(() -> detached.players().remove(fakePlayer));
 			} finally {
+				// 无论清理是否报错，始终清空占位引用与绑定深度
 				resetStateFields();
 				level = null;
 				player = null;
@@ -460,9 +462,9 @@ public final class PlaceholderWorld {
 		return detached;
 	}
 
-	// --- Lifecycle ---
+	// --- 生命周期与临时绑定 ---
 
-	/** Restores camera attachment after teardown or repeated reconfiguration without re-meshing. */
+	// 拆解或重复重配置后重新挂载相机与天空，不重编区块网格
 	public static void restoreView(final boolean dismissScreen) {
 		if (!installed || !bind()) return;
 		try {
@@ -517,6 +519,7 @@ public final class PlaceholderWorld {
 		uninstall(true);
 	}
 
+	// 卸载占位场景、清空本地实体/粒子并按需解绑渲染引擎
 	private static void uninstall(final boolean detachRenderer) {
 		if (uninstalling
 			|| !rendererHandoff && !installed
@@ -602,6 +605,7 @@ public final class PlaceholderWorld {
 		NoLoadingScreen.onPlaceholderFailed();
 	}
 
+	// 临时将占位世界/玩家绑定到 Minecraft 字段，必须配对 finally unbind
 	public static boolean bind() {
 		if (ReplayCompatibility.isReplayPlaybackActive()) return false;
 		if (!installed) return false;
@@ -630,6 +634,7 @@ public final class PlaceholderWorld {
 		return true;
 	}
 
+	// 递减嵌套深度，归零时恢复绑定前的原始字段
 	public static void unbind() {
 		if (bindDepth == 0) return;
 		Minecraft minecraft = Minecraft.getInstance();
@@ -758,6 +763,7 @@ public final class PlaceholderWorld {
 		}
 	}
 
+	// 在绑定上下文中推进占位控制、碰撞、动画、手持与本地交互
 	private static void tickBound(final LocalPlayer localPlayer, final ClientLevel placeholderLevel) {
 		Minecraft minecraft = Minecraft.getInstance();
 		syncAppearance(localPlayer);
@@ -953,6 +959,7 @@ public final class PlaceholderWorld {
 		);
 	}
 
+	// 预加载阶段将玩家位移限制在已挂载区块范围内
 	private static Vec3 clampToMountedChunks(final ClientLevel targetLevel, final LocalPlayer localPlayer, final Vec3 delta) {
 		var box = localPlayer.getBoundingBox();
 		if (areChunksMounted(targetLevel, box.move(delta.x, delta.y, delta.z))) {
@@ -990,7 +997,7 @@ public final class PlaceholderWorld {
 		return installed && level != null && Minecraft.getInstance().level == level;
 	}
 
-	/** Returns true once the camera has moved away from the adopted viewpoint. */
+	// 判断视角是否已离开领养时的初始位置
 	public static boolean viewMoved() {
 		return SceneRenderer.cameraPosition(Minecraft.getInstance()).distanceToSqr(adoptedView) > VIEW_MOVED_DISTANCE_SQR;
 	}
@@ -1031,7 +1038,7 @@ public final class PlaceholderWorld {
 	public static void discardQueuedClicks() {
 		for (KeyMapping mapping : Minecraft.getInstance().options.keyMappings) {
 			while (mapping.consumeClick()) {
-				// drain
+				// 清空残余按键计数
 			}
 		}
 	}
@@ -1042,6 +1049,7 @@ public final class PlaceholderWorld {
 		return pressed;
 	}
 
+	// 按安全白名单处理占位期视角切换、聊天、本地背包与方块互动按键
 	public static void handleSafeKeybinds() {
 		ClientDiagnostics.count("inputPolls");
 		if (!installed) return;

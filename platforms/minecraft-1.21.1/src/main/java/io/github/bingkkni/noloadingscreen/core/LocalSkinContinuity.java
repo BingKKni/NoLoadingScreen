@@ -5,7 +5,7 @@ import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.resources.PlayerSkin;
 import org.jspecify.annotations.Nullable;
 
-/** Bridges the local player's remembered skin while a new server's skin lookup is still pending (1.21.1). */
+/** 1.21.1 新服皮肤查询未完成时承接本地已缓存玩家皮肤。 */
 public final class LocalSkinContinuity {
 	private static @Nullable UUID profileId;
 	private static @Nullable PlayerSkin skin;

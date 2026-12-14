@@ -16,7 +16,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen;
 
-/** Shared screen transition policy across loaders and game versions. */
+/** 跨版本共享的切屏拦截、占位绑定与加载屏抑制策略。 */
 public final class ScreenTransitions {
 	private ScreenTransitions() {}
 
@@ -30,12 +30,13 @@ public final class ScreenTransitions {
 			|| screen instanceof LoadingOverlayOptionsScreen;
 	}
 
-	/** Preserves mouse grab and held movement keys while a transient reconfiguration screen flashes past. */
+	// 跨服瞬时重配置切屏时保持鼠标锁定与持续按键输入
 	public static boolean keepsTransferInput() {
 		return NoLoadingScreen.shouldKeepEnginesForAdoption()
 			&& ClientUi.screen(Minecraft.getInstance()) instanceof ServerReconfigScreen;
 	}
 
+	// 包裹切屏流程，抑制被占位替代的加载/连接/保存界面并在 finally 解绑
 	public static void setScreen(final Screen screen, final Operation<Void> original) {
 		if (screen instanceof PauseScreen && NoLoadingScreen.openLoadingPauseScreen()) return;
 		if (screen instanceof ConnectScreen && !NoLoadingScreen.hidesConnectScreen(screen)) {

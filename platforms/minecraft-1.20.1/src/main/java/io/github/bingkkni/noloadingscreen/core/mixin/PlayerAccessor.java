@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+/** Player 模型自定义层、披风运动、姿势更新与潜行防坠边缘访问器。 */
 @Mixin(Player.class)
 public interface PlayerAccessor {
 	@Accessor("DATA_PLAYER_MODE_CUSTOMISATION")

@@ -7,7 +7,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
-/** Local fluid state, transition feedback, and Depth Strider water efficiency (1.18.2 - 1.20.1). */
+/** 1.18.2–1.20.1 玩家流体采样、水花反馈与深海探索者移动效率适配。 */
 public final class PlayerEnvironment {
 	private PlayerEnvironment() {}
 

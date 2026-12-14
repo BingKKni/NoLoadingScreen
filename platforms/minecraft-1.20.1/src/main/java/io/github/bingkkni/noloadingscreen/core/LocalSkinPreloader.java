@@ -11,7 +11,7 @@ import net.minecraft.client.resources.SkinManager;
 import net.minecraft.resources.ResourceLocation;
 import org.jspecify.annotations.Nullable;
 
-/** Preloads the local player's skin texture via vanilla SkinManager without blocking startup (1.18.2 - 1.20.1). */
+/** 1.18.2–1.20.1 异步预加载本地玩家皮肤与披风纹理，不阻塞启动。 */
 public final class LocalSkinPreloader {
 	private static volatile @Nullable UUID profileId;
 	private static volatile @Nullable ResourceLocation skinLocation;

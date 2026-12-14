@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
-/** Runs cleanup actions independently and logs any aggregated failures on close. */
+/** 独立执行多步资源释放，关闭时汇总记录异常。 */
 public final class CleanupTasks implements AutoCloseable {
 	private Throwable failure;
 

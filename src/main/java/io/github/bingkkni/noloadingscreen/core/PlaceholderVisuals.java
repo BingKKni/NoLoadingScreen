@@ -8,11 +8,11 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
-/** Visual-only player animation updates during placeholder ticks and pre-load frames. */
+/** 占位刻与加载前帧中纯视觉的玩家动画步进。 */
 public final class PlaceholderVisuals {
 	private PlaceholderVisuals() {}
 
-	/** Advances local idle, walk, hand-swap and head/body visuals using resolved motion. */
+	// 按解算位移推进待机、行走、换手与头身朝向动画
 	public static void tick(final LocalPlayer player, final Vec3 motion) {
 		float distance = (float) motion.horizontalDistance();
 		player.setDeltaMovement(motion);
@@ -33,7 +33,7 @@ public final class PlaceholderVisuals {
 		player.elytraAnimationState.tick();
 	}
 
-	/** Aligns head and body yaw immediately to the player's current facing before first render/teleport. */
+	// 首帧渲染或传送前立即对齐头与身体朝向
 	public static void resetView(final LocalPlayer player) {
 		float yaw = player.getYRot();
 		player.yBodyRot = yaw;

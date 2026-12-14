@@ -11,9 +11,10 @@ import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Only the owned local player bypasses absent meshes; vanilla camera/frustum rules remain. */
+/** 1.21.11 仅放行占位本地玩家跳过缺失区块网格检查，其余沿用原版视锥剔除。 */
 @Mixin(LevelRenderer.class)
 public abstract class LevelExtractorMixin {
+	// 无地形网格时仍允许提取占位本地玩家实体
 	@WrapOperation(method = "extractVisibleEntities", at = @At(value = "INVOKE", target =
 		"Lnet/minecraft/client/renderer/LevelRenderer;isSectionCompiledAndVisible(Lnet/minecraft/core/BlockPos;)Z"))
 	private boolean nls$showLocalPlayerWithoutTerrain(final LevelRenderer renderer, final BlockPos pos,

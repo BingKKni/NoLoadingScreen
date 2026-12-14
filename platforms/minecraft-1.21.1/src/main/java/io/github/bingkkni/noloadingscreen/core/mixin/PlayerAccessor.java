@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+/** 1.21.1 玩家模型层级、姿态、水下状态与披风步进访问器。 */
 @Mixin(Player.class)
 public interface PlayerAccessor {
 	@Accessor("DATA_PLAYER_MODE_CUSTOMISATION")

@@ -9,7 +9,7 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
-/** Implements CapeState directly on Player for pre-Avatar Minecraft versions (1.18.2 - 1.20.1). */
+/** 在 Player 上直接实现 CapeState 快照读写（1.18.2–1.20.1 无 Avatar 拆分）。 */
 @Mixin(Player.class)
 public abstract class PlayerCapeStateMixin extends Entity implements CapeState {
 	@Shadow public double xCloak;

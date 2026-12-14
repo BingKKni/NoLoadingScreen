@@ -10,7 +10,7 @@ import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** API-family engine attachment and camera environment access (26.2). */
+/** 26.2+ 渲染器世界绑定、相机环境探针与天空初始化适配。 */
 public final class SceneRenderer {
 	private SceneRenderer() {}
 
@@ -51,7 +51,7 @@ public final class SceneRenderer {
 		ensureSky(client);
 	}
 
-	/** Lazy 26.2 SkyRenderer must exist before LevelExtractor samples its first skybox. */
+	// 26.2 延迟创建的 SkyRenderer 需在首次天空盒提取前就绪
 	public static void ensureSky(final Minecraft client) {
 		LevelRendererAccessor renderer = (LevelRendererAccessor) client.levelRenderer;
 		if (renderer.nls$skyRenderer() == null) {

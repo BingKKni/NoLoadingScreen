@@ -13,8 +13,10 @@ import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
+/** 加载与预加载阶段禁用区块淡入延迟并异步编译区块网格。 */
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
+	// 预加载、加载或晋升阶段关闭区块渐显时间
 	@ModifyExpressionValue(
 		method = "*",
 		at = @At(
@@ -30,6 +32,7 @@ public abstract class LevelRendererMixin {
 			: fadeInTime;
 	}
 
+	// 加载期将同步区块编译改为异步，避免卡顿渲染线程
 	@WrapOperation(method = "compileSections", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection;compileSync(Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;)V"))
 	private void nls$compileLoadingTerrainAsync(final SectionRenderDispatcher.RenderSection section,

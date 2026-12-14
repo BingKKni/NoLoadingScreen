@@ -9,11 +9,11 @@ import java.util.Optional;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
-/** Requests EntityCulling's built-in visibility grace when the camera moves inside a retained scene. */
+/** 保留场景视角移动时向 EntityCulling 申请短暂可见宽限。 */
 public final class EntityCullingCompatibility {
 	public static final String MOD_ID = "entityculling";
 
-	/** EntityCulling 1.11+ moved Cullable out of versionless.access; probe newest to oldest. */
+	// 1.11+ 迁移了 Cullable 包路径，按新到旧依次探测
 	private static final String[] CULLABLE_CANDIDATES = {
 		"dev.tr7zw.entityculling.access.Cullable",
 		"dev.tr7zw.entityculling.versionless.access.Cullable"
@@ -81,7 +81,7 @@ public final class EntityCullingCompatibility {
 	}
 
 	public static void prepare(final Object candidate) {
-		// While the camera stays at the adopted viewpoint, cached occlusion results remain valid.
+		// 视角未移动时沿用已缓存的遮挡结果
 		if (failed || !PlaceholderWorld.retainsForRendering(candidate) || !PlaceholderWorld.viewMoved()) return;
 		if (!ensureResolved()) return;
 		if (cullable.isInstance(candidate)) {

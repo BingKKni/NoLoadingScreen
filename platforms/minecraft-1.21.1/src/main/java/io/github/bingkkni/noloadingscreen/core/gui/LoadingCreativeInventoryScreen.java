@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 
-/** Vanilla 1.21.1 creative catalog/search/tabs with a disposable inventory and guarded packet exits. */
+/** 1.21.1 占位阶段本地创造物品栏界面（复用原版检索分页，隔离发包）。 */
 public final class LoadingCreativeInventoryScreen extends CreativeModeInventoryScreen {
 	private final LocalPlayer player;
 
@@ -16,6 +16,7 @@ public final class LoadingCreativeInventoryScreen extends CreativeModeInventoryS
 		this.player = player;
 	}
 
+	// 临时绑定占位世界执行创造物品栏操作，并在 finally 恢复
 	private boolean bound(final BooleanSupplier action) {
 		if (!PlaceholderWorld.bind()) return false;
 		try {

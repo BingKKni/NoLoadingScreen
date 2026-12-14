@@ -15,6 +15,7 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.network.NetworkConstants;
 
+/** Forge 1.20.1 模组入口，注册纯客户端声明、加载叠加层与配置界面。 */
 @Mod(NoLoadingScreen.MOD_ID)
 @SuppressWarnings("removal")
 public final class ForgeBootstrap {

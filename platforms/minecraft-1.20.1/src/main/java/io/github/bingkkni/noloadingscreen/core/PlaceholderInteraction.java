@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
-/** Client-local hand and inventory interactions inside a disposable placeholder world (1.18.2 - 1.20.1). */
+/** 1.18.2–1.20.1 占位世界本地手部交互、方块放置、中键取块与背包操作。 */
 public final class PlaceholderInteraction {
 	private static final InteractionHand[] HANDS = InteractionHand.values();
 	private int useDelay;
@@ -36,6 +36,7 @@ public final class PlaceholderInteraction {
 		return player.isCreative() ? 5.0D : 4.5D;
 	}
 
+	// 占位左键攻击与本地挖掘入口
 	public static void swing(final LocalPlayer player) {
 		if (PlaceholderWorld.owns(player) && !player.isSpectator()) {
 			PlaceholderMining.attack(player);
@@ -43,6 +44,7 @@ public final class PlaceholderInteraction {
 		}
 	}
 
+	// 占位右键使用物品（按 4 tick 节流尝试双手法杖/方块放置）
 	public void use(final LocalPlayer player) {
 		if (this.useDelay > 0 || !PlaceholderWorld.owns(player)) return;
 		this.useDelay = 4;
@@ -57,6 +59,7 @@ public final class PlaceholderInteraction {
 		}
 	}
 
+	// 在已加载区块内本地放置方块，不向服务端发包
 	public static boolean placeBlock(final LocalPlayer player, final InteractionHand hand, final BlockHitResult hit) {
 		if (!PlaceholderWorld.owns(player) || player.isSpectator() || hit.getType() != HitResult.Type.BLOCK) {
 			return false;
@@ -86,6 +89,7 @@ public final class PlaceholderInteraction {
 		return target instanceof BlockHitResult hit && pickBlock(player, hit);
 	}
 
+	// 占位中键取块，支持创造模式取块与 Ctrl 复制方块实体 NBT
 	public static boolean pickBlock(final LocalPlayer player, final BlockHitResult hit) {
 		if (!PlaceholderWorld.owns(player) || player.isSpectator() || hit.getType() != HitResult.Type.BLOCK) {
 			return false;

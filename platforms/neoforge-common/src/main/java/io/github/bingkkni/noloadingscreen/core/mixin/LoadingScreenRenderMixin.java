@@ -13,9 +13,10 @@ import net.neoforged.neoforge.client.ClientHooks;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Preserve NeoForge's screen render events/layers while replacing only vanilla loading content. */
+/** NeoForge 替换原版地形加载界面内容并保留屏幕渲染事件。 */
 @Mixin(ClientHooks.class)
 public abstract class LoadingScreenRenderMixin {
+	// 无活跃世界时将 LevelLoadingScreen 替换为自定义加载 HUD
 	@WrapOperation(method = "drawScreenInternal", at = @At(value = "INVOKE", target =
 		"Lnet/minecraft/client/gui/screens/Screen;renderWithTooltipAndSubtitles(Lnet/minecraft/client/gui/GuiGraphics;IIF)V"))
 	private static void nls$stripMountedScreen(final Screen screen, final GuiGraphics graphics,

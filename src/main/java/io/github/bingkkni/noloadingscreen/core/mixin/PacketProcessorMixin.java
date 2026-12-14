@@ -12,10 +12,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
+/** 为加载期数据包队列处理加上帧时间预算，避免长帧卡顿。 */
 @Mixin(PacketProcessor.class)
 public abstract class PacketProcessorMixin {
 	@Unique private boolean nls$clientDrain;
 
+	// 包裹主线程包队列排空并开启加载帧预算
 	@WrapMethod(method = "processQueuedPackets")
 	private void nls$loadingPacketBudget(final Operation<Void> original) {
 		Minecraft minecraft = Minecraft.getInstance();
@@ -34,6 +36,7 @@ public abstract class PacketProcessorMixin {
 		}
 	}
 
+	// 预算耗尽时提前结束本帧排空，让渲染线程及时出帧
 	@WrapOperation(
 		method = "processQueuedPackets",
 		at = @At(value = "INVOKE", target = "Ljava/util/Queue;isEmpty()Z")

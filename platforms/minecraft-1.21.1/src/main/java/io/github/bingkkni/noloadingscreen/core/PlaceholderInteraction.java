@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.pattern.BlockInWorld;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
-/** Client-local hand and inventory interactions inside a disposable placeholder world (1.21.1). */
+/** 1.21.1 占位世界内的纯本地手部交互、方块放置选取与背包操作。 */
 public final class PlaceholderInteraction {
 	private static final InteractionHand[] HANDS = InteractionHand.values();
 	private int useDelay;

@@ -6,7 +6,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
-/** Enables non-intrusive vanilla-targeted compatibility mixins when their peer mod is loaded. */
+/** 按已加载的第三方模组条件启用兼容 Mixin。 */
 public final class CompatibilityMixinPlugin implements IMixinConfigPlugin {
 	@Override
 	public void onLoad(final String mixinPackage) {}

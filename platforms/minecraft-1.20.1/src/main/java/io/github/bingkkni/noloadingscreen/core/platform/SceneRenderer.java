@@ -8,7 +8,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Engine attachment and camera environment access for Minecraft 1.18.2 - 1.20.1. */
+/** 1.18.2–1.20.1 渲染引擎挂载与相机环境控制适配。 */
 public final class SceneRenderer {
 	private SceneRenderer() {}
 
@@ -30,7 +30,7 @@ public final class SceneRenderer {
 	}
 
 	public static void refreshEnvironment(final Minecraft client, final ClientLevel level) {
-		// 1.18.2 - 1.20.1 computes sky and fog color dynamically per frame in FogRenderer & LevelRenderer.
+		// 1.18.2–1.20.1 天空与雾色在 FogRenderer/LevelRenderer 中每帧动态计算
 	}
 
 	public static void resetEnvironmentProbe(final Minecraft client, final ClientLevel level) {
@@ -46,6 +46,6 @@ public final class SceneRenderer {
 	}
 
 	public static void ensureSky(final Minecraft client) {
-		// Sky VBOs (skyBuffer, starBuffer, darkBuffer) are created in LevelRenderer#<init> in 1.18.2 - 1.20.1.
+		// 1.18.2–1.20.1 天空 VBO 在 LevelRenderer 构造时已创建
 	}
 }

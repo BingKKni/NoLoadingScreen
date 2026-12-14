@@ -10,7 +10,7 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
-/** Cloak, walkDist, and bob state reside directly on Player/Entity in 1.21.1. */
+/** 1.21.1 捕获与恢复玩家披风、步距与晃动连续状态。 */
 @Mixin(Player.class)
 public abstract class PlayerCapeMixin extends LivingEntity implements CapeState {
 	@Shadow public double xCloak, yCloak, zCloak, xCloakO, yCloakO, zCloakO;

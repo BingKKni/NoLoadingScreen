@@ -9,7 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 
-/** Monotonic clock, shared worker executor, and sound factory for Minecraft 1.18.2. */
+/** 1.18.2 客户端时钟、后台线程池与定位音效工厂。 */
 public final class ClientRuntime {
 	private ClientRuntime() {}
 
@@ -28,6 +28,6 @@ public final class ClientRuntime {
 	}
 
 	public static void cancelConnectChannel(final ConnectScreen connect) {
-		// 1.18.2 ConnectScreen has no separate ChannelFuture field.
+		// 1.18.2 ConnectScreen 无独立 ChannelFuture 字段
 	}
 }

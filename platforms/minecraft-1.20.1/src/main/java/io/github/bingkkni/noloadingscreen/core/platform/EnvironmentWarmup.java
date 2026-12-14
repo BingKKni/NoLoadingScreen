@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core.platform;
 
-/** Era-specific first-join classes resolved without initializing them (1.18.2 - 1.20.1). */
+/** 1.18.2–1.20.1 首次进图预热类清单，仅解析不触发类初始化。 */
 public final class EnvironmentWarmup {
 	private EnvironmentWarmup() {}
 

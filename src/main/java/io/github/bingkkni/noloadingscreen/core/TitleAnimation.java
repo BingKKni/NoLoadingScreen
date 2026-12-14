@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
-/** Retained title timeline with fractional-tick precision so clamping never jumps opacity. */
+/** 以小数刻精度收束跨服保留标题的剩余时长，防止透明度跳变。 */
 public final class TitleAnimation {
 	public static final int DEFAULT_FADE_IN = 10;
 	public static final int DEFAULT_STAY = 70;

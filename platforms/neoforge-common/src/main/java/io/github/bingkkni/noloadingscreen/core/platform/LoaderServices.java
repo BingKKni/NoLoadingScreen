@@ -5,7 +5,7 @@ import java.util.Optional;
 import net.neoforged.fml.loading.FMLLoader;
 import net.neoforged.fml.loading.FMLPaths;
 
-/** Available during Mixin discovery, before the runtime ModList is constructed. */
+/** NeoForge FML 配置目录与模组探测服务（Mixin 初始化阶段可用）。 */
 public final class LoaderServices {
 	private LoaderServices() {}
 

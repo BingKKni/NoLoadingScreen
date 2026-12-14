@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
-/** Wraps clientbound packet runnables queued onto the render thread so packet and generic task budgets stay separate. */
+/** 包装主线程数据包队列任务，与普通客户端任务分账计算帧预算。 */
 public final class PacketTasks {
 	private PacketTasks() {}
 

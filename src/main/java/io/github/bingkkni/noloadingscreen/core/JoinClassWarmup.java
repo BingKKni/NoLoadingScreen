@@ -4,7 +4,7 @@ import io.github.bingkkni.noloadingscreen.compat.SodiumCompatibility;
 import io.github.bingkkni.noloadingscreen.core.platform.EnvironmentWarmup;
 import io.github.bingkkni.noloadingscreen.core.platform.JoinClassTypes;
 
-/** Resolves first-join class definitions and signatures before entering a world. */
+/** 进图前提前解析关键类的定义与签名，消除首次进服类加载卡顿。 */
 public final class JoinClassWarmup {
 	private static boolean attempted;
 

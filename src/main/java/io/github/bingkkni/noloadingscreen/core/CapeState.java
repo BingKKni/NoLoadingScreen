@@ -2,7 +2,7 @@ package io.github.bingkkni.noloadingscreen.core;
 
 import net.minecraft.world.phys.Vec3;
 
-/** Visual state only. Positions are relative to the player, never server coordinates. */
+/** 披风相对视觉状态快照接口，仅记录相对玩家的偏移。 */
 public interface CapeState {
 	final class Snapshot {
 		private final Vec3 current;

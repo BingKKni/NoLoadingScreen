@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+/** LivingEntity 攻击冷却、跳跃、游泳与挥臂私有成员访问器。 */
 @Mixin(LivingEntity.class)
 public interface LivingEntityAccessor {
 	@Accessor("attackStrengthTicker")

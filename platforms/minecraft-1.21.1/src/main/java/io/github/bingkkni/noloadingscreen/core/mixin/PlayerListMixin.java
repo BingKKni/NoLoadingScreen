@@ -13,15 +13,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Applies singleplayer preload position and stance overrides before login packets are built.
- */
+/** 1.21.1 单人服务端构建登录包前同步预加载期间的提前移动与姿态。 */
 @Mixin(PlayerList.class)
 public abstract class PlayerListMixin {
 	@Shadow
 	@Final
 	private MinecraftServer server;
 
+	// 在创建服务端连接处理器前将客户端预载位姿写入 ServerPlayer
 	@Inject(
 		method = "placeNewPlayer(Lnet/minecraft/network/Connection;Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/server/network/CommonListenerCookie;)V",
 		at = @At(

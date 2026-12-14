@@ -8,7 +8,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Probes public APIs of optional third-party mods and logs actionable fallback diagnostics. */
+/** 探测可选第三方模组的公开 API 并记录回退日志。 */
 final class CompatibilityProbe {
 	static final Logger LOGGER = LoggerFactory.getLogger("NoLoadingScreen");
 
@@ -26,6 +26,7 @@ final class CompatibilityProbe {
 		return modVersion(modId).orElse("unknown");
 	}
 
+	// 校验公开方法存在且返回值兼容目标类型
 	static Method requireMethod(
 		final Class<?> owner,
 		final String name,
@@ -42,6 +43,7 @@ final class CompatibilityProbe {
 		return method;
 	}
 
+	// 校验公开方法存在且返回 void
 	static Method requireVoidMethod(
 		final Class<?> owner,
 		final String name,
@@ -56,6 +58,7 @@ final class CompatibilityProbe {
 		return method;
 	}
 
+	// 仅绑定公开 API 的 MethodHandle
 	static MethodHandle unreflectPublic(final Method method) throws IllegalAccessException {
 		return MethodHandles.publicLookup().unreflect(method);
 	}

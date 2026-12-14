@@ -12,17 +12,16 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+/** 占位期拦截 F3 调试组合键，并在等待循环中接管按键分发。 */
 @Mixin(KeyboardHandler.class)
 public abstract class KeyboardHandlerMixin {
+	// 占位期屏蔽会触及未就绪状态或重载资源的调试组合键
 	@Inject(method = "handleDebugKeys", at = @At("HEAD"), cancellable = true)
 	private void nls$blockLoadingDebugActions(final KeyEvent event, final CallbackInfoReturnable<Boolean> cir) {
-		// F3+N/I dereference teardown's partial player/gameMode or issue game requests; F3+T
-		// starts a nested resource reload. None belongs in the disposable local input whitelist.
 		if (PlaceholderWorld.active()) cir.setReturnValue(true);
 	}
 
-	// Only setup's input callbacks, not debug actions or unrelated Minecraft executables.
-	// Wrap instead of redirecting: preserve ViaFabricPlus's normal-game input scheduling.
+	// 用 WrapOperation 接管同步等待期的键盘回调，保留正常游戏调度
 	@WrapOperation(method = "*", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;execute(Ljava/lang/Runnable;)V"), require = 3)
 	private void nls$dispatchWaitingKey(final Minecraft minecraft, final Runnable input, final Operation<Void> original) {
 		LoadingWaitLoop.dispatchInput(minecraft, input, original);

@@ -6,7 +6,7 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.RegistryAccess;
 import org.jspecify.annotations.Nullable;
 
-/** Private vanilla client registries, available before a WorldStem or server registry sync exists (1.18.2 - 1.20.1). */
+/** 1.18.2–1.20.1 后台异步预载占位场景私有客户端注册表。 */
 public final class PlaceholderRegistries {
 	private static @Nullable CompletableFuture<RegistryAccess.Frozen> loading;
 

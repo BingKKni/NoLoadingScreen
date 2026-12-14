@@ -6,7 +6,7 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
-/** Vanilla 1.21.1 inventory presentation and local manipulation without server packets. */
+/** 1.21.1 占位阶段本地生存背包界面（纯本地操作不发包）。 */
 public final class LoadingInventoryScreen extends InventoryScreenAdapter {
 	public LoadingInventoryScreen(final LocalPlayer player) {
 		super(player);

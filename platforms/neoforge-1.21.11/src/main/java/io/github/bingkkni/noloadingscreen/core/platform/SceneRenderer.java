@@ -7,7 +7,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** 1.21.11 mesh/extraction ownership and camera environment cache. */
+/** 1.21.11 渲染器世界绑定、相机环境探针与视野刷新适配。 */
 public final class SceneRenderer {
 	private SceneRenderer() {}
 
@@ -48,6 +48,6 @@ public final class SceneRenderer {
 	}
 
 	public static void ensureSky(final Minecraft client) {
-		// 1.21.11 creates SkyRenderer during resource reload before frame extraction.
+		// 1.21.11 在资源重载阶段已创建 SkyRenderer，无需手动初始化
 	}
 }

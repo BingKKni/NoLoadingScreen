@@ -9,7 +9,7 @@ import net.minecraft.server.packs.resources.CloseableResourceManager;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.ResourceManager;
 
-/** 1.21 registry decoding is synchronous, already dispatched to the shared background executor. */
+/** 1.21 原版数据包资源与同步注册表加载适配。 */
 public final class RegistryLoader {
 	private RegistryLoader() {}
 	public static CloseableResourceManager vanillaData() {

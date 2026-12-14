@@ -5,11 +5,7 @@ import net.minecraft.client.multiplayer.LevelLoadTracker;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/**
- * The tracker a mounted loading screen is showing. During singleplayer world creation this is the
- * one {@code Minecraft#doWorldLoad} built, which no client-side code has handed to us yet — the
- * screen is the only thing holding it.
- */
+/** 读取 LevelLoadingScreen 持有的 LevelLoadTracker 以同步加载进度。 */
 @Mixin(LevelLoadingScreen.class)
 public interface LevelLoadingScreenAccessor {
 	@Accessor("loadTracker")

@@ -8,7 +8,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** 1.21.1 renderer attachment and camera helpers. */
+/** 1.21.1 渲染器世界绑定、相机与雾效环境重置适配。 */
 public final class SceneRenderer {
 	private SceneRenderer() {}
 
@@ -31,7 +31,7 @@ public final class SceneRenderer {
 	}
 
 	public static void refreshEnvironment(final Minecraft client, final ClientLevel level) {
-		// 1.21.1 computes fog and sky colors directly per frame without a cached attribute probe.
+		// 1.21.1 每帧直接计算雾色与天空色，无环境属性探针缓存
 	}
 
 	public static void resetEnvironmentProbe(final Minecraft client, final ClientLevel level) {
@@ -47,6 +47,6 @@ public final class SceneRenderer {
 	}
 
 	public static void ensureSky(final Minecraft client) {
-		// 1.21.1 LevelRenderer builds sky buffers in its constructor.
+		// 1.21.1 在 LevelRenderer 构造时已初始化天空缓冲区
 	}
 }

@@ -18,7 +18,7 @@ import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
-/** Client-local hand and inventory interactions inside a disposable placeholder world. */
+/** 占位世界中的纯本地挖掘、放置、拾取方块与背包槽位操作。 */
 public final class PlaceholderInteraction {
 	private static final InteractionHand[] HANDS = InteractionHand.values();
 	private int useDelay;
@@ -32,6 +32,7 @@ public final class PlaceholderInteraction {
 		PlaceholderMining.tick();
 	}
 
+	// 左键本地挖掘与挥手动画
 	public static void swing(final LocalPlayer player) {
 		if (PlaceholderWorld.owns(player) && !player.isSpectator()) {
 			PlaceholderMining.attack(player);
@@ -39,6 +40,7 @@ public final class PlaceholderInteraction {
 		}
 	}
 
+	// 右键在冷却结束后尝试使用双手方块物品
 	public void use(final LocalPlayer player) {
 		if (this.useDelay > 0 || !PlaceholderWorld.owns(player)) return;
 		this.useDelay = 4;
@@ -53,6 +55,7 @@ public final class PlaceholderInteraction {
 		}
 	}
 
+	// 本地放置方块并校验建造权限与区块已加载范围
 	public static boolean placeBlock(final LocalPlayer player, final InteractionHand hand, final BlockHitResult hit) {
 		if (!PlaceholderWorld.owns(player) || player.isSpectator() || hit.getType() != HitResult.Type.BLOCK) {
 			return false;
@@ -82,6 +85,7 @@ public final class PlaceholderInteraction {
 		return target instanceof BlockHitResult hit && pickBlock(player, hit);
 	}
 
+	// 中键本地选取方块，含方块实体 NBT 复制与创造模式补给
 	public static boolean pickBlock(final LocalPlayer player, final BlockHitResult hit) {
 		if (!PlaceholderWorld.owns(player) || player.isSpectator() || hit.getType() != HitResult.Type.BLOCK) {
 			return false;
@@ -133,6 +137,7 @@ public final class PlaceholderInteraction {
 		inventory.setItem(Inventory.SLOT_OFFHAND, main);
 	}
 
+	// 按本地安全白名单执行背包槽位点击与丢弃操作
 	public static void clickSlot(
 		final LocalPlayer player, final int slotId, final int button, final InventoryClick clickType
 	) {

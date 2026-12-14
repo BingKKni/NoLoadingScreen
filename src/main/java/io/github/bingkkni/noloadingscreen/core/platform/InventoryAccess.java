@@ -4,7 +4,7 @@ import io.github.bingkkni.noloadingscreen.core.InventoryClick;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.inventory.ContainerInput;
 
-/** Vanilla click type bridge. Whitelist and ownership checks live in PlaceholderInteraction. */
+/** 26.1+ 背包点击类型桥接，白名单与归属校验在 PlaceholderInteraction。 */
 public final class InventoryAccess {
 	private InventoryAccess() {}
 	public static void click(LocalPlayer player, int slot, int button, InventoryClick input) {

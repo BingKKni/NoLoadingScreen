@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 
-/** Local-only frame pump for vanilla's synchronous resource and save waits. */
+/** 为原版同步资源加载与保存等待循环提供本地交互帧泵。 */
 public final class LoadingWaitLoop {
 	private static DeltaTracker.Timer clock;
 	private static LevelLoadingScreen tickingScreen;
@@ -35,10 +35,10 @@ public final class LoadingWaitLoop {
 		return depth > 0;
 	}
 
-	/** Vanilla ticks a local screen even when the placeholder has hidden it from the UI. */
+	// 即使占位隐藏了加载屏，仍在 tick 前短暂暴露以维持原版屏幕布局与回调
 	public static void beginScreenTick(final Minecraft client, final LevelLoadingScreen screen) {
 		if (!active() || ClientUi.screen(client) != null) return;
-		// Suppressing setScreen also skips the first layout and its per-screen event registration.
+		// 被拦截的屏幕尚未初始化尺寸时补做一次布局
 		if (screen.width == 0 && screen.height == 0) {
 			ClientUi.initTickScreen(client, screen);
 			if (ClientUi.screen(client) != null) return;
@@ -57,7 +57,7 @@ public final class LoadingWaitLoop {
 		return clock != null ? clock : vanilla;
 	}
 
-	/** Dispatches polled client-thread input inline during local waits without breaking other mods. */
+	// 本地等待期间内联执行主线程输入事件，其余情况沿用原调度
 	public static void dispatchInput(final Minecraft minecraft, final Runnable input, final Operation<Void> original) {
 		if (pollingInput && minecraft.isSameThread()) input.run();
 		else original.call(minecraft, input);
@@ -67,6 +67,7 @@ public final class LoadingWaitLoop {
 		if (ClientRuntime.millis() >= nextFrameMs) frame(minecraft);
 	}
 
+	// 轮询窗口输入、泵入预加载区块、推进占位刻并渲染一帧
 	public static void frame(final Minecraft minecraft) {
 		if (!active() || drawing) return;
 		drawing = true;
@@ -108,6 +109,7 @@ public final class LoadingWaitLoop {
 			}
 			WaitFrame.draw(minecraft, PlaceholderWorld.active());
 		} finally {
+			// 异常退出也必须恢复重入与输入轮询标志
 			pollingInput = false;
 			drawing = false;
 		}

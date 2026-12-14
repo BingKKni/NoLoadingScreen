@@ -13,9 +13,10 @@ import net.minecraft.util.thread.BlockableEventLoop;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Tags queued clientbound packet tasks for frame budgeting and measures packet timing (1.18.2 - 1.20.1). */
+/** 标记客户端数据包队列任务以参与分帧预算并统计处理耗时（1.18.2–1.20.1）。 */
 @Mixin(PacketUtils.class)
 public abstract class PacketUtilsMixin {
+	// 入队客户端主线程前为数据包任务打上预算标记
 	@WrapOperation(
 		method = "ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/util/thread/BlockableEventLoop;)V",
 		at = @At(
@@ -30,6 +31,7 @@ public abstract class PacketUtilsMixin {
 		original.call(executor, wrapped);
 	}
 
+	// 统计主线程客户端游玩数据包的处理耗时
 	@WrapOperation(
 		method = "*",
 		at = @At(

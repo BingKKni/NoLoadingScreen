@@ -6,19 +6,11 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import net.minecraft.client.Minecraft;
 
-/**
- * Puts the swapchain image back after a frame this mod swallowed. Same contract as the 26.2
- * version; 26.3 moved the GPU surface and device types into the renderpearl API package.
- *
- * <p>{@code renderFrame} acquires a surface image near its start and hands it back with
- * {@code present()} at the very end. An exception in between skips that, and the next
- * {@code renderFrame} returns at once while the image is still acquired, leaving the window
- * frozen on its last image for the rest of the session.
- */
+/** 26.3 异常吞帧后归还窗口交换链表面（GPU 类型迁入 renderpearl 包）。 */
 public final class FrameSurface {
 	private FrameSurface() {}
 
-	/** @return whether the surface was handed back, i.e. whether swallowing the frame is survivable. */
+	// 若交换链图像仍处于已获取状态，则补做 blit 与 present 防止窗口永久卡死
 	public static boolean handBack(final Minecraft minecraft) {
 		GpuSurface surface = minecraft.windowSurface();
 		if (!surface.isAcquired()) {
@@ -26,8 +18,7 @@ public final class FrameSurface {
 		}
 
 		try {
-			// Vanilla's own tail, minus profiling and frame capture. The blit is not optional:
-			// present() refuses to run without one.
+			// present 前必须先执行 blit 拷贝主渲染目标，否则拒绝提交
 			GpuDevice device = RenderSystem.getDevice();
 			surface.blitFromTexture(
 				device.createCommandEncoder(),

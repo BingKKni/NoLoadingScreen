@@ -15,8 +15,10 @@ import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
+/** NeoForge 26.2 区块渲染控制：禁用预加载淡入并将加载期同步编译改为异步。 */
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
+	// 预加载、加载期与晋升会话下关闭区块淡入，确保地形立即显示
 	@ModifyExpressionValue(
 		method = "*",
 		at = @At(
@@ -32,6 +34,7 @@ public abstract class LevelRendererMixin {
 			: fadeInTime;
 	}
 
+    // 加载期将带附加渲染器的区块同步编译转为异步，避免主线程卡顿
     @WrapOperation(method = "compileSections", at = @At(value = "INVOKE", target =
         "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection;compileSync(Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;Ljava/util/List;)V"))
     private void nls$compileLoadingTerrainAsync(SectionRenderDispatcher.RenderSection section,

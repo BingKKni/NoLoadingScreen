@@ -7,7 +7,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
-/** Local fluid state, transition feedback and native movement modifiers. */
+/** 占位玩家本地流体采样、入水反馈与移动属性读取。 */
 public final class PlayerEnvironment {
 	private PlayerEnvironment() {}
 	public static double frictionModifier(LocalPlayer player) { return player.getAttributeValue(Attributes.FRICTION_MODIFIER); }

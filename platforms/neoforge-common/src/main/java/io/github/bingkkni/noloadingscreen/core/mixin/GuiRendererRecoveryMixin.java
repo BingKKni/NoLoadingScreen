@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 
-/** Reset only this renderer's unfinished CPU meshes; never close shared render backends. */
+/** NeoForge 异常帧中止时重置 GuiRenderer 未提交网格（不关闭共享后端）。 */
 @Mixin(GuiRenderer.class)
 public abstract class GuiRendererRecoveryMixin implements FrameAbort {
 	@Shadow @Final private List<?> draws;
@@ -29,7 +29,7 @@ public abstract class GuiRendererRecoveryMixin implements FrameAbort {
 
 	@Override public void nls$abortFrame() {
 		try {
-			// ByteBufferBuilder.Result.close is idempotent, including meshes recordDraws closed.
+			// ByteBufferBuilder.Result.close 幂等，可安全关闭所有残留网格
 			for (AutoCloseable mesh : meshesToDraw) mesh.close();
 		} catch (Exception failure) { throw new IllegalStateException("Could not release GUI meshes", failure); }
 		meshesToDraw.clear();
@@ -38,7 +38,7 @@ public abstract class GuiRendererRecoveryMixin implements FrameAbort {
 		previousScissorArea = null;
 		previousPipeline = null;
 		previousTextureSetup = null;
-		// discard() keeps incomplete write bytes: replace the owned arena to reset those too.
+		// 重建 ByteBufferBuilder 以清空未完成的写入字节
 		byteBufferBuilder.close();
 		byteBufferBuilder = new ByteBufferBuilder(786432);
 		renderState.reset();

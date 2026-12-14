@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+/** 1.21.1 生物实体攻击冷却、跳跃、音效与动画访问器。 */
 @Mixin(LivingEntity.class)
 public interface LivingEntityAccessor {
 	@Accessor("attackStrengthTicker") int nls$attackStrengthTicker();

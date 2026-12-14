@@ -33,7 +33,7 @@ import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.PreloadLevelTarget;
 import org.jspecify.annotations.Nullable;
 
-/** API-family construction; placeholder ownership and player initialization stay shared. */
+/** 26.3 占位世界、协议监听器与临时玩家构造工厂。 */
 public final class SceneFactory {
 	private static final long NOON = 6000L;
 	private SceneFactory() {}
@@ -56,13 +56,13 @@ public final class SceneFactory {
 		);
 	}
 
+	// 组装隔离的 26.3 占位 ClientPacketListener 与 ClientLevel
 	public static Scene createLevel(final Minecraft minecraft, final Connection connection,
 		final RegistryAccess.Frozen registries, final FeatureFlagSet enabledFeatures, final Holder<DimensionType> type,
 		final @Nullable ResourceKey<Level> dimension, final int chunkRadius, final int simDistance,
 		final boolean hardcore, final boolean isFlat, final boolean isDebug, final long biomeZoomSeed, final int seaLevel,
 		final WorldPreloadPlatform.@Nullable WorldEnvironment environment) {
-		// Built from the local session rather than Minecraft#getGameProfile(), which joins on the
-		// profile future — a blocking network call is the last thing a join needs.
+		// 直接用本地会话构建 GameProfile，避免阻塞等待远端资料请求
 		GameProfile profile = new GameProfile(minecraft.getUser().getProfileId(), minecraft.getUser().getName());
 		CommonListenerCookie cookie = new CommonListenerCookie(
 			new LevelLoadTracker(),
@@ -71,8 +71,7 @@ public final class SceneFactory {
 			registries,
 			enabledFeatures,
 			"noloadingscreen:placeholder",
-			// Keep loader-owned session attachments separate from real worlds, even before a server exists.
-			// The supplied connection is offline; this reserved address is never contacted.
+			// 隔离加载器会话附件，离线连接不会访问该保留域名
 			new ServerData("NoLoadingScreen placeholder", "placeholder.noloadingscreen.invalid", ServerData.Type.OTHER),
 			null,
 			Map.of(),
@@ -85,11 +84,11 @@ public final class SceneFactory {
 		ClientPacketListener listener = new ClientPacketListener(minecraft, connection, cookie);
 
 		long initialTicks = environment != null && environment.hasClock() ? environment.overworldTicks() : NOON;
-		// ClientLevel's constructor samples environment attributes for sky brightness. Seed the
-		// clock before that first cached sample, not after it.
+		// 须在构造 ClientLevel 前写入时钟，保证首次天空亮度采样正确
 		setOverworldTicks(listener, registries, initialTicks);
 		ClientLevel.ClientLevelData levelData = new ClientLevel.ClientLevelData(Difficulty.NORMAL, hardcore, isFlat);
 		levelData.setGameTime(initialTicks);
+		// 26.3 ClientLevel 关联 levelExtractor 而非 levelRenderer
 		ClientLevel level = new ClientLevel(
 			listener,
 			levelData,
@@ -110,11 +109,12 @@ public final class SceneFactory {
 		return new Scene(level, listener);
 	}
 
-	/** Fresh stats, recipe book and totem-activation state: nothing of the real session is shared. */
+	// 创建隔离统计、配方簿与图腾激活态的临时玩家（26.3 新增 ItemActivation）
 	public static LocalPlayer createPlayer(final MultiPlayerGameMode gameMode, final ClientLevel level) {
 		return gameMode.createPlayer(level, new StatsCounter(), new ClientRecipeBook(), new ItemActivation());
 	}
 
+	// 写入主世界时钟初始刻，失败时保持默认时间
 	private static void setOverworldTicks(
 		final ClientPacketListener listener, final RegistryAccess.Frozen registries, final long ticks
 	) {
@@ -126,6 +126,7 @@ public final class SceneFactory {
 		}
 	}
 
+	// 直接替换区块数据并返回对应光照数据包（26.3 记录风格访问器）
 	public static ClientboundLightUpdatePacketData installChunkData(
 		final ClientLevel level, final ClientboundLevelChunkWithLightPacket packet
 	) {

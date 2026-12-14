@@ -23,22 +23,26 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** 26.3 fades sections in; the visibility test carries the fade duration along. */
+/** 26.3 LevelExtractor 钩子：提取前刷光照、保晋升世界并补充本地实体与碎屑。 */
 @Mixin(value = LevelExtractor.class, priority = 500)
 public abstract class LevelExtractorMixin {
 	@Shadow private @Nullable ClientLevel level;
 
+	// 提取世界渲染状态前先冲刷待处理光照队列
 	@Inject(method = "extract", at = @At("HEAD"))
 	private void nls$commitLightBeforeRegions(final CallbackInfo ci) {
 		WorldPreloadPlatform.flushLightBeforeRegions(this.level);
 	}
 
+	// 晋升为同一 ClientLevel 实例时跳过重复 setLevel
 	@Inject(method = "setLevel", at = @At("HEAD"), cancellable = true)
 	private void nls$preservePromotedLevel(final @Nullable ClientLevel incoming, final CallbackInfo ci) {
 		if (incoming != null && this.level == incoming && WorldPreload.isPromotingLevel(incoming)) {
 			ci.cancel();
 		}
 	}
+
+	// 26.3 区块可见性检查携带淡入时长，仅占位本地玩家跳过缺失网格限制
 	@WrapOperation(
 		method = "isEntityVisible",
 		at = @At(
@@ -56,6 +60,7 @@ public abstract class LevelExtractorMixin {
 			|| original.call(renderer, pos, fadeDuration);
 	}
 
+	// 在调用点追加本地破坏碎屑粒子提取，避开空粒子引擎早退优化
 	@WrapOperation(
 		method = "extract",
 		at = @At(

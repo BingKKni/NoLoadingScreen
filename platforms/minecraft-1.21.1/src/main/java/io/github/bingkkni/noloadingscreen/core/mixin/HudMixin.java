@@ -28,7 +28,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Retains transfer HUD text animations and draws the optional loading overlay (1.21.1). */
+/** 1.21.1 保留跨服 HUD 文字动画并绘制加载叠层与空切服遮罩。 */
 @Mixin(Gui.class)
 public abstract class HudMixin implements TransferHud.TextEffects {
 	@Shadow @Final private Minecraft minecraft;
@@ -42,6 +42,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 	@Unique private @Nullable TitleAnimation nls$retainedTitle;
 	@Unique private boolean nls$joinTitleResetPending;
 
+	// 切服结束时限制残留标题与动作栏时长
 	@Override
 	public void nls$finishTextTransfer() {
 		TitleAnimation animation = this.nls$retainedTitle;
@@ -64,6 +65,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		this.overlayMessageTime = Math.min(this.overlayMessageTime, 60);
 	}
 
+	// 消费一次进服初始标题重置标记
 	@Override
 	public boolean nls$consumeJoinTitleReset() {
 		if (!this.nls$joinTitleResetPending) return false;
@@ -71,12 +73,14 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		return this.nls$retainedTitle != null && this.titleTime > 0;
 	}
 
+	// 服务端下发新标题或清理指令时放弃保留动画
 	@Inject(method = {"setTitle", "setTimes", "clear", "resetTitleTimes"}, at = @At("HEAD"))
 	private void nls$releaseTitleAnimation(final CallbackInfo ci) {
 		this.nls$retainedTitle = null;
 		this.nls$joinTitleResetPending = false;
 	}
 
+	// 标题倒计时归零时清理保留状态
 	@Inject(method = "tick()V", at = @At("TAIL"))
 	private void nls$expireTitleAnimation(final CallbackInfo ci) {
 		if (this.titleTime <= 0) {
@@ -85,6 +89,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		}
 	}
 
+	// 占位阶段按非冻结插值计算标题与动作栏透明度
 	@WrapOperation(
 		method = {"renderTitle", "renderOverlayMessage"},
 		at = @At(
@@ -98,6 +103,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		return original.call(tracker, ignoreFrozenGame || PlaceholderWorld.active());
 	}
 
+	// 使用保留标题动画覆盖原版透明度计算
 	@ModifyExpressionValue(
 		method = "renderTitle",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;clamp(III)I")
@@ -112,6 +118,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 			);
 	}
 
+	// 跨服保留 HUD 期间断连不清空聊天栏
 	@WrapOperation(
 		method = "onDisconnected",
 		at = @At(
@@ -125,6 +132,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		if (!TransferHud.retained()) original.call(chat, clearHistory);
 	}
 
+	// 跨服保留 HUD 期间断连不重置 Boss 血条
 	@WrapOperation(
 		method = "onDisconnected",
 		at = @At(
@@ -136,6 +144,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		if (!TransferHud.retained()) original.call(overlay);
 	}
 
+	// 跨服保留 HUD 期间断连不重置玩家列表
 	@WrapOperation(
 		method = "onDisconnected",
 		at = @At(
@@ -147,6 +156,7 @@ public abstract class HudMixin implements TransferHud.TextEffects {
 		if (!TransferHud.retained()) original.call(overlay);
 	}
 
+	// 在 HUD 顶层绘制空切服遮罩或加载进度叠层
 	@Inject(method = "render", at = @At("TAIL"))
 	private void nls$drawLoadingOverlay(
 		final GuiGraphics graphics, final DeltaTracker deltaTracker, final CallbackInfo ci

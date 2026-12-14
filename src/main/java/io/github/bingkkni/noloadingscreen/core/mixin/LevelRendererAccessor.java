@@ -5,7 +5,7 @@ import net.minecraft.client.renderer.SkyRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** Access to the lazily-created sky renderer for the first placeholder frame. */
+/** 读写 26.2 延迟创建的 SkyRenderer 以供首帧占位渲染使用。 */
 @Mixin(LevelRenderer.class)
 public interface LevelRendererAccessor {
 	@Accessor("skyRenderer")

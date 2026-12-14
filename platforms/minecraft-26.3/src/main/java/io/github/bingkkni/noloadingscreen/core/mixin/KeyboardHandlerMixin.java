@@ -8,13 +8,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Input scheduling moved to SDLEventHandler in 26.3; the debug-key guard is unchanged. */
+/** 26.3 键盘调试快捷键拦截（输入调度已迁至 SDLEventHandler）。 */
 @Mixin(KeyboardHandler.class)
 public abstract class KeyboardHandlerMixin {
+	// 占位阶段屏蔽 F3 组合键，防止空状态解引用或触发嵌套重载
 	@Inject(method = "handleDebugKeys", at = @At("HEAD"), cancellable = true)
 	private void nls$blockLoadingDebugActions(final KeyEvent event, final CallbackInfoReturnable<Boolean> cir) {
-		// F3+N/I dereference teardown's partial player/gameMode or issue game requests; F3+T
-		// starts a nested resource reload. None belongs in the disposable local input whitelist.
 		if (PlaceholderWorld.active()) cir.setReturnValue(true);
 	}
 }

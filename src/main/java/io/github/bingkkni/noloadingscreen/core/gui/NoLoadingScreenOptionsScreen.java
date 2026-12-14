@@ -3,6 +3,7 @@ package io.github.bingkkni.noloadingscreen.core.gui;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import net.minecraft.client.gui.screens.Screen;
 
+/** NoLoadingScreen 主配置界面。 */
 public final class NoLoadingScreenOptionsScreen extends ScenarioOptionsScreen {
 	public NoLoadingScreenOptionsScreen(final Screen lastScreen) {
 		super(lastScreen, "options.title", false);

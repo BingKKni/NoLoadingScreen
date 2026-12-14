@@ -8,7 +8,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.player.LocalPlayer;
 
-/** Vanilla inventory presentation and local manipulation, without a server container lifecycle. */
+/** 占位阶段纯本地生存背包界面，不触发服务端容器同步。 */
 public final class LoadingInventoryScreen extends InventoryScreenAdapter {
 	public LoadingInventoryScreen(final LocalPlayer player) {
 		super(player);
@@ -16,14 +16,13 @@ public final class LoadingInventoryScreen extends InventoryScreenAdapter {
 
 	@Override
 	protected void addItemSlotMouseAction(final ItemSlotMouseAction action) {
-		// Bundle scrolling actions in vanilla call MultiPlayerGameMode and send packets. Stack
-		// clicks remain local; do not register those network-backed mouse extensions here.
+		// 跳过会触发发包的收纳袋滚轮扩展动作
 	}
 
 
 	@Override
 	protected void handleSlotStateChanged(final int slotId, final int containerId, final boolean newState) {
-		// Not a server-owned container.
+		// 本地占位容器无需同步槽位状态
 	}
 
 	@Override
@@ -54,6 +53,7 @@ public final class LoadingInventoryScreen extends InventoryScreenAdapter {
 		return this.withPlayer(() -> super.keyPressed(event));
 	}
 
+	// 临时绑定占位玩家并在 finally 恢复
 	private boolean withPlayer(final BooleanSupplier action) {
 		if (!PlaceholderWorld.bind()) return false;
 		try {
@@ -65,13 +65,12 @@ public final class LoadingInventoryScreen extends InventoryScreenAdapter {
 
 	@Override
 	public void onClose() {
-		// Never LocalPlayer.closeContainer: it emits ServerboundContainerClosePacket.
+		// 直接清空界面，避免 LocalPlayer.closeContainer 发包
 		ClientUi.setScreen(this.minecraft, null);
 	}
 
 	@Override
 	public void removed() {
-		// Keep the local cursor/crafting stacks when reopening. Vanilla menu.removed may drop
-		// them (and swing/send); the entire disposable player is discarded at login instead.
+		// 保留本地光标与合成栏物品，登录交接时随占位玩家一并丢弃
 	}
 }

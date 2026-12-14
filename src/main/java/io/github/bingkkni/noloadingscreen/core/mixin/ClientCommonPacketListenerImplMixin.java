@@ -15,9 +15,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Guards outgoing packets while loading and suppresses disconnect UI for retired offline listeners. */
+/** 拦截加载期聊天发包，并抑制退役占位监听器的断线提示。 */
 @Mixin(ClientCommonPacketListenerImpl.class)
 public abstract class ClientCommonPacketListenerImplMixin {
+	// 忽略离线占位连接的断线回调
 	@Inject(method = "onDisconnect", at = @At("HEAD"), cancellable = true)
 	private void nls$ignoreOfflinePlaceholderDisconnect(final DisconnectionDetails details, final CallbackInfo ci) {
 		if (((ClientCommonPacketListenerImplAccessor) this).nls$connection() instanceof PlaceholderConnection) {
@@ -25,6 +26,7 @@ public abstract class ClientCommonPacketListenerImplMixin {
 		}
 	}
 
+	// 加载期拦截聊天与命令数据包外发
 	@WrapMethod(method = "send")
 	private void nls$blockLoadingMessage(final Packet<?> packet, final Operation<Void> original) {
 		boolean command = packet instanceof ServerboundChatCommandPacket

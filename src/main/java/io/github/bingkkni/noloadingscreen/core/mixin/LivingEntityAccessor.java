@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
+/** 暴露 LivingEntity 挥手、冷却、跳跃与音效等内部方法供占位玩家复用。 */
 @Mixin(LivingEntity.class)
 public interface LivingEntityAccessor {
 	@Accessor("attackStrengthTicker") int nls$attackStrengthTicker();

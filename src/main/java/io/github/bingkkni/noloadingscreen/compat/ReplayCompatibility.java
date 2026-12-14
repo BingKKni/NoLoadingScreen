@@ -2,6 +2,7 @@ package io.github.bingkkni.noloadingscreen.compat;
 
 import net.minecraft.client.Minecraft;
 
+/** 检测 ReplayMod / Flashback 回放与录制状态，避免干扰回放流程。 */
 public final class ReplayCompatibility {
 	private ReplayCompatibility() {}
 
@@ -14,11 +15,12 @@ public final class ReplayCompatibility {
 		return Detection.PROBE.loaded();
 	}
 
-	/** Flashback may snapshot unverified chunks during login, including when auto-record starts. */
+	// Flashback 会在登录期录制区块快照，需等待服务端权威区块
 	public static boolean requiresAuthoritativeChunks() {
 		return Detection.PROBE.flashbackLoaded();
 	}
 
+	// 回放播放中返回 true，让 NLS 退让
 	public static boolean isReplayPlaybackActive() {
 		return Detection.PROBE.active(ReplayCompatibility::replayFallback, ReplayCompatibility::flashbackFallback);
 	}

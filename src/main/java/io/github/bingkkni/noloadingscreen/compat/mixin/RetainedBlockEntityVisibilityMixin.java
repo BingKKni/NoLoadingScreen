@@ -10,9 +10,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Requests brief visibility grace before EntityCulling's culling check on retained block entities. */
+/** 在 EntityCulling 裁剪前为保留场景方块实体续期可见宽限。 */
 @Mixin(value = BlockEntityRenderDispatcher.class, priority = 900)
 public abstract class RetainedBlockEntityVisibilityMixin {
+	// 提取方块实体渲染状态前触发可见宽限
 	@Inject(method = "tryExtractRenderState", at = @At("HEAD"))
 	private void nls$requestBlockVisibilityGrace(
 		final CallbackInfoReturnable<BlockEntityRenderState> cir,

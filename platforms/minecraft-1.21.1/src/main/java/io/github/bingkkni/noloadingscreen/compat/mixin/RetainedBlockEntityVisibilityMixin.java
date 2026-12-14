@@ -10,9 +10,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Requests brief visibility grace before EntityCulling's culling check on retained block entities (1.21.1). */
+/** 1.21.1 为交接保留方块实体申请 EntityCulling 可见性宽限。 */
 @Mixin(value = BlockEntityRenderDispatcher.class, priority = 900)
 public abstract class RetainedBlockEntityVisibilityMixin {
+	// 在 EntityCulling 剔除前标记方块实体可见性宽限
 	@Inject(
 		method = "render(Lnet/minecraft/world/level/block/entity/BlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V",
 		at = @At("HEAD")

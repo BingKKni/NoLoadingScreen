@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
+/** 1.20.1 ClientPacketListener 字段访问器（connection、registryAccess、enabledFeatures）。 */
 @Mixin(ClientPacketListener.class)
 public interface ClientPacketListenerAccessor {
 	@Accessor("connection")

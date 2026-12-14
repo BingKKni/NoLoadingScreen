@@ -17,7 +17,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen;
 
-/** Shared screen transition policy for 1.21.1 (LevelLoadingScreen and ReceivingLevelScreen). */
+/** 1.21.1 屏幕切换与地形加载界面抑制策略（涵盖 LevelLoadingScreen 与 ReceivingLevelScreen）。 */
 public final class ScreenTransitions {
 	private ScreenTransitions() {}
 

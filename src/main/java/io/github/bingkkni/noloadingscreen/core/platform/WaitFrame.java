@@ -4,7 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 
-/** Frame/event access for synchronous local-only waits. */
+/** 同步等待循环的事件轮询、时钟推进与帧渲染适配。 */
 public final class WaitFrame {
 	private WaitFrame() {}
 	public static void pollEvents(Minecraft client) { RenderSystem.pollEvents(); }

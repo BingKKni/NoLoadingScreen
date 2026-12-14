@@ -23,7 +23,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
 import org.jspecify.annotations.Nullable;
 
-/** Vanilla 1.21.1 client construction with a non-networked listener. */
+/** 1.21.1 原版占位世界与非联网监听器构造工厂。 */
 public final class SceneFactory {
 	private SceneFactory() {}
 

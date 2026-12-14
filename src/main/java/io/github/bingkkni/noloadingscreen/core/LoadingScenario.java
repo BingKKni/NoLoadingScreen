@@ -1,6 +1,6 @@
 package io.github.bingkkni.noloadingscreen.core;
 
-/** Latched loading scenario governing the active transition from start to completion. */
+/** 贯穿单次世界切换或加载流程的锁存场景类型。 */
 public enum LoadingScenario {
 	NONE,
 	SINGLEPLAYER_LOAD_WORLD,

@@ -5,7 +5,7 @@ import java.util.Arrays;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
-/** Reusable zero-allocation snapshot of a JOML Matrix4fStack (values and depth). */
+/** 可复用的 JOML Matrix4fStack 零分配快照，保存矩阵值与栈深度。 */
 public final class MatrixStackSnapshot {
 	private static final int MAX_POOL_SIZE = 4;
 	private static final ThreadLocal<ArrayDeque<MatrixStackSnapshot>> POOL =
@@ -21,6 +21,7 @@ public final class MatrixStackSnapshot {
 
 	private MatrixStackSnapshot() {}
 
+	// 从线程局部池获取实例并采集当前矩阵栈
 	public static MatrixStackSnapshot acquire(final Matrix4fStack stack) {
 		ArrayDeque<MatrixStackSnapshot> pool = POOL.get();
 		MatrixStackSnapshot snapshot = pool.pollLast();
@@ -29,11 +30,13 @@ public final class MatrixStackSnapshot {
 		return snapshot;
 	}
 
+	// 归还实例到线程局部池
 	public void release() {
 		ArrayDeque<MatrixStackSnapshot> pool = POOL.get();
 		if (pool.size() < MAX_POOL_SIZE) pool.addLast(this);
 	}
 
+	// 逐层弹栈记录全部矩阵后再压回原栈
 	private void capture(final Matrix4fStack stack) {
 		this.depth = 0;
 		while (true) {
@@ -56,6 +59,7 @@ public final class MatrixStackSnapshot {
 		}
 	}
 
+	// 将矩阵栈还原为快照记录的深度与各层矩阵
 	public void restore(final Matrix4fStack stack) {
 		stack.clear().set(this.levels[this.depth - 1]);
 		for (int i = this.depth - 2; i >= 0; i--) {

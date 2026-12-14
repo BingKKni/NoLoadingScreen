@@ -12,8 +12,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** 拦截 1.19.2 WorldOpenFlows 读档与建图入口，在加载 WorldStem 时按帧刷新占位场景。 */
 @Mixin(WorldOpenFlows.class)
 public abstract class WorldOpenFlowsMixin {
+	// 旧档打开入口，标记开始准备世界资源
 	@Inject(
 		method = "loadLevel",
 		at = @At("HEAD")
@@ -22,11 +24,13 @@ public abstract class WorldOpenFlowsMixin {
 		NoLoadingScreen.onPreparingResources(null, null);
 	}
 
+	// 新建世界入口，标记开始准备新建世界资源
 	@Inject(method = {"createFreshLevel", "createLevelFromExistingSettings"}, at = @At("HEAD"))
 	private void nls$preparingCreation(final CallbackInfo ci) {
 		NoLoadingScreen.onPreparingResources(null, null, true);
 	}
 
+	// 等待 WorldStem 构建期间按帧驱动占位渲染
 	@WrapOperation(
 		method = "loadWorldStem(Lnet/minecraft/server/WorldLoader$PackConfig;Lnet/minecraft/server/WorldLoader$WorldDataSupplier;)Lnet/minecraft/server/WorldStem;",
 		at = @At(
@@ -51,6 +55,7 @@ public abstract class WorldOpenFlowsMixin {
 				return done.getAsBoolean();
 			});
 		} finally {
+			// 退出资源准备等待循环
 			LoadingWaitLoop.end();
 		}
 	}

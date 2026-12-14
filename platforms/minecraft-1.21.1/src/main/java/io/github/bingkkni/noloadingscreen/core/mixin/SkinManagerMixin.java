@@ -14,8 +14,10 @@ import net.minecraft.client.resources.SkinManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
+/** 1.21.1 追踪 SkinManager 异步皮肤查询 Future 就绪状态。 */
 @Mixin(SkinManager.class)
 public abstract class SkinManagerMixin {
+	// 捕获 lookupInsecure 内部发起的 getOrLoad Future
 	@WrapOperation(
 		method = "lookupInsecure",
 		at = @At(
@@ -34,6 +36,7 @@ public abstract class SkinManagerMixin {
 		return future;
 	}
 
+	// 将皮肤提供器包装为可查询就绪状态的 SkinLookup
 	@ModifyReturnValue(method = "lookupInsecure", at = @At("RETURN"))
 	private Supplier<PlayerSkin> nls$trackLookup(
 		final Supplier<PlayerSkin> original,

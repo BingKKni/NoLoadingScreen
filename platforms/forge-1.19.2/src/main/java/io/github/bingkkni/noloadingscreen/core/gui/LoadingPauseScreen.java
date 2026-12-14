@@ -10,7 +10,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
-/** Lightweight pause screen shown when pressing Escape during a placeholder scene (1.18.2 - 1.19.2). */
+/** 1.18.2–1.19.2 占位加载期按 Esc 弹出的轻量暂停菜单。 */
 public final class LoadingPauseScreen extends Screen {
 	private final @Nullable Runnable disconnect;
 

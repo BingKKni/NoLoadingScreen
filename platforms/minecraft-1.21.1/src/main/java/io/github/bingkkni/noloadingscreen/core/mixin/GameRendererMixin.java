@@ -11,8 +11,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
+/** 1.21.1 占位世界相机时间步准备与交接相机保留挂钩。 */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
+	// 交接复用渲染引擎期间跳过相机重置
 	@WrapOperation(
 		method = "resetData",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;reset()V")
@@ -21,6 +23,7 @@ public abstract class GameRendererMixin {
 		if (!NoLoadingScreen.shouldKeepEnginesForAdoption()) original.call(camera);
 	}
 
+	// 帧渲染前准备玩家与占位相机时间步
 	@ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true)
 	private DeltaTracker nls$preparePlaceholderCamera(final DeltaTracker time) {
 		NoLoadingScreen.beforePlayerRender();

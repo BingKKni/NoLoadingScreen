@@ -3,7 +3,7 @@ package io.github.bingkkni.noloadingscreen.core;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import net.minecraft.client.Minecraft;
 
-/** Retains HUD state across server reconfiguration and hands text animations off cleanly. */
+/** 跨服重配置期间保留 HUD，并在新世界到达时平滑收尾文字动画。 */
 public final class TransferHud {
 	private static boolean retained;
 
@@ -17,7 +17,7 @@ public final class TransferHud {
 		return retained;
 	}
 
-	/** Clears old-server overlays once the new world arrives while letting titles and actionbar finish. */
+	// 新世界到达时清理旧服 Boss 栏与 Tab 列表，保留标题与动作栏渐出
 	public static void worldArriving(final Minecraft minecraft) {
 		if (!retained) return;
 		retained = false;
@@ -26,7 +26,7 @@ public final class TransferHud {
 		if (effects != null) effects.nls$finishTextTransfer();
 	}
 
-	/** Ignores a single boilerplate resetTitles packet emitted during initial chunk reception. */
+	// 吞掉进服阶段首个常规标题重置包，避免截断跨服标题
 	public static boolean consumeJoinTitleReset(final Minecraft minecraft) {
 		TextEffects effects = ClientUi.hudTextEffects(minecraft);
 		return effects != null && effects.nls$consumeJoinTitleReset();

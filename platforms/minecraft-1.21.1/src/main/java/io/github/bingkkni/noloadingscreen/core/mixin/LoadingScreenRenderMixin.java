@@ -14,9 +14,10 @@ import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Strips mounted loading screen content in vanilla 1.21.1 GameRenderer when no placeholder is active. */
+/** 1.21.1 原版 GameRenderer 在无占位世界时替换地形加载界面内容。 */
 @Mixin(GameRenderer.class)
 public abstract class LoadingScreenRenderMixin {
+	// 无活跃世界时将原版地形加载界面替换为自定义加载 HUD
 	@WrapOperation(
 		method = "render",
 		at = @At(

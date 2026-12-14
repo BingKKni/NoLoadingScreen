@@ -18,14 +18,10 @@ import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/**
- * Forge's SectionCompiler#compile reads Minecraft#level on async chunk worker threads.
- * Outside placeholder bind/unbind scopes that field is null, which throws an NPE caught by
- * SectionRenderDispatcher#runTask without releasing the acquired SectionBufferBuilderPack,
- * permanently draining the global buffer pool until chunks stop rendering.
- */
+/** 保护 Forge 异步区块编译在 Minecraft.level 为空时不触发 NPE 并耗尽缓冲池。 */
 @Mixin(SectionCompiler.class)
 public abstract class ForgeSectionCompilerMixin {
+	// 异步编译读取空 level 时回退到占位或晋升中的 ClientLevel
 	@WrapOperation(
 		method = "compile",
 		at = @At(
@@ -43,6 +39,7 @@ public abstract class ForgeSectionCompilerMixin {
 		return placeholder != null ? placeholder : WorldPreload.promotingLevel();
 	}
 
+	// level 仍为空时跳过 ModelDataManager 获取
 	@WrapOperation(
 		method = "compile",
 		at = @At(
@@ -56,6 +53,7 @@ public abstract class ForgeSectionCompilerMixin {
 		return level != null ? original.call(level) : null;
 	}
 
+	// ModelDataManager 为空时返回空映射，避免区块任务异常泄漏缓冲
 	@WrapOperation(
 		method = "compile",
 		at = @At(

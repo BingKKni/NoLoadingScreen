@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** Exposes the listener's connection so adopted scenes can detach onto {@code PlaceholderConnection}. */
+/** 读写监听器底层 Connection，用于保留场景切换至离线连接。 */
 @Mixin(ClientCommonPacketListenerImpl.class)
 public interface ClientCommonPacketListenerImplAccessor {
 	@Accessor("connection")

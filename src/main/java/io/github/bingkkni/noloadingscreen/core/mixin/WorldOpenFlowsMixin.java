@@ -18,10 +18,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** 接管单人世界资源准备阶段，支持预加载渲染与取消时安全释放存档锁。 */
 @Mixin(WorldOpenFlows.class)
 public abstract class WorldOpenFlowsMixin {
 	@Shadow @Final private Minecraft minecraft;
 
+	// 开始加载存档数据时启动只读预加载准备
 	@Inject(method = "openWorldLoadLevelStem", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/Minecraft;setScreenAndShow(Lnet/minecraft/client/gui/screens/Screen;)V", shift = At.Shift.AFTER))
 	private void nls$preparingResources(
@@ -34,6 +36,7 @@ public abstract class WorldOpenFlowsMixin {
 		NoLoadingScreen.onPreparingResources(access, levelDataTag);
 	}
 
+	// 在 managedBlock 等待数据包加载期间按帧驱动占位渲染
 	@WrapOperation(method = "loadWorldDataBlocking", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/Minecraft;managedBlock(Ljava/util/function/BooleanSupplier;)V"))
 	private void nls$interactiveResourceWait(final Minecraft minecraft, final BooleanSupplier done, final Operation<Void> original) {
@@ -43,7 +46,7 @@ public abstract class WorldOpenFlowsMixin {
 		}
 		LoadingWaitLoop.begin();
 		try {
-			// Preserve managedBlock's completion-executor pumping, exceptions and task ordering.
+			// 保持原版 managedBlock 调度顺序，仅在未取消时按帧渲染
 			original.call(minecraft, (BooleanSupplier) () -> {
 				if (done.getAsBoolean()) return true;
 				if (!NoLoadingScreen.preparationCancelled()) {
@@ -56,6 +59,7 @@ public abstract class WorldOpenFlowsMixin {
 		}
 	}
 
+	// 准备阶段被取消时关闭 WorldStem 与存档锁，中止兼容性检查
 	@WrapOperation(
 		method = "openWorldLoadLevelStem",
 		at = @At(
@@ -79,6 +83,7 @@ public abstract class WorldOpenFlowsMixin {
 		original.call(flows, access, stem, packs, onCancel);
 	}
 
+	// 准备阶段被取消时弹出数据包并释放存档锁，中止进图
 	@Inject(method = "openWorldDoLoad", at = @At("HEAD"), cancellable = true)
 	private void nls$abortCancelledDoLoad(
 		final LevelStorageSource.LevelStorageAccess access,

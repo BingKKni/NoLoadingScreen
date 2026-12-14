@@ -7,6 +7,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 
+/** 1.21.1 NeoForge 客户端入口与配置界面注册。 */
 @Mod(value = NoLoadingScreen.MOD_ID, dist = Dist.CLIENT)
 public final class NeoForgeBootstrap {
 	public NeoForgeBootstrap(final ModContainer container) {

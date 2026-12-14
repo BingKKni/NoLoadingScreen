@@ -11,7 +11,7 @@ import net.minecraft.server.level.progress.StoringChunkProgressListener;
 import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
-/** Vanilla status and singleplayer progress bar layout for 1.21.1. */
+/** 1.21.1 原版加载状态文案与单人进度条绘制布局。 */
 public final class LoadingHud {
 	private static float smoothedProgress;
 

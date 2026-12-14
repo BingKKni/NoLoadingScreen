@@ -4,16 +4,16 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.yggdrasil.ProfileResult;
 import org.jspecify.annotations.Nullable;
 
-/** The launcher's profile lookup result; authlib moved the type between API families. */
+/** 封装不同 authlib 版本的 ProfileResult 档案结果读写。 */
 public final class ProfileLookup {
 	private ProfileLookup() {}
 
-	/** The profile carried by {@code Minecraft#profileFuture}'s value, or null when it has none. */
+	// 提取 Minecraft#profileFuture 携带的 GameProfile
 	public static @Nullable GameProfile profile(final @Nullable Object result) {
 		return result instanceof ProfileResult lookup ? lookup.profile() : null;
 	}
 
-	/** The same value the launcher lookup would have produced; fixtures use it in place of a network call. */
+	// 构造与启动器查询一致的 ProfileResult 供测试夹具使用
 	public static Object result(final GameProfile profile) {
 		return new ProfileResult(profile);
 	}

@@ -11,7 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 
-/** Monotonic clock, shared worker executor, and ConnectScreen channel abort for Minecraft 1.20.1. */
+/** 1.20.1 客户端时钟、后台线程池、定位音效与连接通道取消适配。 */
 public final class ClientRuntime {
 	private ClientRuntime() {}
 

@@ -13,9 +13,10 @@ import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Scopes placeholder binding and OpenGL matrix/buffer rollback around GameRenderer#render in 1.21.1. */
+/** 1.21.1 仅包裹 GameRenderer#render 绑定占位世界并在异常时回滚 OpenGL 矩阵与着色器状态。 */
 @Mixin(Minecraft.class)
 public abstract class RenderFrameMixin {
+	// 占位渲染前后保存/恢复渲染状态，异常时回滚矩阵、纹理与着色器颜色
 	@WrapOperation(
 		method = "runTick",
 		at = @At(
@@ -34,6 +35,7 @@ public abstract class RenderFrameMixin {
 				original.call(renderer, time, drawWorld);
 				return;
 			}
+			// 保存模型视图栈、全局纹理矩阵与着色器颜色供异常回滚
 			matrices = MatrixStackSnapshot.acquire(RenderSystem.getModelViewStack());
 			Matrix4f textureMatrix = new Matrix4f(RenderSystem.getTextureMatrix());
 			float[] shaderColor = RenderSystem.getShaderColor().clone();
@@ -41,6 +43,7 @@ public abstract class RenderFrameMixin {
 				original.call(renderer, time, true);
 			} catch (Throwable failure) {
 				try {
+					// 冲刷未提交批次并恢复渲染管线状态
 					Minecraft client = (Minecraft) (Object) this;
 					client.renderBuffers().bufferSource().endBatch();
 					client.renderBuffers().crumblingBufferSource().endBatch();
@@ -55,6 +58,7 @@ public abstract class RenderFrameMixin {
 				}
 			}
 		} finally {
+			// 释放矩阵快照、解绑占位世界并结束帧计时
 			if (matrices != null) matrices.release();
 			if (bound) PlaceholderWorld.unbind();
 			LoadingWork.endTiming(LoadingWork.Stage.RENDER_FRAME, timing);

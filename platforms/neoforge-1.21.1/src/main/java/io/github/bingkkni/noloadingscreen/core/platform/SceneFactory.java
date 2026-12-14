@@ -24,7 +24,7 @@ import net.minecraft.world.level.dimension.DimensionType;
 import net.neoforged.neoforge.network.connection.ConnectionType;
 import org.jspecify.annotations.Nullable;
 
-/** NeoForge 1.21.1 client construction with explicit ConnectionType.OTHER. */
+/** 1.21.1 NeoForge 占位世界与监听器构造工厂（显式指定 ConnectionType.OTHER）。 */
 public final class SceneFactory {
 	private SceneFactory() {}
 

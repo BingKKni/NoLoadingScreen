@@ -19,6 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** 支持预加载 ClientLevel 原地晋升与光照更新队列冲刷或退役。 */
 @Mixin(ClientLevel.class)
 public abstract class ClientLevelMixin implements RetainedLightQueue, PromotableClientLevel {
 	@Shadow @Final private Deque<Runnable> lightUpdateQueue;
@@ -36,6 +37,7 @@ public abstract class ClientLevelMixin implements RetainedLightQueue, Promotable
 		throw new AssertionError();
 	}
 
+	// 将预加载世界原地绑定到真实连接、注册表与环境属性
 	@Override
 	public void nls$promote(
 		final ClientPacketListener realConnection,
@@ -59,6 +61,7 @@ public abstract class ClientLevelMixin implements RetainedLightQueue, Promotable
 		}
 	}
 
+	// 立即执行积压的光照更新任务
 	@Override
 	public void nls$flushLightQueue() {
 		if (this.nls$retiredLightQueue) {
@@ -71,17 +74,20 @@ public abstract class ClientLevelMixin implements RetainedLightQueue, Promotable
 		}
 	}
 
+	// 标记世界退役并清空光照队列
 	@Override
 	public void nls$retireLightQueue() {
 		this.nls$retiredLightQueue = true;
 		this.lightUpdateQueue.clear();
 	}
 
+	// 记录本地音效计数用于诊断
 	@Inject(method = "playLocalSound(DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FFZ)V", at = @At("HEAD"))
 	private void nls$recordSaveSound(final CallbackInfo ci) {
 		io.github.bingkkni.noloadingscreen.core.ClientDiagnostics.count("sounds");
 	}
 
+	// 丢弃退役世界新增的光照任务
 	@Inject(method = "queueLightUpdate", at = @At("HEAD"), cancellable = true)
 	private void nls$discardRetiredLightTask(final Runnable task, final CallbackInfo ci) {
 		if (this.nls$retiredLightQueue) ci.cancel();

@@ -11,9 +11,10 @@ import net.minecraft.network.protocol.PacketUtils;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Measures clientbound packets queued through 1.21.1 PacketUtils onto the client thread. */
+/** 1.21.1 统计经由 PacketUtils 派发到主线程的客户端数据包耗时。 */
 @Mixin(PacketUtils.class)
 public abstract class PacketDispatchMixin {
+	// 计量单条客户端主线程入站数据包处理耗时
 	@WrapOperation(
 		method = "*",
 		at = @At(

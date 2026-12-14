@@ -16,9 +16,10 @@ import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Only the owned local player bypasses absent meshes; vanilla camera/frustum rules remain. */
+/** 26.1 世界提取钩子：放行占位玩家实体并补充本地破坏碎屑粒子。 */
 @Mixin(LevelRenderer.class)
 public abstract class LevelExtractorMixin {
+	// 仅占位拥有的本地玩家跳过区块网格可见性检查，保留原版相机与视锥裁剪
 	@WrapOperation(method = "extractVisibleEntities", at = @At(value = "INVOKE", target =
 		"Lnet/minecraft/client/renderer/LevelRenderer;isSectionCompiledAndVisible(Lnet/minecraft/core/BlockPos;)Z"))
 	private boolean nls$showLocalPlayerWithoutTerrain(final LevelRenderer renderer, final BlockPos pos,
@@ -28,12 +29,7 @@ public abstract class LevelExtractorMixin {
 			|| original.call(renderer, pos);
 	}
 
-	/**
-	 * Local break debris lives outside the engine's own particle map, so it is extracted at this
-	 * call site rather than inside {@code ParticleEngine.extract}: an optimizer that returns early
-	 * from an empty engine (BadOptimizations' particle-manager optimization) would skip a hook
-	 * placed in the callee, and the engine is always empty while a placeholder is bound.
-	 */
+	// 在调用点追加本地碎屑粒子提取，避开空粒子引擎早退优化跳过被调方钩子
 	@WrapOperation(method = "extractLevel", at = @At(value = "INVOKE", target =
 		"Lnet/minecraft/client/particle/ParticleEngine;extract(Lnet/minecraft/client/renderer/state/level/ParticlesRenderState;Lnet/minecraft/client/renderer/culling/Frustum;Lnet/minecraft/client/Camera;F)V"))
 	private void nls$extractLocalDebris(final ParticleEngine engine, final ParticlesRenderState state, final Frustum frustum,

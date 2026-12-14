@@ -16,6 +16,7 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.network.NetworkConstants;
 
+/** Forge 1.18.2 模组入口，通过 OverlayRegistry 与 ConfigGuiHandler 注册客户端扩展。 */
 @Mod(NoLoadingScreen.MOD_ID)
 public final class ForgeBootstrap {
 	public ForgeBootstrap() {

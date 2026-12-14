@@ -15,7 +15,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import org.jspecify.annotations.Nullable;
 
-/** Offline connection backing placeholder worlds so outgoing packets are dropped immediately (1.18.2). */
+/** 占位世界离线连接（1.18.2），静默丢弃外发包。 */
 public final class PlaceholderConnection extends Connection {
 	private static final ChannelFuture CLOSED = closedFuture();
 
@@ -33,7 +33,7 @@ public final class PlaceholderConnection extends Connection {
 			.setFailure(new ClosedChannelException());
 	}
 
-	/** Runs vanilla disconnect callbacks on a closed channel so loader networking hooks clean up naturally. */
+	// 在已关闭通道上执行断线回调以清理加载器网络钩子
 	public void retire(final PacketListener listener) {
 		ConnectionAccessor accessor = (ConnectionAccessor) (Object) this;
 		accessor.nls$setChannel(CLOSED.channel());
@@ -41,6 +41,7 @@ public final class PlaceholderConnection extends Connection {
 		try {
 			this.handleDisconnection();
 		} finally {
+			// 解绑监听器并按需复位通道状态
 			accessor.nls$setPacketListener(null);
 			accessor.nls$setChannel(ReplayCompatibility.isReplayModLoaded() ? CLOSED.channel() : null);
 		}

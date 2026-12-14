@@ -10,7 +10,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.jspecify.annotations.Nullable;
 
-/** Reuses vanilla mining against the disposable client scene and its offline connection. */
+/** 在非晋升占位场景中复用原版离线挖掘流程。 */
 public final class PlaceholderMining {
 	private PlaceholderMining() {}
 

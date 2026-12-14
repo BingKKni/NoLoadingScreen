@@ -11,7 +11,7 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 
-/** 1.21.1 immediate-mode inventory drawing and vanilla click conversion. */
+/** 1.21.1 占位背包立即模式绘制与点击类型转换适配器。 */
 abstract class InventoryScreenAdapter extends AbstractContainerScreen<InventoryMenu> {
 	protected final LocalPlayer player;
 

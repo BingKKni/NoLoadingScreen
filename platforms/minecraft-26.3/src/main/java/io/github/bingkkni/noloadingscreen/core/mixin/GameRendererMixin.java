@@ -16,29 +16,34 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** 26.3's render() takes no clock: everything it draws was extracted with the one given here. */
+/** 26.3 GameRenderer 钩子（render 不再传时钟，仅在 update 与 extract 覆写）。 */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin implements LightmapTarget {
 	@Shadow @Final private LightmapRenderStateExtractor lightmapRenderStateExtractor;
 
+	// 推进光照图提取器状态
 	@Override
 	public void nls$tickLightmap() {
 		if (this.lightmapRenderStateExtractor != null) {
 			this.lightmapRenderStateExtractor.tick();
 		}
 	}
+
+	// 更新相机前准备占位渲染并替换 DeltaTracker
 	@ModifyVariable(method = "update", at = @At("HEAD"), argsOnly = true)
 	private DeltaTracker nls$preparePlaceholderCamera(final DeltaTracker deltaTracker) {
 		NoLoadingScreen.beforePlayerRender();
 		return PlaceholderWorld.prepareRender(deltaTracker);
 	}
 
+	// 相机更新后刷新占位与晋升世界环境效果
 	@Inject(method = "update", at = @At("RETURN"))
 	private void nls$refreshEnvironment(final DeltaTracker deltaTracker, final CallbackInfo ci) {
 		PlaceholderWorld.refreshEnvironment();
 		WorldPreload.refreshPromotedEnvironment(Minecraft.getInstance());
 	}
 
+	// 提取阶段对占位场景应用冻结/平滑后的 DeltaTracker
 	@ModifyVariable(method = "extract", at = @At("HEAD"), argsOnly = true)
 	private DeltaTracker nls$freezePlaceholderScene(final DeltaTracker deltaTracker) {
 		return PlaceholderWorld.renderDelta(deltaTracker);

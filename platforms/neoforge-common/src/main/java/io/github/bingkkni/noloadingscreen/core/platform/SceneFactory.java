@@ -24,7 +24,7 @@ import net.minecraft.world.level.dimension.DimensionType;
 import net.neoforged.neoforge.network.connection.ConnectionType;
 import org.jspecify.annotations.Nullable;
 
-/** Mapped 1.21 client construction, with a non-networked, non-modded listener. */
+/** 1.21 NeoForge 占位世界与非联网监听器构造工厂。 */
 public final class SceneFactory {
 	private static final long NOON = 6000L;
 	private SceneFactory() {}

@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** 追踪单帧渲染子系统结束状态，帧中断时安全回滚并释放资源。 */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererRecoveryMixin implements FrameAbort {
 	@Shadow @Final private GuiRenderer guiRenderer;
@@ -29,7 +30,7 @@ public abstract class GameRendererRecoveryMixin implements FrameAbort {
 	@Unique private boolean nls$featuresEnded = true;
 	@Unique private boolean nls$poolEnded = true;
 
-	// Extraction can fail before render is entered, so reset at the first renderer stage.
+	// 提取阶段可能先于 render 失败，从帧入口重置各子系统结束标记
 	@Inject(method = "update", at = @At("HEAD"))
 	private void nls$beginRecoveryScope(final CallbackInfo ci) {
 		nls$fogEnded = false;
@@ -37,24 +38,28 @@ public abstract class GameRendererRecoveryMixin implements FrameAbort {
 		nls$poolEnded = false;
 	}
 
+	// 记录 FogRenderer 已正常收尾
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/fog/FogRenderer;endFrame()V"))
 	private void nls$trackFogEnd(final FogRenderer fog, final Operation<Void> original) {
 		original.call(fog);
 		nls$fogEnded = true;
 	}
 
+	// 记录 FeatureRenderDispatcher 已正常收尾
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher;endFrame()V"))
 	private void nls$trackFeatureEnd(final FeatureRenderDispatcher features, final Operation<Void> original) {
 		original.call(features);
 		nls$featuresEnded = true;
 	}
 
+	// 记录 CrossFrameResourcePool 已正常收尾
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/resource/CrossFrameResourcePool;endFrame()V"))
 	private void nls$trackPoolEnd(final CrossFrameResourcePool pool, final Operation<Void> original) {
 		original.call(pool);
 		nls$poolEnded = true;
 	}
 
+	// 补齐未结束的帧收尾调用，恢复光照与提交队列
 	@Override public void nls$abortFrame() {
 		useUiLightmap = false;
 		((FrameAbort) guiRenderer).nls$abortFrame();

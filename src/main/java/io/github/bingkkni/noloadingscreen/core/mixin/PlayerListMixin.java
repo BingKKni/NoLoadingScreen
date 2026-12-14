@@ -13,11 +13,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Syncs the preloaded player's motion, pose, and look direction onto the IntegratedServer player before login packets flush. */
+/** 在集成服务端发送登录包前同步预加载玩家的位移、姿态与朝向。 */
 @Mixin(PlayerList.class)
 public abstract class PlayerListMixin {
 	@Shadow @Final private MinecraftServer server;
 
+	// 构造 ServerGamePacketListenerImpl 前回填预加载运动状态
 	@Inject(
 		method = "placeNewPlayer",
 		at = @At(

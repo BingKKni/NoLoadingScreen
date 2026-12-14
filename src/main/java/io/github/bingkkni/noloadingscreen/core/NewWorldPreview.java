@@ -5,7 +5,7 @@ import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform.Spa
 import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform.WorldEnvironment;
 import io.github.bingkkni.noloadingscreen.core.platform.WorldPreloadPlatform.WorldStemSettings;
 
-/** One creation preview. Chunk scanning and spawn publication belong to the server thread. */
+/** 单次新建世界预览会话，由服务端线程发布出生点并采集区块快照。 */
 final class NewWorldPreview {
 	static final int NEW_WORLD_PREVIEW_RADIUS = 3;
 
@@ -48,6 +48,7 @@ final class NewWorldPreview {
 		return environment;
 	}
 
+	// 发布不可移动的出生点预览目标与待扫螺旋区块表
 	boolean publish(final SpawnTarget spawn, final WorldEnvironment environment) {
 		if (!observing || this.spawn != null || spawn.movementAllowed() || spawn.mayFly() || spawn.flying()) return false;
 		this.pending = AnvilRegionReader.spiralChunks(spawn.chunkX(), spawn.chunkZ(), radius);
@@ -57,12 +58,13 @@ final class NewWorldPreview {
 		return true;
 	}
 
+	// 扫描已生成完成的区块快照并按会话入队
 	void capture(final Snapshotter snapshotter) {
 		SpawnTarget target = spawn;
 		if (target == null || !observing) return;
 		int first = 0;
 		if (!spawnCaptured) {
-			// Hold back neighbors until the spawn packet can be queued first.
+			// 优先确保出生点区块最先入队，再采集周边邻块
 			DecodedChunk chunk = snapshotter.snapshot(target.chunkX(), target.chunkZ());
 			if (chunk == null) return;
 			WorldPreload.enqueueGeneratedChunk(sessionId, chunk);

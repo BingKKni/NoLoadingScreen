@@ -4,6 +4,7 @@ import net.minecraft.client.renderer.FogRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
+/** FogRenderer 群系雾色切换时间戳访问器。 */
 @Mixin(FogRenderer.class)
 public interface FogRendererAccessor {
 	@Accessor("biomeChangedTime")

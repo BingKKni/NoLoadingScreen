@@ -2,7 +2,7 @@ package io.github.bingkkni.noloadingscreen.core.platform;
 
 import net.minecraft.core.RegistryAccess;
 
-/** Loads built-in client registries for synthetic placeholder scenes on Minecraft 1.18.2 - 1.19.2. */
+/** 1.18.2–1.19.2 占位场景内置客户端注册表加载器。 */
 public final class RegistryLoader {
 	private RegistryLoader() {}
 

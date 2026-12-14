@@ -18,11 +18,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Forge 1.18.2 - 1.20.1 patches LevelRenderer to call the 6-arg Frustum ParticleEngine#render overload. */
+/** 拦截 Forge 1.18.2–1.20.1 粒子引擎（6 参 Frustum 重载），接管占位破坏粒子。 */
 @Mixin(ParticleEngine.class)
 public abstract class ParticleEngineMixin {
 	@Shadow @Final private TextureManager textureManager;
 
+	// 捕获占位阶段生成的方块破坏粒子
 	@Inject(method = "add", at = @At("HEAD"), cancellable = true)
 	private void nls$capturePlaceholderParticle(final Particle particle, final CallbackInfo ci) {
 		if (PlaceholderBlockEffects.capture((ParticleEngine) (Object) this, particle)) {
@@ -30,6 +31,7 @@ public abstract class ParticleEngineMixin {
 		}
 	}
 
+	// 在 Forge 6 参粒子渲染尾部补绘占位粒子
 	@Inject(
 		method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lnet/minecraft/client/renderer/LightTexture;Lnet/minecraft/client/Camera;FLnet/minecraft/client/renderer/culling/Frustum;)V",
 		at = @At("TAIL"),
@@ -55,6 +57,7 @@ public abstract class ParticleEngineMixin {
 		);
 	}
 
+	// 切换世界时清空该引擎缓存的占位粒子
 	@Inject(method = "setLevel", at = @At("HEAD"))
 	private void nls$clearPlaceholderParticles(final ClientLevel level, final CallbackInfo ci) {
 		PlaceholderBlockEffects.clearFor((ParticleEngine) (Object) this);
