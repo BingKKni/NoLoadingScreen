@@ -8,11 +8,13 @@ import io.github.bingkkni.noloadingscreen.core.LoadingWaitLoop;
 import io.github.bingkkni.noloadingscreen.core.LoadingWork;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreen;
 import io.github.bingkkni.noloadingscreen.core.NoLoadingScreenConfig;
+import io.github.bingkkni.noloadingscreen.core.PlaceholderConnection;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderRegistries;
 import io.github.bingkkni.noloadingscreen.core.PlaceholderWorld;
 import io.github.bingkkni.noloadingscreen.core.SavingWorldView;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingHud;
 import io.github.bingkkni.noloadingscreen.core.gui.LoadingPauseScreen;
+import io.github.bingkkni.noloadingscreen.core.mixin.ClientCommonPacketListenerImplAccessor;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientRuntime;
 import io.github.bingkkni.noloadingscreen.core.platform.ClientUi;
 import java.lang.reflect.Field;
@@ -34,13 +36,16 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen;
+import net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.LevelLoadTracker;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.Connection;
+import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.world.entity.Entity;
@@ -81,6 +86,7 @@ public final class ModernBehaviorVerification {
             verifyReadyGate(client, config);
             verifyBindings(client);
             verifyHudTick(client);
+            verifyPlaceholderDisconnect();
             verifyDisconnectBoundaries(client, config);
             check(!PlaceholderWorld.active() && !LoadingWaitLoop.active()
                 && !NoLoadingScreen.canRevealConfigScreen(), "Fixture leaves no lifecycle ownership behind");
@@ -346,6 +352,31 @@ public final class ModernBehaviorVerification {
         });
         check(normal.get() == 1 && client.player == real, "Unowned HUD delegates once without taking field ownership");
         client.player = null;
+    }
+
+    private static void verifyPlaceholderDisconnect() throws Exception {
+        ClientPacketListener listener = allocate(ClientPacketListener.class);
+        ClientCommonPacketListenerImplAccessor accessor = (ClientCommonPacketListenerImplAccessor) listener;
+        PlaceholderConnection offline = new PlaceholderConnection();
+        accessor.nls$setConnection(offline);
+        offline.retire(listener);
+        check(offline.getPacketListener() == null, "Retirement releases the connection's listener");
+
+        // 原调用包含其他模组的 HEAD 注入，占位连接不能进入这层回调。
+        Method disconnect = uniqueMethod(ClientCommonPacketListenerImpl.class, "nls$ignoreOfflinePlaceholderDisconnect");
+        check(disconnect.getParameterTypes()[1] == Operation.class, "Guard wraps the entire listener method, including HEAD hooks");
+        DisconnectionDetails details = new DisconnectionDetails(Component.literal("disconnect fixture"));
+        AtomicInteger calls = new AtomicInteger();
+        Operation<Void> original = args -> {
+            check(args.length == 1 && args[0] == details, "Disconnect details pass through unchanged");
+            calls.incrementAndGet();
+            return null;
+        };
+        invoke(disconnect, listener, details, original);
+        check(calls.get() == 0, "Placeholder retirement bypasses listener disconnect hooks");
+        accessor.nls$setConnection(new TestConnection());
+        invoke(disconnect, listener, details, original);
+        check(calls.get() == 1, "Real disconnect runs listener hooks exactly once");
     }
 
     private static void verifyDisconnectBoundaries(Minecraft client, NoLoadingScreenConfig config) throws Exception {

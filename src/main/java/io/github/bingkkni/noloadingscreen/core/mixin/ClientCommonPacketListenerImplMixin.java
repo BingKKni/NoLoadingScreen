@@ -11,19 +11,15 @@ import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket;
 import net.minecraft.network.protocol.game.ServerboundChatPacket;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** 拦截加载期聊天发包，并抑制退役占位监听器的断线提示。 */
+/** 拦截加载期聊天发包，隔离占位监听器的断线回调。 */
 @Mixin(ClientCommonPacketListenerImpl.class)
 public abstract class ClientCommonPacketListenerImplMixin {
-	// 忽略离线占位连接的断线回调
-	@Inject(method = "onDisconnect", at = @At("HEAD"), cancellable = true)
-	private void nls$ignoreOfflinePlaceholderDisconnect(final DisconnectionDetails details, final CallbackInfo ci) {
-		if (((ClientCommonPacketListenerImplAccessor) this).nls$connection() instanceof PlaceholderConnection) {
-			ci.cancel();
-		}
+	// 保留连接层清理，在其他模组的 HEAD 注入前隔离占位监听器。
+	@WrapMethod(method = "onDisconnect")
+	private void nls$ignoreOfflinePlaceholderDisconnect(final DisconnectionDetails details, final Operation<Void> original) {
+		if (((ClientCommonPacketListenerImplAccessor) this).nls$connection() instanceof PlaceholderConnection) return;
+		original.call(details);
 	}
 
 	// 加载期拦截聊天与命令数据包外发
