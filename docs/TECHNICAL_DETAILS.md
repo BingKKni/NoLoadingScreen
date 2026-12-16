@@ -26,7 +26,7 @@ Mainline defines **17 build targets** covering **23 game/loader combinations** (
 | 1.19.2 | Forge | 17 | `platforms/forge-1.19.2` | `Forge-1.19.2.jar` |
 | 1.18.2 | Forge | 17 | `platforms/forge-1.18.2` | `Forge-1.18.2.jar` |
 
-Release filenames are prefixed with `NoLoadingScreen-1.3.1-`. Minecraft 1.21.11 and earlier require mappings, while 26.1 onward ships unobfuscated. Legacy Fabric builds map to Intermediary, and legacy Forge builds use SRG with Mixin refmaps. Java 17, 21, and 25 targets cap classfiles at versions 61, 65, and 69.
+Release filenames are prefixed with `NoLoadingScreen-1.3.2-`. Minecraft 1.21.11 and earlier require mappings, while 26.1 onward ships unobfuscated. Legacy Fabric builds map to Intermediary, and legacy Forge builds use SRG with Mixin refmaps. Java 17, 21, and 25 targets cap classfiles at versions 61, 65, and 69.
 
 Launch Gradle with **JDK 25**, with each target's minimum JDK installed for toolchain discovery. CI provisions the runtime JDK separately from the Gradle JDK because launching Gradle on a newer JDK does not verify minimum-runtime compatibility.
 
@@ -44,7 +44,7 @@ Every release packaging task copies its playable JAR to the repository's `build/
 To validate an unchanged family JAR across patch releases, pass an absolute `-PverificationJar` path and compare its SHA-256 before and after each run:
 
 ```bash
-./gradlew -p platforms/fabric-26.1 check -PtestMinecraftVersion=26.1.1 -PverificationJar=/absolute/path/NoLoadingScreen-1.3.1-Fabric-26.1.x.jar
+./gradlew -p platforms/fabric-26.1 check -PtestMinecraftVersion=26.1.1 -PverificationJar=/absolute/path/NoLoadingScreen-1.3.2-Fabric-26.1.x.jar
 ```
 
 Forge 26.3 compiles against `66.0.0` and NeoForge 26.3 against `26.3.0.76`. CI also runs the unmodified baseline JARs against Forge `66.1.9` (`-PtestForgeVersion`) and NeoForge `26.3.0.118` (`-PtestNeoForgeVersion`).

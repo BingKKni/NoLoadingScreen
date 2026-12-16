@@ -26,7 +26,7 @@
 | 1.19.2 | Forge | 17 | `platforms/forge-1.19.2` | `Forge-1.19.2.jar` |
 | 1.18.2 | Forge | 17 | `platforms/forge-1.18.2` | `Forge-1.18.2.jar` |
 
-正式文件名统一以 `NoLoadingScreen-1.3.1-` 开头。1.21.11 及以下版本需要混淆映射，26.1 起本体不再混淆。旧版 Fabric 使用 Intermediary，旧版 Forge 使用 SRG 和 Mixin refmap。Java 17、21、25 目标的字节码上限分别为 61、65、69。
+正式文件名统一以 `NoLoadingScreen-1.3.2-` 开头。1.21.11 及以下版本需要混淆映射，26.1 起本体不再混淆。旧版 Fabric 使用 Intermediary，旧版 Forge 使用 SRG 和 Mixin refmap。Java 17、21、25 目标的字节码上限分别为 61、65、69。
 
 Gradle 需使用 **JDK 25** 启动，同时安装各目标对应的最低版本 JDK 供工具链发现。CI 将运行 JDK 与 Gradle JDK 分开安装，因为高版本 Java 能跑通 Gradle 并不代表满足最低运行环境要求。
 
@@ -44,7 +44,7 @@ Gradle 需使用 **JDK 25** 启动，同时安装各目标对应的最低版本 
 验证同一系列产物跨补丁版本的兼容性时，需传入 `-PverificationJar` 绝对路径，并在每次运行前后核对 SHA-256：
 
 ```bash
-./gradlew -p platforms/fabric-26.1 check -PtestMinecraftVersion=26.1.1 -PverificationJar=/absolute/path/NoLoadingScreen-1.3.1-Fabric-26.1.x.jar
+./gradlew -p platforms/fabric-26.1 check -PtestMinecraftVersion=26.1.1 -PverificationJar=/absolute/path/NoLoadingScreen-1.3.2-Fabric-26.1.x.jar
 ```
 
 Forge 26.3 编译基线为 `66.0.0`，NeoForge 26.3 为 `26.3.0.76`。CI 还会通过 `-PtestForgeVersion` 和 `-PtestNeoForgeVersion` 在 Forge `66.1.9` 与 NeoForge `26.3.0.118` 上验证未修改的基线产物。
